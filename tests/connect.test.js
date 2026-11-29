@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { createServices, validateServicesConfig, DBA_FRAME, servicesGrants } from '../src/connect/index.js';
+import { createServices, validateServicesConfig, DBA_FRAME, servicesGrants, servicesManifest } from '../src/connect/index.js';
 import { createNames } from '../src/connect/names.js';
 import { createStorage } from '../src/core/storage.js';
 import { createFakeFrameCore } from '../testing/fixtures/fake-dba/frame-core.js';
@@ -275,4 +275,23 @@ test('the ordinary kit entry never imports the services entry point', async () =
   const { stdout } = await import('node:child_process').then(cp => ({ stdout: cp.execFileSync('git', ['grep', '-l', 'connect/', '--', 'src'], { encoding: 'utf8' }) })).catch(() => ({ stdout: '' }));
   assert.deepEqual(stdout.split('\n').filter(f => f && !f.startsWith('src/connect/')), []);
   assert.ok(!(await fs.readFile(new URL('../src/index.js', import.meta.url), 'utf8')).includes('connect'));
+});
+
+test('modern frame connections use one exact-origin composite manifest; explicit v1 stays legacy', async () => {
+  const h = await harness();
+  try {
+    assert.equal(h.attachedCount(), 0);
+    const description = h.client.describe();
+    assert.equal(description.manifest.dba_app, 1);
+    assert.deepEqual(description.manifest.origins, [ORIGIN]);
+    assert.equal(description.manifest.budget_usd_per_month, 5);
+    await h.client.connect({ consented: true });
+    assert.deepEqual(h.core.manifest, description.manifest);
+    assert.deepEqual(h.core.manifest.grants.map(g => g.aud), ['cronly.org', 'subetha.us']);
+    assert.ok(h.core.manifest.grants.every(g => g.budget_usd_per_month === 5));
+  } finally { h.close(); }
+  const legacy = await harness({ config: appConfig({ dba: { frame: 'https://devicebasedauth.org/frame/v1/' } }) });
+  try { await legacy.client.connect({ consented: true }); assert.equal(legacy.core.manifest, null); } finally { legacy.close(); }
+  const value = servicesManifest(validateServicesConfig(services(), { slug: 'pages' }), { name: 'Pages', origin: ORIGIN });
+  assert.ok(value.purpose.length > 0);
 });

@@ -1,6 +1,7 @@
 import { ServiceError } from './errors.js';
 
-export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
+export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.1/';
+export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /** Exact service origins and DBA audiences. The frame enforces the same list. */
 export const SERVICES = Object.freeze({
   cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change']) }),
@@ -60,10 +61,10 @@ function service(name, value, slug) {
 /** Validate `config.services`. Invalid configuration throws; undefined means services are off. */
 export function validateServicesConfig(services, { slug } = {}) {
   if (services === undefined) return undefined;
-  only(services, ['dba', 'cronly', 'subetha', 'deployments', 'budget'], 'services');
+  only(services, ['dba', 'cronly', 'subetha', 'deployments', 'budget', 'purpose'], 'services');
   only(services.dba, ['frame'], 'services.dba');
   const frame = base(services.dba.frame, 'services.dba.frame');
-  if (frame.protocol === 'https:' && frame.href !== DBA_FRAME) fail(`services.dba.frame must be exactly ${DBA_FRAME}`);
+  if (frame.protocol === 'https:' && ![DBA_FRAME, LEGACY_DBA_FRAME].includes(frame.href)) fail(`services.dba.frame must be exactly ${DBA_FRAME}`);
   if (!services.cronly && !services.subetha) fail('enable cronly or subetha');
   only(services.deployments, Object.keys(services.deployments ?? {}), 'services.deployments');
   const deployments = {};
@@ -77,7 +78,8 @@ export function validateServicesConfig(services, { slug } = {}) {
   if (!Object.keys(deployments).length) fail('list at least one deployment');
   only(services.budget, ['day', 'month'], 'services.budget');
   for (const period of ['day', 'month']) if (!Number.isFinite(services.budget[period]) || services.budget[period] < 0 || services.budget[period] > 10000) fail(`services.budget.${period} must be 0–10000 USD`);
-  const result = { dba: { frame: frame.href }, deployments, budget: { day: services.budget.day, month: services.budget.month } };
+  if (services.purpose !== undefined && (typeof services.purpose !== 'string' || !services.purpose.trim() || services.purpose.length > 1000 || /[\p{Cc}\p{Cf}]/u.test(services.purpose))) fail('services.purpose must be 1–1000 plain-text characters');
+  const result = { ...(services.purpose ? { purpose: services.purpose } : {}), dba: { frame: frame.href }, deployments, budget: { day: services.budget.day, month: services.budget.month } };
   for (const name of ['cronly', 'subetha']) if (services[name] !== undefined) result[name] = service(name, services[name], slug);
   return deepFreeze(result);
 }

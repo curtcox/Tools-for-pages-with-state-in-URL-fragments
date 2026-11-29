@@ -18,7 +18,7 @@ export function validEmbedder(origin) {
 }
 
 export function createFakeFrameCore({ embedder, services, panel, randomId = () => crypto.randomUUID() }) {
-  let port = null, state = 'none', credential = null, grants = [], expires = null, pendingDecision = null;
+  let port = null, state = 'none', credential = null, grants = [], expires = null, pendingDecision = null, activeManifest = null;
   const open = new Map(), sent = [];
   const send = message => { sent.push(message); port?.postMessage(message); };
   const fail = (code, id) => send({ type: 'error', ...(id !== undefined ? { id } : {}), code, message: MESSAGES[code] ?? 'Error.' });
@@ -32,7 +32,9 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     });
   }
   async function connect(data) {
-    const requested = data.grants;
+    const candidate = data.manifest ?? null;
+    if (candidate && (data.grants !== undefined || candidate.dba_app !== 1 || !candidate.origins?.includes(embedder) || !Array.isArray(candidate.grants) || !Number.isFinite(candidate.budget_usd_per_month))) return fail('invalid_manifest');
+    const requested = candidate ? candidate.grants.map(g => ({ audience: g.aud, actions: g.actions, ...(g.resources ? { resources: g.resources } : {}), limits: { spend_usd_per_month: g.budget_usd_per_month } })) : data.grants;
     if (!Array.isArray(requested) || !requested.length || requested.length > 16) return fail('limit_exceeded');
     for (const g of requested) {
       if (!AUDIENCE_ORIGINS[g?.audience] || !Array.isArray(g.actions) || !g.actions.length || g.actions.length > 16) return fail('forbidden_action');
@@ -40,10 +42,10 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
       if (!Number.isFinite(g.limits?.spend_usd_per_month)) return fail('forbidden_action');
       if (['when', 'where', 'net', 'require'].some(k => k in g)) return fail('forbidden_action');
     }
-    if (covers(requested)) { state = 'active'; send({ type: 'connected', audiences: grants.map(g => g.audience), grants: structuredClone(grants), expires_at: expires }); return; }
+    if (covers(requested) && JSON.stringify(candidate) === JSON.stringify(activeManifest)) { state = 'active'; send({ type: 'connected', audiences: grants.map(g => g.audience), grants: structuredClone(grants), expires_at: expires }); return; }
     state = 'pending'; status();
     if (!await decide('consent')) { state = credential ? 'active' : 'none'; return fail('consent_declined'); }
-    credential = `fake-dba-credential-${randomId()}`; grants = structuredClone(requested); expires = new Date(Date.now() + 30 * 86400000).toISOString(); state = 'active';
+    activeManifest = structuredClone(candidate); credential = `fake-dba-credential-${randomId()}`; grants = structuredClone(requested); expires = new Date(Date.now() + 30 * 86400000).toISOString(); state = 'active';
     send({ type: 'connected', audiences: grants.map(g => g.audience), grants: structuredClone(grants), expires_at: expires });
   }
   async function request(data) {
@@ -93,7 +95,7 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     let size; try { size = JSON.stringify(data, (k, v) => v instanceof Uint8Array ? v.length : v).length; } catch { size = Infinity; }
     if (size > LIMITS.message) return fail('limit_exceeded');
     switch (data?.type) {
-      case 'hello': return send({ type: 'ready', v: 1, release: 'fake-1.0', embedder, storage: 'session' });
+      case 'hello': return send({ type: 'ready', v: 1, release: 'fake-1.1', embedder, storage: 'session' });
       case 'status': return status();
       case 'connect': return void connect(data);
       case 'request': return void request(data);
@@ -101,13 +103,13 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
       case 'disconnect': for (const id of [...open.keys()]) abort(id); state = 'none'; return;
       case 'forget': return void (async () => {
         if (!await decide('confirm_forget')) return status();
-        for (const id of [...open.keys()]) abort(id, false); credential = null; grants = []; expires = null; state = 'none'; status();
+        for (const id of [...open.keys()]) abort(id, false); credential = null; activeManifest = null; grants = []; expires = null; state = 'none'; status();
       })();
       default: return fail('unknown_type');
     }
   }
   return {
-    sent, get state() { return state; }, get credential() { return credential; },
+    sent, get manifest() { return structuredClone(activeManifest); }, get state() { return state; }, get credential() { return credential; },
     attach(value) { port = value; port.onmessage = receive; },
     /** Node tests decide without a panel. */
     decide(value) { pendingDecision?.(value); },

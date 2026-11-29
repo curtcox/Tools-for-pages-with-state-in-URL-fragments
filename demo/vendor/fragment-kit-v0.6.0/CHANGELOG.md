@@ -2,6 +2,11 @@
 
 ## 0.6.0 — unreleased
 
+- Modern service connections use DBA frame v1.1 composite app manifests with exact origins,
+  per-site budgets and one combined monthly limit. The owner selects paid daily/hourly checks
+  on DBA. Explicit legacy frame v1 URLs keep their grants-only behavior without fallback.
+  `services.purpose`, `servicesManifest` and `describe().manifest` expose the consent data.
+
 - Add `src/connect/`, a separate opt-in entry point for cronly and subetha
   through the devicebasedauth.org frame (protocol v1): `createServices`,
   `validateServicesConfig`, per-app namespaces checked before sending,

@@ -12,6 +12,7 @@ const FRAME_ERRORS = {
   not_connected: 'Connect through devicebasedauth.org first.',
   forbidden_destination: 'devicebasedauth.org refused that destination.',
   forbidden_header: 'devicebasedauth.org refused a request header.',
+  invalid_manifest: 'devicebasedauth.org refused the app manifest or its origin.',
   forbidden_action: 'devicebasedauth.org refused an action this app asked for.',
   consent_declined: 'Connection was declined.',
   enrollment_expired: 'The approval expired. Connect again.',
@@ -155,6 +156,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     get storage() { return session?.storage ?? null; },
     /** Never creates a frame: without a session the state is `none`. */
     async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
+    connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
     connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, 80) } : {}) }, ['connected']); },
     async request({ method, url, headers = {}, body, stream = false, signal }) {
       signal?.throwIfAborted();

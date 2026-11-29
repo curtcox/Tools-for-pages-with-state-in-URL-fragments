@@ -321,3 +321,7 @@ repository.
   frame, including a Web Push round trip for a DBA device.
 - Status describes actual remote state. A prepared release or deploy is not a
   published one.
+
+Joined accounts J5 (2026-11-29): modern frame v1.1 connections now send one composite manifest with exact origin, declared service grants and combined budget; explicit v1 URLs retain legacy behavior. This is an unreleased 0.6.0 runtime change, not a published release. DBA owner approval selects metered daily/hourly monitoring.
+
+J5 validation: 350 unit tests; static, offline and vendor-integrity checks; 178 browser contracts passed, 2 skipped, in Chromium, WebKit, Pixel 7 and iPhone 14. Firefox was not run. Browser tests used an isolated copy with fixture ports 18000/18001 because an unrelated server owns 8000; the isolated demo hashes were regenerated before the passing run. No production service or model was called.

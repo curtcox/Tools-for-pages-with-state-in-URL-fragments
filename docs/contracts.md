@@ -295,7 +295,9 @@ explicit user action applies it (`jobsPanel.load(definition)` fills the editor o
 
 `config.services` is validated by `validateServicesConfig`; invalid configuration
 throws `ServiceError` code `config`. `dba.frame` must be exactly
-`https://devicebasedauth.org/frame/v1/` (or an HTTP loopback URL for development).
+`https://devicebasedauth.org/frame/v1.1/` (or an HTTP loopback URL for development).
+An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
+it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),
 `namespaces`, `wholeAccount` and `actions`. cronly actions are a subset of `read`,
 `run`, `change`; `prose` and `secrets:write` are refused. subetha actions are a
@@ -305,6 +307,18 @@ subset of `publish`, `subscribe`, `notify`; `notify` needs `subscribe` and
 longest-match rule as AI; unmatched deployments get no services. `dba` defaults to
 `false` on shared hosts (`*.github.io`) and `true` elsewhere. `budget` takes `day`
 and `month` USD caps; the month cap is also each grant's `spend_usd_per_month`.
+`services.purpose` optionally supplies 1–1,000 plain-text characters for composite consent.
+Modern connections send one `dba_app:1` manifest: the app name, actual deployment origin, purpose,
+the declared per-site grants and monthly shares, and `budget.month` as the combined limit.
+The frame binds the manifest to its real parent origin; the app never handles a credential.
+DBA approval can lower all budgets. It defaults to daily paid checks of per-credential totals,
+with hourly optional, and revokes or pauses confirmation when the combined limit is reached.
+The combined limit can lag by 24 hours with daily checks or during upstream failures. Hard
+per-site caps and the kit's local day/month guard still apply independently. Monitoring costs
+are separate: DBA charges its published check price plus each site's normal read fee.
+DBA shows link status/balances and these costs at approval; joined sharing must be enabled first.
+`describe().manifest` is the exact manifest that will be sent; creation and description stay
+network-free. `servicesManifest` exports the same pure conversion for tooling.
 There is no fallback between routes; a failed route shows its error.
 
 Namespaces default to `[config.slug]` and match

@@ -1,5 +1,5 @@
 // Opt-in services entry point. The ordinary kit entry never imports it.
-import { validateServicesConfig, servicesDeployment, SERVICES } from './config.js';
+import { validateServicesConfig, servicesDeployment, SERVICES, LEGACY_DBA_FRAME } from './config.js';
 import { ServiceError } from './errors.js';
 import { createDbaFrame } from './dba.js';
 import { createTransport } from './transport.js';
@@ -32,6 +32,15 @@ export function servicesGrants(services) {
   return grants;
 }
 
+/** One composite consent; the issuer monitors the combined cap as well as each site caveat. */
+export function servicesManifest(services, { name, purpose, origin }) {
+  const clean = (value, fallback, max) => String(value || fallback).replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, max) || fallback;
+  return { dba_app: 1, name: clean(name, 'Static web app', 100), origins: [origin],
+    purpose: clean(purpose, 'Use the declared scheduling and messaging services for this app.', 1000),
+    grants: servicesGrants(services).map(grant => ({ aud: grant.audience, actions: grant.actions, ...(grant.resources ? { resources: grant.resources } : {}), budget_usd_per_month: grant.limits.spend_usd_per_month })),
+    budget_usd_per_month: services.budget.month };
+}
+
 export async function createServices({ config, type, href, budget: suppliedBudget, storage: suppliedStorage, document = globalThis.document, location = globalThis.location,
   navigator = globalThis.navigator, Notification = globalThis.Notification, PushManager = globalThis.PushManager, attach, now, frameTimeout } = {}) {
   void type;
@@ -42,6 +51,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const reason = !deployment ? 'Services are not enabled for this deployment.' : !deployment.dba ? 'Services are off on this shared recovery address. Open the app at its own address to use them.' : null;
   const storage = suppliedStorage ?? createStorage({ prefix: config.storagePrefix });
   const budget = suppliedBudget ?? createBudget({ total: Number.MAX_SAFE_INTEGER, day: services.budget.day, month: services.budget.month, storage, key: 'services:budget', label: 'Services' });
+  const manifest = () => servicesManifest(services, { name: config.name, purpose: services.purpose ?? config.description, origin: location?.origin ?? new URL(href ?? deployment.base).origin });
   const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach, timeout: frameTimeout });
   const transport = createTransport({ frame });
   const paid = createPaid({ budget, ...(now ? { now } : {}) });
@@ -61,7 +71,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
         names: services.cronly.wholeAccount ? 'every job on your cronly account' : services.cronly.namespaces.map(ns => `jobs named ${ns}--…`).join(', ') });
       if (services.subetha) destinations.push({ service: 'subetha', origin: SERVICES.subetha.origin, namespaces: [...services.subetha.namespaces], actions: [...services.subetha.actions],
         names: services.subetha.wholeAccount ? 'every topic on your subetha account' : services.subetha.namespaces.map(ns => `topics @you/${ns}_…`).join(', ') });
-      return { available, reason, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null };
+      return { available, reason, manifest: available ? manifest() : null, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null };
     },
     async status() {
       live();
@@ -73,7 +83,9 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       live();
       if (!available) throw unavailable();
       if (consented !== true) throw new ServiceError('consent', 'Review where requests go and allow them first.');
-      return frame.connect(servicesGrants(services), config.name);
+      // Explicit old frame URLs keep their original protocol; never silently try another route.
+      if (services.dba.frame === LEGACY_DBA_FRAME) return frame.connect(servicesGrants(services), config.name);
+      return frame.connectManifest(manifest());
     },
     disconnect() { frame.disconnect(); },
     async forget() { live(); if (!available) throw unavailable(); return frame.forget(); },
