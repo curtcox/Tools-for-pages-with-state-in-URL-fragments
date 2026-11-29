@@ -1,6 +1,6 @@
 # Services: cronly and subetha through devicebasedauth.org first, then HashBin and direct routes
 
-Status 2026-11-28 (America/Chicago): **plan only; nothing implemented in the kit.**
+Status 2026-11-28 (America/Chicago): **A0 drafted (contracts only); nothing implemented.**
 Revised from the 2026-11-22 plan. Remote state below was read on 2026-11-28 from each
 repository's local `main` (`STATUS.md`, README, docs and source). It was not checked
 live, and the services may have moved on since.
@@ -57,7 +57,7 @@ and direct (non-DBA) OAuth routes for cronly and subetha. The pilot app is still
   (`cronly:read|run|change|prose|secrets:write`, `cronly:session`). Requests
   with `Authorization: DBA` get `Access-Control-Allow-Origin: *`, and DPoP
   preflights are allowed from any origin. **Job-scoped grants now work**
-  (`resources: ["job:pages-*"]`) for `GET/PUT/DELETE /api/jobs/<name>`,
+  (`resources: ["job:pages--*"]`) for `GET/PUT/DELETE /api/jobs/<name>`,
   `POST …/run`, `pause`, `resume`, triggers and `GET /api/runs?job=<name>`.
   They grant **nothing** for the job list, unfiltered runs, run details
   (`GET /api/runs/:id`), actions, action tests or MCP. Production is
@@ -139,7 +139,7 @@ is present only if the app wants Web Push; `notification` is `"generic"`
 | `connect/config.js` | Validation described above |
 | `connect/dba.js` | Lazy frame and MessagePort client for DBA frame protocol v1. Checks the exact frame origin. Shows the frame's own panel whenever user activation is needed (enrollment, linking, gates, consent), as the AI host does |
 | `connect/transport.js` | `request({service, method, path, body, signal, stream})` through the frame. Applies size and time limits; parses errors without echoing bodies |
-| `connect/cronly.js` | `CronlyClient`: `jobs.list()`, `jobs.get(name)`, `jobs.save(name, definition)` (quote first, then `PUT /api/jobs/:name`), `jobs.pause/resume/remove`, `run(name, input)` (`dry_run=1` quote, then a confirmed run), `runs.list({job, before, status})`, `runs.get(id)`, `explainCron`. Adds the namespace prefix to names and refuses names outside the declared namespaces |
+| `connect/cronly.js` | `CronlyClient`: `jobs.list()`, `jobs.get(name)`, `jobs.save(name, definition)` (quote first, then `PUT /api/jobs/:name`), `jobs.pause/resume/remove`, `run(name, input)` (`dry_run=1` quote, then a confirmed run), `runs.list({job, before, status})`, `runs.get(id)`, `explainCron`. Names jobs `<ns>--<name>` (cronly names share the slug alphabet, so a single hyphen would let `pages-*` match `pages-pro-…`) and refuses names outside the declared namespaces |
 | `connect/subetha.js` | `SubEthaClient`: `send(topic, message)` (`X-Dry-Run` estimate first), `subscribe(topics, {since, signal, onMessage})` over a fetch NDJSON stream through the frame, `poll(since)`, `get(id)`, `ack(id)`. Remembers the last seen message id per topic in prefixed localStorage so opening the app catches up. Bounds each message. Uses topics `@handle/<ns>_<name>` |
 | `connect/push.js` | Turn Web Push on and off (below). Page side only |
 | `offline/sw-push.js` | Opt-in classic worker script that apps import after `sw-core.js` to handle `push` and `notificationclick` (below) |
@@ -213,7 +213,7 @@ page from a click. The kit never automates linking.
 ### cronly (new features)
 
 1. **Job-scoped grants reach lists and results.** Today a grant limited to
-   `job:pages-*` cannot list its jobs or open a run. Add: `GET /api/jobs`
+   `job:pages--*` cannot list its jobs or open a run. Add: `GET /api/jobs`
    (and `?prefix=`) filtered to the granted prefixes; unfiltered
    `GET /api/runs` filtered the same way; `GET /api/runs/:id` allowed when the
    run's job matches; `/api/quote` and `dry_run=1` allowed for jobs that match.
@@ -285,7 +285,7 @@ Carried over from the 2026-11-22 plan, to be refreshed before starting:
 
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
-| A0 | kit, DBA | Kit `docs/contracts.md` "Services" section draft. DBA `spec/frame.md` | — |
+| A0 | kit, DBA | ✅ drafted 2026-11-28: kit [`services_contract.md`](services_contract.md) (moves into `docs/contracts.md` when the kit is bumped past 0.5.0) and DBA `spec/frame.md` (S16) | — |
 | A1 | DBA | Frame v1, `requested_by` enrollment, `subetha:notify` in the subetha.us catalog, docs, tests | A0 |
 | A2 | cronly | Job-scoped lists, run details and quotes; scoped job saves; results shape; docs | — |
 | A3 | subetha | CORS list, namespace resources and `@me/`, `subetha:notify` device endpoints, docs | — (live use needs A1's catalog entry) |
