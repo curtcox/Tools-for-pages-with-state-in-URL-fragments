@@ -1,290 +1,323 @@
-# Services: HashBin, cronly and subetha, directly or through devicebasedauth.org
+# Services: cronly and subetha through devicebasedauth.org first, then HashBin and direct routes
 
-Status 2026-11-22 (America/Chicago): **plan only; all decisions made; nothing implemented.** Remote
-state below was read from each repository's `STATUS.md`/README on this date and
-is not re-verified live.
+Status 2026-11-28 (America/Chicago): **plan only; nothing implemented in the kit.**
+Revised from the 2026-11-22 plan. Remote state below was read on 2026-11-28 from each
+repository's local `main` (`STATUS.md`, README, docs and source). It was not checked
+live, and the services may have moved on since.
 
 ## Goal
 
-A Fragment Kit client app can use three services, each either **directly** or
-**through devicebasedauth.org (DBA)**:
+A Fragment Kit client app can use cronly and subetha **through devicebasedauth.org
+(DBA)**. That is **Slice A**, the first thing delivered:
 
-| Service | What an app can do |
+| Service | What an app can do in Slice A |
 | --- | --- |
-| HashBin (hashbin.org) | Publish documents and load them by CID (exists today, direct only) |
-| cronly (cronly.org) | Schedule jobs, run jobs, edit jobs, view job results |
-| subetha (subetha.org) | Send messages, receive messages |
+| cronly (cronly.org) | Schedule jobs (create, edit, pause, resume, remove), run jobs, view job results |
+| subetha (subetha.us) | Send messages. Receive messages while the app is open, **and when it is closed, through Web Push** |
 
-Plus the features and documentation each service needs, and a pilot in
+**Slice B** comes later and keeps the 2026-11-22 scope: HashBin publishing through DBA,
+and direct (non-DBA) OAuth routes for cronly and subetha. The pilot app is still
 **Pages Online**.
 
-## Decisions (owner-confirmed 2026-11-22)
+## Decisions
+
+### Owner-confirmed 2026-11-28
+
+| Topic | Decision |
+| --- | --- |
+| Order | Slice A (the DBA route for cronly and subetha) first. Slice B (HashBin through DBA, direct OAuth) comes later |
+| Receiving | Live while the app is open, catching up from the last seen message on open, **plus Web Push** so messages notify while the app is closed |
+
+### Owner-confirmed 2026-11-22, still in force
 
 | Topic | Decision |
 | --- | --- |
 | Where DBA device keys live | In a new **DBA-hosted frame** on devicebasedauth.org. The app never holds a device key, credential or DPoP proof. It asks the frame to make requests over a MessagePort, with consent per app origin |
-| "Directly" for cronly | **New cronly feature:** an OAuth (authorization code + PKCE) popup that gives short-lived, scoped tokens. The kit keeps them only in memory. subetha uses its existing Clerk OAuth (`workers/api/src/oauth.ts`) and publishable tokens. HashBin keeps its SDK popup |
-| Isolation | **Both kinds, chosen by the app's code and config, not by the user.** By default an app gets its own namespace (`<slug>`). An app can declare shared namespaces when its purpose needs them. Consent screens show what was requested, and the server enforces it |
-| Scope | Kit, the four services, the demo, a kit release, and **one pilot: Pages Online** |
+| Isolation | Chosen by the app's code and config, not by the user. By default an app gets its own namespace (`<slug>`). An app can declare shared namespaces when its purpose needs them. Consent screens show what was requested, and the server enforces it |
+| D1 | Any origin may embed the frame, with per-origin consent and per-origin keys |
+| D3 | Recovery origins (`curtcox.github.io`): DBA off by default. An app may turn it on, and consent then warns that the credential is shared by every app on that origin |
+| D4 | subetha namespaces use the topic pattern `@handle/<prefix>_*`, with no change to the topic grammar |
+| D5 | Pilot cronly actions are HTTP first; JS only after cronly opens public JavaScript |
+| D6 | The user's DBA account pays for each app origin's enrollment, at approved prices shown on the approval page |
+| D2 (Slice B) | cronly direct OAuth uses Clerk as authorization server, with CORS for exact registered origins only. **Revisit before Slice B:** subetha now signs in with DBA directly and Clerk is optional there, so DBA OIDC may be the better direct route for both |
 
-## Facts this plan depends on
+## Facts this plan depends on (read 2026-11-28)
 
 - **Origins.** Canonical apps each have their own origin
   (`https://pages.hashbin.page/`). Recovery copies all share
-  `https://curtcox.github.io/`, so anything stored on a recovery origin is open
-  to every app there. `*.hashbin.page` apps are one site, so third-party
-  storage partitioning puts all of them in one partition.
-- **DBA** has been live since 2026-11-22, with payments closed until
-  `DBA_LAUNCH_APPROVED`. Browser SDK v1.4.0 keeps a non-extractable P-256 key in
-  IndexedDB on *the origin that runs it* (`new DBA({name})` keeps one key per
-  name). Credentials are JWS + DPoP with server nonces. Grants already support
-  `resources` prefix patterns (`job:pages/*`). devicebasedauth.org sends
-  `frame-ancestors 'none'` and `X-Frame-Options: DENY`. OIDC is at
-  `/oauth/authorize` and `/oauth/token`.
-- **HashBin** (S24/S25 🟨, code on `main`): accepts `Authorization: DBA` + DPoP
-  with `hashbin:<scope>` actions, gives DBA requests CORS from any origin, and
-  takes uploads at `POST /api/content` (`content:write`). Remaining owner steps:
-  register the webhook, fund the operator account, run the live check.
-- **cronly** (S5 🟨): accepts DBA credentials (`cronly:read|run|change|prose|secrets:write`,
-  `cronly:session`) with any-origin CORS. Grants limited by `resources` **fail
-  closed** today. Clerk sessions and `crk_` keys get no CORS. Trigger tokens
-  (`/hook/*`) are the only browser credential that works from other sites.
-  Production is prelaunch: **payments, automatic deploys and public
-  JavaScript are disabled**. Supports `dry_run=1` and `/api/quote`. Runs are at
-  `GET /api/runs` and `GET /api/runs/:id`.
-- **subetha** has no DBA support yet (PLAN.md open question 1). It has its own
-  Ed25519 device enrollment, `se_` tokens, origin-bound publishable tokens and
-  Clerk OAuth for publish+subscribe with a per-client daily cap. Its OPTIONS
-  handler sends `allow-headers: *`, which per Fetch does **not** cover
-  `Authorization`. Topic names have one segment (`@handle/name`, name
-  `[A-Za-z0-9_-]{1,64}`), and scopes allow only `@handle/*` or an exact topic.
-  Supports `X-Dry-Run: 1` estimates.
+  `https://curtcox.github.io/`. `*.hashbin.page` apps are one site, so
+  third-party storage partitioning puts all of them in one partition.
+- **DBA.** Live. **Payments open since 2026-11-25** (`DBA_LAUNCH_APPROVED=true`);
+  the Terms still need legal review (DBA L11, owner). Browser SDK is at
+  `/sdk/v1.4.0/` and keeps a non-extractable P-256 key in IndexedDB on the origin
+  that runs it, one key per `new DBA({name})`. Credentials are JWS + DPoP with
+  server nonces. Grants support `resources`. The site sends
+  `frame-ancestors 'none'` on every page. **No frame exists yet.**
+- **cronly** (S5 🟨, code deployed). Accepts DBA device credentials
+  (`cronly:read|run|change|prose|secrets:write`, `cronly:session`). Requests
+  with `Authorization: DBA` get `Access-Control-Allow-Origin: *`, and DPoP
+  preflights are allowed from any origin. **Job-scoped grants now work**
+  (`resources: ["job:pages-*"]`) for `GET/PUT/DELETE /api/jobs/<name>`,
+  `POST …/run`, `pause`, `resume`, triggers and `GET /api/runs?job=<name>`.
+  They grant **nothing** for the job list, unfiltered runs, run details
+  (`GET /api/runs/:id`), actions, action tests or MCP. Production is
+  prelaunch: a real deposit and paid HTTP/JS runs are still owner steps (L14),
+  and the owner deferred signed-in DBA acceptance.
+- **subetha** moved to **`https://subetha.us`** and now has DBA support (PLAN D5,
+  DBA S15 ✅ with live acceptance 2026-11-28). The DBA audience is `subetha.us`,
+  actions `subetha:publish` and `subetha:subscribe` with topics as resources
+  (`@alice/*`, `@alice/doorbell`), and `subetha:session` for sign-in. A subetha
+  account links one DBA account over OIDC, and linking needs the account's
+  admin. Its OPTIONS handler still sends `access-control-allow-headers: *`,
+  which per Fetch does **not** cover `Authorization`. Topic scopes allow only
+  `*`, an exact topic, or `@handle/*`. Supports `X-Dry-Run: 1` estimates.
+- **subetha Web Push.** The relay sends RFC 8291/8292 pushes (VAPID public key
+  from `GET /v1/config`). A browser registers its push subscription with
+  `POST /v1/endpoints` (`kind: "webpush"`) and then `POST /v1/subscriptions`
+  per topic. Both need **admin**, so a DBA device credential cannot register
+  push today. Push payloads are trimmed to fit and marked `truncated: true`;
+  the full message is fetched by id. Gone subscriptions (404/410) are dropped.
+- **Kit.** `src/offline/` already registers a classic service worker
+  (`sw-core.js`, prefixed caches). There is no `src/connect/` yet.
 
-## Design
+## Design (Slice A)
 
 ### Kit: a separate opt-in entry point
 
-`src/connect/index.js` is a new entry point. Like AI, the ordinary kit entry
-never imports it. Without `config.services`, the kit creates no frame, popup,
-control or request.
+`src/connect/index.js` is a new entry point. Like AI, the ordinary kit entry never
+imports it. Without `config.services`, the kit creates no frame, popup, control,
+request, notification prompt or push subscription.
 
-**Invariants.** These follow the AGENTS.md rules for AI and HashBin.
+**Invariants** (these follow AGENTS.md's rules for AI and HashBin):
 
-- Loading a link never contacts DBA, cronly or subetha, and never schedules,
-  runs or sends anything. A document may *carry* a job definition or a message
-  draft, but only an explicit user action applies it.
-- Tokens, credentials, proofs and keys stay out of app-origin storage, URLs,
-  documents, drafts, the library, reports and logs. Direct OAuth tokens live
-  only in a closure for the tab's lifetime.
+- Loading a link never contacts DBA, cronly or subetha, and never schedules, runs,
+  sends or subscribes to anything. A document may *carry* a job definition or a
+  message draft, but only an explicit user action applies it.
+- Credentials, proofs and keys never reach the app origin at all; they stay in
+  the frame. Nothing service-related goes into URLs, documents, drafts, the
+  library, reports or logs except non-secret ids (job names, run ids, topic
+  names, the push endpoint id).
 - Before consent, the app shows where data goes: exact service origins, the
-  namespaces, the scopes, and whether the request is direct or through DBA.
-- Every paid call (cronly run, save or test; subetha send) is quoted first with
-  the service's dry run or quote and needs an explicit click. The kit's ledger
-  (reusing `src/ai/budget.js`, prefixed storage) is only a guard. The services'
-  own caps do the enforcing: the DBA grant's `spend_usd_per_month`, cronly's key
-  budget, and subetha's token or OAuth daily cap.
-- Every response is bounded before decoding. Job results and incoming messages
-  are untrusted text: they are rendered as text, never as HTML, never run, and
-  never navigated to. They are applied to a document only by explicit action,
-  like scanned QR data.
-- Host access uses exact origin allowlists (`https://hashbin.org`,
-  `https://cronly.org`, `https://subetha.org`, `https://devicebasedauth.org`,
-  plus loopback for development). There is **no silent fallback** between
-  direct and DBA routes. A failed route shows its error.
+  namespaces, the actions, the budget, and that the request goes through DBA.
+- Every paid call (cronly save, run or test; subetha send; turning on push) is
+  quoted first with the service's dry run or quote and needs an explicit click.
+  The kit's ledger (reusing `src/ai/budget.js`, prefixed storage) is only a
+  guard. The services enforce the real limits: the DBA grant's
+  `spend_usd_per_month`, cronly's account budget and subetha's caps.
+- Every response is bounded before decoding. Job results and messages are
+  untrusted text: rendered as text, never as HTML, never run, never navigated
+  to, and applied to a document only by explicit action.
+- Host access uses exact origin allowlists (`https://devicebasedauth.org` for
+  the frame; `https://cronly.org` and `https://subetha.us` as audiences; loopback
+  for development). There is **no silent fallback** between routes. A failed
+  route shows its error.
 
 **Config** (`validateServicesConfig`, beside `validateAiConfig`):
 
 ```json
 "services": {
   "dba":     { "frame": "https://devicebasedauth.org/frame/v1/" },
-  "hashbin": { "routes": ["direct", "dba"] },
-  "cronly":  { "routes": ["direct", "dba"], "clientId": "…", "namespaces": ["pages"], "scopes": ["read", "run", "change"] },
-  "subetha": { "routes": ["direct", "dba"], "clientId": "…", "namespaces": ["pages"], "scopes": ["publish", "subscribe"] },
+  "cronly":  { "routes": ["dba"], "namespaces": ["pages"], "actions": ["read", "run", "change"] },
+  "subetha": { "routes": ["dba"], "namespaces": ["pages"], "actions": ["publish", "subscribe", "notify"],
+               "push": { "notification": "generic" } },
   "deployments": { "https://pages.hashbin.page/": {}, "https://curtcox.github.io/pages/": { "dba": false } },
   "budget": { "day": 0.25, "month": 2 }
 }
 ```
 
-`namespaces` defaults to `[slug]`. Anything else is the app's deliberate
-choice, and consent shows it. `"*"` means the whole account and needs an
-explicit `"wholeAccount": true`. An empty `clientId` disables direct cronly and
-subetha. The kit never invents one, as with HashBin. Recovery deployments
-default to `dba: false`, because the frame cannot tell apps on a shared origin
-apart (see the DBA decision below).
+`namespaces` defaults to `[slug]`; anything else is the app's deliberate choice
+and consent shows it. `"*"` means the whole account and needs an explicit
+`"wholeAccount": true`. `routes` accepts only `"dba"` in Slice A; Slice B adds
+`"direct"`. cronly never gets `prose` or `secrets:write` from a kit app. `push`
+is present only if the app wants Web Push; `notification` is `"generic"`
+(default: "New message in <topic>") or `"text"` (the message title and body).
 
 **Modules**
 
 | Module | Role |
 | --- | --- |
 | `connect/config.js` | Validation described above |
-| `connect/transport.js` | `request({service, method, path, body, signal, stream})`. Picks the route the user connected, applies limits, parses errors without echoing bodies or authorization |
-| `connect/oauth.js` | Public-client PKCE popup opened synchronously in a click. The callback is the app's own `redirectUri(config)`, and `urlState.scrub` already strips `code`/`state`. Tokens are in memory only. State and verifier go in prefixed sessionStorage and are used once |
-| `connect/dba.js` | Lazy frame and MessagePort client for DBA frame protocol v1. Checks the exact frame origin. Shows the frame's own panel whenever user activation is needed (enrollment, gates, consent), as the AI host does |
-| `connect/cronly.js` | `CronlyClient`: `jobs.list/get`, `jobs.save` (schedule/edit, `PUT /api/jobs/:name`, quote first), `jobs.pause/resume/remove`, `run(name, input)` (`dry_run=1` quote, then a confirmed run), `runs.list({job, before, status})`, `runs.get(id)`, `explainCron`. It adds the namespace prefix to names and refuses names outside the declared namespaces. Actions follow the same rules; secrets are never written |
-| `connect/subetha.js` | `SubEthaClient`: `send(topic, message)` (`X-Dry-Run` estimate first), `subscribe(topics, {since, signal, onMessage})` over a fetch NDJSON stream (works through the frame; EventSource cannot send headers), `poll`. Bounds each message. Uses namespace topics `@handle/<ns>_<name>`. Signed-message verification shows provenance |
-| `connect/hashbin.js` | HashBin publish via the DBA route: `POST /api/content` through the frame, with the same CID verification and snapshot fingerprint checks as `HashBinStore` |
-| `connect/ui/*` | Connect/consent dialog. Cronly panel: job list, editor (cron text and `explainCron` preview, next fire times, budgets), Run, run history with result viewer. Messages panel: compose, inbox, topic picker. All text-rendered, 44 px targets, inside the shell's More dialog or tabs |
+| `connect/dba.js` | Lazy frame and MessagePort client for DBA frame protocol v1. Checks the exact frame origin. Shows the frame's own panel whenever user activation is needed (enrollment, linking, gates, consent), as the AI host does |
+| `connect/transport.js` | `request({service, method, path, body, signal, stream})` through the frame. Applies size and time limits; parses errors without echoing bodies |
+| `connect/cronly.js` | `CronlyClient`: `jobs.list()`, `jobs.get(name)`, `jobs.save(name, definition)` (quote first, then `PUT /api/jobs/:name`), `jobs.pause/resume/remove`, `run(name, input)` (`dry_run=1` quote, then a confirmed run), `runs.list({job, before, status})`, `runs.get(id)`, `explainCron`. Adds the namespace prefix to names and refuses names outside the declared namespaces |
+| `connect/subetha.js` | `SubEthaClient`: `send(topic, message)` (`X-Dry-Run` estimate first), `subscribe(topics, {since, signal, onMessage})` over a fetch NDJSON stream through the frame, `poll(since)`, `get(id)`, `ack(id)`. Remembers the last seen message id per topic in prefixed localStorage so opening the app catches up. Bounds each message. Uses topics `@handle/<ns>_<name>` |
+| `connect/push.js` | Turn Web Push on and off (below). Page side only |
+| `offline/sw-push.js` | Opt-in classic worker script that apps import after `sw-core.js` to handle `push` and `notificationclick` (below) |
+| `connect/ui/*` | Connect/consent dialog. **Jobs panel:** job list, editor (cron text with `explainCron` preview, next fire times, budget), Run now, Pause/Resume, Remove, run history and a result viewer. **Messages panel:** compose, inbox, topic picker, "Notify me when closed". All text-rendered, 44 px targets, inside the shell's More dialog or tabs |
 
-**HashBin direct** stays exactly as it is today: SDK popup, synchronous
-publish in the click. `HashBinPanel` gains a route choice only when
-`services.hashbin.routes` includes `dba`.
+**First connection.** The user's DBA account must be linked to their cronly
+and subetha accounts. Both services already link over DBA OIDC, from the
+service's own site, with its admin. When a request fails because the account
+isn't linked, the panel says which service and opens that service's linking
+page from a click. The kit never automates linking.
 
-### devicebasedauth.org: the embeddable frame (new feature)
+### Web Push (receiving while closed)
+
+- **Turning it on** is one explicit click on "Notify me when closed":
+  1. `Notification.requestPermission()` inside the click.
+  2. Read `vapid_public_key` from subetha's `GET /v1/config` (through the frame).
+  3. `registration.pushManager.subscribe()` on the app's own service worker.
+  4. Through the frame, with a DBA credential that holds `subetha:notify`:
+     register the push subscription as a device-owned endpoint and subscribe
+     it to the app's namespace topics. The quote (delivery price and any
+     endpoint rent) is shown before the click that confirms it.
+  5. Keep only the endpoint id and topic list in prefixed localStorage. The push
+     subscription itself stays in the browser.
+- **Turning it off** unsubscribes locally and deletes the endpoint through the
+  frame. Revoking the DBA credential also removes it (subetha change below).
+- **The service worker** (`sw-push.js`) has no credentials and never reaches
+  the frame. On `push` it bounds and parses the envelope and shows a
+  notification with **text only**: no icon, image, actions or URLs taken from
+  the message. With `"generic"` it shows only the topic. On
+  `notificationclick` it focuses or opens the app at its own scope root and
+  passes the message id over `postMessage` (or as a one-shot prefixed
+  `sessionStorage` entry). It never opens the message's click URL and never
+  puts message content in a URL. The page then fetches the full message
+  (trimmed payloads, E2EE topics) and acks it through the frame.
+- **Limits, shown in the UI:** iOS/iPadOS deliver Web Push only to installed
+  web apps (16.4+). A recovery origin has DBA off by default, so push is off
+  there too. Notifications show on lock screens, so the default is `"generic"`.
+
+### devicebasedauth.org: the embeddable frame (new feature, unchanged design)
 
 - Serve `/frame/v1/` (immutable versioned bytes with published hashes, like
-  `/sdk/v1.4.0/`) with `frame-ancestors *`. The site's other pages keep
-  `'none'`.
+  `/sdk/v1.4.0/`) with `frame-ancestors *`. Every other page keeps `'none'`.
 - **Protocol v1** over a transferred MessagePort: `hello` (exact parent origin
   from the `message` event), `status`, `connect({audiences, grants})`,
   `request({id, method, url, headers, body})` returning streamed `head`,
-  `chunk` and `end`, `abort(id)`, `disconnect`, `forget`. Request IDs, message
-  sizes and the number of in-flight requests are all bounded.
-- **One key per embedding origin**: `new DBA({name: parentOrigin})`. Revoking
-  one app's credential leaves other apps alone. The dashboard labels the device
-  by app origin and browser.
+  `chunk` and `end`, `abort(id)`, `disconnect`, `forget`. Request ids, message
+  sizes and the number of in-flight requests are all bounded. Long-lived
+  streams (subetha subscribe) are allowed, bounded in number per origin.
+- **One key per embedding origin** (`new DBA({name: parentOrigin})`). Revoking
+  one app's credential leaves other apps alone. The dashboard labels the
+  device by app origin and browser.
 - **Enrollment from a frame.** The enrollment request records the embedding
   origin (new `requested_by` field; `return_origin` stays devicebasedauth.org).
-  The approval page shows it prominently. The approval popup opens from a click
-  inside the frame's own panel.
-- **Request policy.** `url` must be on an audience the credential names, with
-  that audience's exact origin registered at DBA (hashbin.org, cronly.org,
-  subetha.org). Nothing else is reachable. The frame adds `Authorization: DBA`,
-  DPoP and confirmation, handles nonce challenges and `gate_pending` (its panel
-  shows the wait), and never returns the credential or proofs to the app.
-- **Partitioned storage.** Use the partitioned key, which is per top-level site
-  and further split per origin by `name`. Optionally ask for the Storage Access
-  API (`indexedDB`) where browsers support it. Where storage is unavailable,
-  fall back to a session-only key and say so.
-- **Shared origins.** The frame sees only `https://curtcox.github.io`, so on a
-  shared origin a credential is effectively shared by every app there. The
-  consent text must say so. The kit defaults recovery deployments to DBA off.
-- Spec `spec/frame.md` with conformance tests. Docs page "Static web apps"
-  (frontend/docs). Pricing note: each app origin enrolls its own device (issue
-  87 µ$, renew 25 µ$, billed to the user's DBA account). Owner-approved prices
-  only.
-- Register the **subetha.org audience** and its action catalog (below).
+  The approval page shows it prominently along with the price (D6). The approval
+  popup opens from a click inside the frame's own panel.
+- **Request policy.** `url` must be on an audience the credential names, at
+  that audience's registered exact origin (`https://cronly.org`,
+  `https://subetha.us`; later `https://hashbin.org`). Nothing else is
+  reachable. The frame adds `Authorization: DBA`, DPoP and confirmation,
+  answers nonce challenges and `gate_pending` (its panel shows the wait), and
+  never returns the credential or proofs to the app.
+- **Storage.** Partitioned per top-level site, further split per origin by
+  `name`. Optionally ask for Storage Access (`indexedDB`). Where storage is
+  unavailable, use a session-only key and say so.
+- **Shared origins.** On `https://curtcox.github.io` the frame cannot tell apps
+  apart; consent must say the credential is shared by every app there (D3).
+- Spec `spec/frame.md` with conformance tests; docs page "Static web apps";
+  pricing note (each app origin enrolls its own device and pays issue and renew
+  prices). Register `subetha:notify` in the subetha.us catalog (below).
 
 ### cronly (new features)
 
-1. **Resource-scoped grants.** Evaluate DBA grants with a resource per route:
-   `job:<name>`, `action:<name>`, `run:<job>`, `variable:<name>`. List routes
-   filter by the granted prefixes. Then `resources: ["job:pages/*"]` works
-   instead of failing closed. Add the same restriction (`name_prefixes`) to
-   API keys and OAuth tokens.
-2. **Direct OAuth for browser apps.** cronly becomes an OAuth resource server
-   with Clerk as the authorization server, mirroring subetha's `oauth.ts`
-   (RFC 9068 JWTs or introspection). It also needs: registered public clients
-   with exact redirect origins; scopes mapped to `USER_SCOPES`, never
-   `secrets:write` or session routes; requested name prefixes; a per-client
-   daily cap; a short lifetime. CORS goes only to the client's registered
-   origins (exact `Origin` match), which is a deliberate exception to "no CORS
-   for exportable credentials", for owner approval. A popup consent page
-   shows the app origin, scopes, prefixes and cap.
-3. **Results for apps.** Make sure `GET /api/runs/:id` returns a bounded,
-   documented result shape (status, timing, cost, truncated output text,
-   content type), so app viewers need no other page. Add `GET /api/jobs?prefix=`.
-4. **Notify on completion (optional, documented).** A job's HTTP action can
-   publish to a subetha topic, with the subetha token kept as a cronly secret
-   set by the user in cronly's own UI. This lets an app *receive* results as
-   messages.
-5. **Docs:** a "Browser apps" guide (both routes, namespaces, quotes, errors),
-   OpenAPI regenerated, `llms.txt`, and a STATUS row.
-6. **Owner steps that block live use:** finish S5 (migration v4, namespaces,
-   webhook, operator funding), open payments, and enable public JavaScript or
-   limit the pilot to HTTP actions.
+1. **Job-scoped grants reach lists and results.** Today a grant limited to
+   `job:pages-*` cannot list its jobs or open a run. Add: `GET /api/jobs`
+   (and `?prefix=`) filtered to the granted prefixes; unfiltered
+   `GET /api/runs` filtered the same way; `GET /api/runs/:id` allowed when the
+   run's job matches; `/api/quote` and `dry_run=1` allowed for jobs that match.
+2. **Jobs a scoped grant can save.** Confirm a job-scoped grant can save a job
+   with an inline HTTP action. If actions must be named, add `action:<name>`
+   resources with the same prefix rule.
+3. **Results shape.** `GET /api/runs/:id` returns a bounded, documented shape
+   (status, timing, cost, truncated output text, content type), so app viewers
+   need nothing else. OpenAPI and `llms.txt` updated.
+4. **Optional: completion to subetha.** A job's HTTP action may publish to a
+   subetha topic, using a subetha token the user stores as a cronly secret in
+   cronly's own UI. With Web Push, an app then hears about finished runs while
+   closed. Documented as a recipe, not required.
+5. **Docs:** "Browser apps" guide (frame route, namespaces, quotes, errors).
+6. **Owner steps that block live use:** real deposit and paid HTTP run (L14),
+   signed-in DBA acceptance (deferred by the owner), and public JavaScript
+   before the pilot uses JS actions (D5).
 
 ### subetha (new features)
 
-1. **DBA credential kind** (resolves PLAN open question 1), at parity with
-   cronly S5 and hashbin S24. Vendor `@devicebasedauth/verify` unmodified with
-   hashes. Accept `Authorization: DBA` + DPoP and DBA access tokens. Link
-   accounts over DBA OIDC (one DBA account to one subetha account). Use the
-   catalog `subetha:publish`, `subetha:subscribe`, `subetha:session`
-   (session never reaches token, billing or link management), with resources
-   `topic:@handle/<prefix>*`. Map `spend_usd_per_month` onto caller caps. Add a
-   revocation webhook, a cross-isolate DPoP replay cache, and an
-   online-decision path for gated grants. The native Ed25519 devices stay as
-   they are; DBA is an extra credential kind.
-2. **CORS:** list `Authorization, DPoP, DBA-Confirmation, Content-Type,
-   Idempotency-Key` and the signed publish headers explicitly. Expose cost
-   headers. Test preflights from another origin.
-3. **Namespace scopes** without changing the topic grammar: allow the pattern
-   `@handle/<prefix>_*` in `validateScopes`, `scopeAllows`, OAuth requested
-   scopes and publishable tokens. `_` cannot appear in a kit slug, so
-   `pages_*` never matches `pages-pro_*`. Clerk OAuth tokens may request
-   narrower scopes than whole-account publish+subscribe.
-4. **Direct OAuth for kit apps:** register public PKCE clients per app origin
-   and confirm Clerk allows public clients with CORS on its token endpoint.
-   This is an open verification item; if Clerk can't, add a small token
-   exchange on subetha.
-5. **Docs:** "Static web apps" (direct OAuth, publishable tokens, DBA),
-   namespaces, OpenAPI regenerated, conformance vectors for the new scope
-   pattern, and the README status row.
+1. **CORS.** Replace `allow-headers: *` with an explicit list:
+   `Authorization, DPoP, DBA-Confirmation, Content-Type, Idempotency-Key,
+   X-Dry-Run` and the signed publish headers. Expose cost headers. Test
+   preflights from another origin. (Needed even through the frame, because the
+   frame's origin is devicebasedauth.org.)
+2. **Namespace resources (D4).** Accept `@handle/<prefix>_*` in DBA grant
+   resources, `validateScopes`, `scopeAllows` and publishable tokens. A kit
+   slug never contains `_`, so `pages_*` never matches `pages-pro_*`. Also
+   resolve `@me/` in DBA resources to the linked account's handle, so the
+   frame can request a grant before the app knows the handle (verify the
+   current resource grammar first).
+3. **`subetha:notify` for DBA devices.** A new action that lets a device
+   register a `webpush` endpoint **owned by that device** and subscribe it only
+   to topics within its `subetha:subscribe` resources. It reaches no other
+   endpoint kind and no admin route. The endpoint is deleted when the DBA
+   credential is revoked, when the device deletes it, or when the push service
+   answers 404/410. Dry run gives the delivery price and any endpoint rent.
+4. **Docs:** "Static web apps" (DBA through the frame, namespaces, Web Push for
+   DBA devices), OpenAPI regenerated, conformance vectors for the new resource
+   pattern, README status row.
 
-### HashBin
+### Pilot: Pages Online (Slice A)
 
-No new features are expected. Acceptance only: a DBA-route upload from another
-origin through the frame (preflight, `POST /api/content`, CID equality), after
-the S24 owner steps.
-
-### Pilot: Pages Online
-
-- Upgrade the pin from v0.4.3 to the new kit release, with its usual browser
-  gates.
-- **Cronly panel.** A page document may include a `cronly` section holding a job
-  definition (cron text, an HTTP or JS action source, an input sample). It is
-  part of the document, so it is shared by link, but it is only *applied* by
-  Save to cronly. Actions available: Run now, Pause/Resume, and run history
-  with results. Namespace `pages`.
-- **Messages panel.** Send to and subscribe to `@handle/pages_<name>`. The
-  optional demo shows a job's completion published to subetha and arriving live.
-- The live preview iframe gets **no** service access. A bridge to page scripts
-  is out of scope and would be a later decision.
-- Both routes on the canonical origin. Direct only on the recovery origin.
+- Upgrade the pin to the new kit release, with its usual browser gates.
+- **Jobs panel.** A page document may include a `cronly` section with a job
+  definition (cron text, an HTTP action, an input sample). It is shared with the
+  link but only *applied* by Save to cronly. Run now, Pause/Resume, Remove, and
+  run history with results. Namespace `pages`.
+- **Messages panel.** Send to and subscribe to `@handle/pages_<name>`, with
+  "Notify me when closed". Pages Online's existing service worker imports
+  `sw-push.js`.
+- The live preview iframe gets **no** service access.
+- DBA route on the canonical origin only (recovery origin off, D3).
 - Live acceptance needs real accounts and spends real (small) money. Each paid
   step is an explicit owner action, recorded with spend in `rollout-status.md`.
 
-## Phases
+## Slice B (later)
+
+Carried over from the 2026-11-22 plan, to be refreshed before starting:
+
+- **HashBin through DBA:** `connect/hashbin.js` uploads with `POST /api/content`
+  through the frame, with the same CID and fingerprint checks as `HashBinStore`.
+  HashBin direct stays as it is today. Needs HashBin S24 owner steps.
+- **Direct routes:** `connect/oauth.js` (PKCE popup, tokens in memory only);
+  cronly as an OAuth resource server with origin-bound CORS; subetha public
+  PKCE clients. Revisit D2 first, since subetha's sign-in is now DBA OIDC.
+
+## Phases (Slice A)
 
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
-| 0 | kit, DBA | Kit `docs/contracts.md` "Services" section draft. DBA `spec/frame.md` | — |
-| 1a | DBA | Frame v1, `requested_by` enrollment, subetha.org audience, docs, tests | 0 |
-| 1b | cronly | Resource-scoped grants, name-prefix keys | — |
-| 1c | cronly | Direct OAuth resource server, origin-bound CORS, consent page, results shape, docs | 0 |
-| 1d | subetha | DBA credential kind, CORS fix, namespace scopes, OAuth scopes, docs | — (live DBA use needs the subetha.org audience from 1a) |
-| 2 | kit | `src/connect/` against fake DBA frame, cronly and subetha servers (second loopback origin for the frame). Unit, contract and three-browser tests | 0; can run alongside 1 |
-| 3 | kit | Demo (Fragment Notes: optional connect panel against fakes in CI), `npm run demo`, contracts/migration/tooling docs, release candidate, then a published release only after gates pass | 2 |
-| 4 | services | Deploy 1a–1d. Owner steps: S5/S24 webhooks and funding, Clerk OAuth clients, cronly payments and JS | 1 |
-| 5 | pages | Pin upgrade, panels, browser tests with fakes, deploy, live acceptance on both origins | 3, 4 |
+| A0 | kit, DBA | Kit `docs/contracts.md` "Services" section draft. DBA `spec/frame.md` | — |
+| A1 | DBA | Frame v1, `requested_by` enrollment, `subetha:notify` in the subetha.us catalog, docs, tests | A0 |
+| A2 | cronly | Job-scoped lists, run details and quotes; scoped job saves; results shape; docs | — |
+| A3 | subetha | CORS list, namespace resources and `@me/`, `subetha:notify` device endpoints, docs | — (live use needs A1's catalog entry) |
+| A4 | kit | `src/connect/` (DBA route only), `sw-push.js`, UI, against fake frame, cronly and subetha servers (second loopback origin for the frame, fake push). Unit, contract and three-browser tests | A0; can run alongside A1–A3 |
+| A5 | kit | Demo (Fragment Notes: optional connect panel against fakes in CI), `npm run demo`, contracts/migration/tooling docs, release candidate; a published release only after gates pass | A4 |
+| A6 | services | Deploy A1–A3. Owner steps: cronly L14 deposit and paid run, DBA acceptance | A1–A3 |
+| A7 | pages | Pin upgrade, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin | A5, A6 |
 
-Phases 1a–1d and 2 can run in parallel in separate sessions; each lands in its
-own repository.
+A1, A2, A3 and A4 can run in parallel in separate sessions, each in its own
+repository.
 
-## Further decisions (owner accepted the recommendations 2026-11-22)
+## Still to verify during the work
 
-| ID | Question | Decision |
-| --- | --- | --- |
-| D1 | Should the DBA frame be embeddable by any origin, or only by registered app origins? | Any origin, with per-origin consent and per-origin keys, matching DBA's any-origin CORS stance |
-| D2 | cronly direct OAuth: Clerk as authorization server, or cronly's own (like HashBin)? Is CORS for origin-bound OAuth tokens acceptable? | Clerk as authorization server (parity with subetha, least code). CORS yes, for exact registered origins only, with a short lifetime and a per-client cap |
-| D3 | Recovery origins (`curtcox.github.io`): DBA off, or on with a "shared by every app here" warning? | Off by default; an app may turn it on in config, and consent then carries the shared-origin warning |
-| D4 | subetha namespace syntax `@handle/<prefix>_*` vs. a multi-segment topic grammar | The `_` prefix pattern (no topic-grammar change) |
-| D5 | Pilot cronly actions while public JS is disabled | HTTP actions first; JS after cronly opens it |
-| D6 | Who pays for the frame enrollment per app origin | The user's DBA account, at approved prices, shown on the approval page |
-
-These still need verification during the work: whether Clerk allows public
-PKCE clients with CORS on its token endpoint (subetha item 4, cronly item 2).
+- cronly: whether a job-scoped grant can save a job with an inline HTTP action
+  (cronly item 2).
+- subetha: the exact DBA resource grammar today, and whether `@me/` resolution
+  fits it (subetha item 2).
+- Browsers: Web Push from a service worker on an origin whose page embeds a
+  third-party frame works the same as without it (expected: yes, the push
+  subscription belongs to the app origin), and how each browser treats the
+  frame's partitioned IndexedDB across restarts.
 
 ## Acceptance
 
 - Kit: `npm test`, `npm run check` and `npm run test:browser` (report each
   browser that actually ran), with `npm run demo` regenerated. Tests show that
-  loading any link makes zero service requests, that no token, credential or
-  proof appears in storage, URLs, documents, drafts, the library or logs, that
-  there is no fallback between routes, that namespaces are refused
-  client-side and server-side, and that results and messages are bounded and
-  text-rendered.
-- Each service: its own test suites plus cross-origin browser tests through
-  the frame.
+  loading any link makes zero service requests and creates no frame,
+  notification prompt or push subscription; that no credential or proof
+  reaches the app origin; that namespaces are refused client-side and
+  server-side; that results, messages and push payloads are bounded and
+  text-rendered; and that a notification click never navigates to a message URL.
+- Each service: its own test suites plus cross-origin browser tests through the
+  frame, including a Web Push round trip for a DBA device.
 - Status describes actual remote state. A prepared release or deploy is not a
   published one.
