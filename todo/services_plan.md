@@ -1,6 +1,6 @@
 # Services: cronly and subetha through devicebasedauth.org first, then HashBin and direct routes
 
-Status 2026-11-28 (America/Chicago): **A0 drafted (contracts only); nothing implemented.**
+Status 2026-11-28 (America/Chicago): **A0–A4 implemented and committed locally in each repository; nothing pushed, deployed, tagged or tested live.** Kit 0.6.0 is prepared, not released.
 Revised from the 2026-11-22 plan. Remote state below was read on 2026-11-28 from each
 repository's local `main` (`STATUS.md`, README, docs and source). It was not checked
 live, and the services may have moved on since.
@@ -286,10 +286,10 @@ Carried over from the 2026-11-22 plan, to be refreshed before starting:
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
 | A0 | kit, DBA | ✅ drafted 2026-11-28: kit services contract (now the "Services" section of `docs/contracts.md`, from 0.6.0) and DBA `spec/frame.md` (S16) | — |
-| A1 | DBA | Frame v1, `requested_by` enrollment, `subetha:notify` in the subetha.us catalog, docs, tests | A0 |
-| A2 | cronly | Job-scoped lists, run details and quotes; scoped job saves; results shape; docs | — |
-| A3 | subetha | CORS list, namespace resources and `@me/`, `subetha:notify` device endpoints, docs | — (live use needs A1's catalog entry) |
-| A4 | kit | `src/connect/` (DBA route only), `sw-push.js`, UI, against fake frame, cronly and subetha servers (second loopback origin for the frame, fake push). Unit, contract and three-browser tests | A0; can run alongside A1–A3 |
+| A1 | DBA | ✅ local (`acf57fb`…`f8c6980`, S16): frame v1, `requested_by`, registry seed v4 with `subetha:notify` (topic resources), docs, tests (Playwright: Chromium only). Not pushed; push deploys production | A0 |
+| A2 | cronly | ✅ local (`8bc26c0`…`7db649e`): `GET /api/jobs?prefix=`, scoped runs and run details, scoped quotes, bounded `result`, `docs/browser-apps.md`. Saving a job also needs `action:<ns>--*`; scoped actions must be HTTP without var/secret templates. STATUS S5 not yet updated (owner's uncommitted edits there) | — |
+| A3 | subetha | ✅ local (`adcc4e1`…`9161d0d`): explicit CORS, `@handle/<prefix>_*` and `@me/`, `subetha:notify` device endpoints (migration 0019), `GET /v1/whoami`, docs. Needs VAPID keys set before push delivers | — (live use needs A1's catalog entry) |
+| A4 | kit | ✅ local (`ca06eec`…`3bc39e5`): 0.6.0 prepared, contract in `docs/contracts.md`, `src/connect/`, `sw-push.js`, fakes, demo panel. Browsers run: Chromium, WebKit, Pixel 7, iPhone 14; Firefox did not launch on this Mac | A0; can run alongside A1–A3 |
 | A5 | kit | Demo (Fragment Notes: optional connect panel against fakes in CI), `npm run demo`, contracts/migration/tooling docs, release candidate; a published release only after gates pass | A4 |
 | A6 | services | Deploy A1–A3. Owner steps: cronly L14 deposit and paid run, DBA acceptance | A1–A3 |
 | A7 | pages | Pin upgrade, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin | A5, A6 |
