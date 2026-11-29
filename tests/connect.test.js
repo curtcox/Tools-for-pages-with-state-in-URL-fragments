@@ -203,6 +203,24 @@ test('unlinked accounts and HTTP errors give typed, fixed-text errors', async ()
   } finally { h.close(); }
 });
 
+test('a subetha account without a handle is a typed no_handle error; the handle is cached after success', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    h.subetha.account.handle = null;
+    const whoami = () => h.subetha.requests.filter(r => r.path === '/v1/whoami').length;
+    await assert.rejects(h.client.subetha.poll(['inbox']), error => error.code === 'no_handle' && error.service === 'subetha' && error.linkUrl === 'https://subetha.us/' && /Choose one on subetha\.us/.test(error.message));
+    await assert.rejects(h.client.quote('subetha.send', 'inbox', { message: 'hi' }), { code: 'no_handle' });
+    assert.equal(whoami(), 2, 'null is not cached');
+    h.subetha.account.handle = 'alice';
+    await h.client.subetha.poll(['inbox']);
+    await h.client.subetha.poll(['inbox']);
+    await h.client.quote('subetha.send', 'inbox', { message: 'hi' });
+    assert.equal(whoami(), 3, 'the handle is cached after the first success');
+    assert.ok(Math.abs(h.client.budget.spent().day - 0.0003) < 1e-9, 'each charged whoami is recorded');
+  } finally { h.close(); }
+});
+
 test('no credential or proof crosses the port or reaches app storage', async () => {
   const h = await harness();
   try {

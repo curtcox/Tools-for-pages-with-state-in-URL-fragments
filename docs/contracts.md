@@ -283,8 +283,8 @@ CI. Live evidence names browsers actually run and records spend separately.
 
 The plan is `todo/services_plan.md` (Slice A); the frame protocol is
 devicebasedauth.org's `spec/frame.md` (v1). Live use needs that frame (A1),
-cronly's job-scoped lists and run reads (A2) and subetha's namespace resources,
-`GET /v1/whoami` and `subetha:notify` (A3); the kit is tested against fakes.
+cronly's job-scoped lists and run reads (A2) and subetha's namespace resources
+and `subetha:notify` (A3); the kit is tested against fakes.
 
 Import `src/connect/index.js` explicitly; the ordinary kit entry never imports it.
 Without `config.services`, no services controls, frame, popup, notification prompt,
@@ -318,7 +318,7 @@ maps them, and refuses any name outside a declared namespace before sending
 | Service | Full name | Grant resources |
 | --- | --- | --- |
 | cronly job / action | `<ns>--<name>` (cronly names are `[a-z0-9-]{1,64}`) | `job:<ns>--*`, `action:<ns>--*` |
-| subetha topic | `@<handle>/<ns>_<name>` (`<handle>` from `GET /v1/whoami`) | `@me/<ns>_*` (subetha resolves `@me/`) |
+| subetha topic | `@<handle>/<ns>_<name>` (`<handle>` from subetha `GET /v1/whoami`) | `@me/<ns>_*` (subetha resolves `@me/`) |
 
 Separators that never occur inside a namespace keep `pages` from matching
 `pages-pro`. Servers enforce the same grants; the client check only fails earlier.
@@ -342,7 +342,11 @@ requests, and never puts service data in URLs, documents, drafts, the library,
 reports or logs except non-secret ids (job names, run ids, topic names, message
 ids, the push endpoint id). An unlinked service account yields a typed
 `not_linked` error naming the service, with `linkUrl`; the UI opens that
-service's page from a click and never automates linking.
+service's page from a click and never automates linking. subetha's
+`GET /v1/whoami` returns `{handle}` (one charged request, recorded in the
+ledger); the client caches the handle after the first success. `{handle:null}`
+yields a typed `no_handle` error with `linkUrl`, and the UI opens subetha.us
+from a click so the user can choose one; null is not cached.
 
 `services.cronly` exposes `jobs.list()` (`GET /api/jobs?prefix=<ns>--`),
 `jobs.get(name)`, `jobs.save(name,definition,{confirmedCost})`,

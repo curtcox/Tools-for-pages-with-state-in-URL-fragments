@@ -1,6 +1,6 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
-import { ndjson, usd } from './transport.js';
+import { ndjson, usd, LINK_PAGES } from './transport.js';
 import { text } from './cronly.js';
 
 const SERVICE = 'subetha';
@@ -17,10 +17,15 @@ export function createSubetha({ transport, paid, config, storage }) {
   const can = action => { if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for subetha ${action} access.`, { service: SERVICE }); };
   let handle = null;
   async function call(request) { const result = await transport.send({ service: SERVICE, ...request }); paid.record(usd(result.headers.get('x-cost-micros'))); return result; }
-  /** The linked account's handle names this app's topics (`@<handle>/<ns>_<name>`). */
+  /** The linked account's handle names this app's topics (`@<handle>/<ns>_<name>`). Cached after the first success. */
   async function whoami(signal) {
     if (handle) return handle;
     const { json } = await call({ path: '/v1/whoami', signal });
+    if (plain(json) && json.handle === null) {
+      // Not cached: once the user chooses a handle on subetha.us, the next call succeeds.
+      const error = new ServiceError('no_handle', 'Your subetha account has no handle yet. Choose one on subetha.us, then try again.', { service: SERVICE });
+      error.linkUrl = LINK_PAGES.subetha; throw error;
+    }
     if (!plain(json) || typeof json.handle !== 'string' || !HANDLE.test(json.handle)) throw new ServiceError('invalid_response', 'subetha sent an invalid account handle.', { service: SERVICE });
     return handle = json.handle;
   }

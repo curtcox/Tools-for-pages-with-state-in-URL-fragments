@@ -3,12 +3,13 @@ import { element } from '../../ui/dialog.js';
 export const money = value => `$${Number(value).toFixed(value > 0 && value < 0.01 ? 6 : 2)}`;
 export const button = (label, onClick, document, attributes = {}) => { const node = element('button', label, { type: 'button', ...attributes }, document); node.onclick = onClick; return node; };
 
-/** Shows an error as text. An unlinked account gets a button that opens the service's own linking page. */
+/** Shows an error as text. An unlinked account or a missing subetha handle gets a button that opens the service's own page. */
 export function showError(status, error, document) {
   status.replaceChildren(document.createTextNode(error?.message ?? 'Something went wrong.'));
-  if (error?.code === 'not_linked' && error.linkUrl) {
+  const action = { not_linked: 'to link', no_handle: 'to choose a handle' }[error?.code];
+  if (action && error.linkUrl) {
     const url = error.linkUrl;
-    status.append(' ', button(`Open ${new URL(url).hostname} to link`, () => document.defaultView.open(url, '_blank', 'noopener,noreferrer'), document));
+    status.append(' ', button(`Open ${new URL(url).hostname} ${action}`, () => document.defaultView.open(url, '_blank', 'noopener,noreferrer'), document));
   }
 }
 

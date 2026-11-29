@@ -58,5 +58,7 @@ Chromium, WebKit, Pixel 7 and iPhone 14. Remote rollout remains recorded separat
 a fake frame core, fake cronly and subetha services and a fake push path. No live
 service was called and nothing was spent. Live use waits on devicebasedauth.org's
 frame (services plan A1), cronly's job-scoped lists, run reads and quotes (A2) and
-subetha's namespace resources, `GET /v1/whoami` and `subetha:notify` (A3). 0.6.0
+subetha's namespace resources and `subetha:notify` (A3). subetha's
+`GET /v1/whoami` exists in subetha's local source (commit 9161d0d) but is not
+known to be deployed. 0.6.0
 is not tagged or published.

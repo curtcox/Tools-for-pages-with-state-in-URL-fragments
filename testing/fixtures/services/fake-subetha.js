@@ -5,14 +5,15 @@ const VAPID = btoa(String.fromCharCode(4, ...Array.from({ length: 64 }, (_, i) =
 const TOPIC = /^@[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[A-Za-z0-9_-]{1,64}$/;
 
 /** Fake subetha.us: publish, NDJSON subscribe/poll, ack, and Web Push for DBA devices (services plan A3). */
-export function createFakeSubetha({ handle = 'alice', prices = { publish: 500, notify: 3000 } } = {}) {
+export function createFakeSubetha({ handle = 'alice', prices = { publish: 500, notify: 3000, whoami: 100 } } = {}) {
   const messages = [], listeners = new Set(), endpoints = new Map(), subscriptions = [], deliveries = [];
-  const state = { handle, messages, endpoints, subscriptions, deliveries, requests: [], acks: [], linked: true, vapid: VAPID };
+  const account = { handle };
+  const state = { account, messages, endpoints, subscriptions, deliveries, requests: [], acks: [], linked: true, vapid: VAPID };
   let sequence = 0;
   const nextId = () => String(++sequence).padStart(26, '0');
   const error = (status, code, extra = {}) => json({ error: code, http: status, message: code.replace(/_/g, ' '), ...extra }, status);
   // `@me/` resolves to the linked account's handle (A3).
-  const resources = grant => grant?.resources?.map(r => r.replace(/^@me\//, `@${handle}/`));
+  const resources = grant => grant?.resources?.map(r => r.replace(/^@me\//, `@${account.handle}/`));
   /** Store a message and fan it out, as the relay does. Tests may call it directly to simulate other senders. */
   function publish(topic, { title, message }) {
     const stored = { id: nextId(), time: Math.floor(Date.now() / 1000), event: 'message', topic, ...(title ? { title } : {}), message };
@@ -33,7 +34,11 @@ export function createFakeSubetha({ handle = 'alice', prices = { publish: 500, n
     const grant = access.grant('subetha.us'), scope = resources(grant);
     const can = (action, topic) => allows(grant, `subetha:${action}`) && (topic === undefined || matches(scope, topic));
     const dry = ['1', 'true', 'yes'].includes(request.headers.get('x-dry-run') ?? '');
-    if (url.pathname === '/v1/whoami' && request.method === 'GET') return json({ handle });
+    // One api_request is charged; 403 without a publish, subscribe or notify action; null before a handle is chosen.
+    if (url.pathname === '/v1/whoami' && request.method === 'GET') {
+      if (!['publish', 'subscribe', 'notify'].some(a => allows(grant, `subetha:${a}`))) return error(403, 'forbidden');
+      return json({ handle: account.handle }, 200, { 'x-cost-micros': String(prices.whoami) });
+    }
     if (url.pathname === '/v1/config' && request.method === 'GET') return json({ environment: 'fake', clerk_publishable_key: null, vapid_public_key: VAPID });
     if (url.pathname === '/' && request.method === 'POST') {
       const body = await request.json();

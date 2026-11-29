@@ -106,6 +106,31 @@ test('connect, jobs, results and messages go through the frame; no credential re
   expect(Object.keys(JSON.parse(app.storage)).filter(k => /services/.test(k)).every(k => k.startsWith('fragment-notes:services:'))).toBe(true);
 });
 
+test('a subetha account without a handle shows a link to choose one', async ({ page, context }) => {
+  const probe = await instrument(page, context);
+  await ready(page);
+  await adapter.openMore(page);
+  await page.locator('#services-open').click();
+  const services = page.getByRole('dialog', { name: 'Services' });
+  await services.getByRole('button', { name: 'Connect services…' }).click();
+  await page.getByRole('dialog', { name: 'Connect services' }).getByRole('button', { name: 'Allow and connect' }).click();
+  await page.frameLocator('iframe[title="devicebasedauth.org"]').getByRole('button', { name: 'Approve (fake)' }).click();
+  await expect(services.getByText('Connected through devicebasedauth.org.')).toBeVisible();
+  await fakeFrame(page).evaluate(() => { window.fakeServices['subetha.us'].account.handle = null; });
+  const messages = services.locator('.fk-connect-messages');
+  await messages.getByRole('button', { name: 'Catch up' }).click();
+  const status = messages.locator('.fk-connect-status').last();
+  await expect(status).toContainText('Your subetha account has no handle yet. Choose one on subetha.us');
+  const popup = context.waitForEvent('page');
+  await status.getByRole('button', { name: 'Open subetha.us to choose a handle' }).click();
+  await popup;
+  // The click opens subetha.us itself (intercepted here, so nothing leaves the machine).
+  await expect.poll(() => probe.live).toEqual(['https://subetha.us/']);
+  await fakeFrame(page).evaluate(() => { window.fakeServices['subetha.us'].account.handle = 'alice'; });
+  await messages.getByRole('button', { name: 'Catch up' }).click();
+  await expect(status).toHaveText('0 new messages.');
+});
+
 test('an unreachable frame fails visibly with no fallback route', async ({ page, context }) => {
   const probe = await instrument(page, context);
   await ready(page);
