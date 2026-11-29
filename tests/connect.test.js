@@ -1,0 +1,260 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { createServices, validateServicesConfig, DBA_FRAME, servicesGrants } from '../src/connect/index.js';
+import { createNames } from '../src/connect/names.js';
+import { createStorage } from '../src/core/storage.js';
+import { createFakeFrameCore } from '../testing/fixtures/fake-dba/frame-core.js';
+import { createFakeCronly } from '../testing/fixtures/services/fake-cronly.js';
+import { createFakeSubetha } from '../testing/fixtures/services/fake-subetha.js';
+
+const ORIGIN = 'https://app.example';
+const services = (overrides = {}) => ({ dba: { frame: DBA_FRAME }, cronly: { routes: ['dba'], actions: ['read', 'run', 'change'] },
+  subetha: { routes: ['dba'], actions: ['publish', 'subscribe', 'notify'], push: { notification: 'generic' } }, deployments: { [ORIGIN + '/']: {} }, budget: { day: 1, month: 5 }, ...overrides });
+const appConfig = (overrides = {}) => ({ slug: 'pages', name: 'Pages', storagePrefix: 'pages', services: services(overrides) });
+function memory() { const map = new Map(); return { map, getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) }; }
+function fakePush() {
+  const calls = [], endpoint = { endpoint: 'https://push.example/abc', keys: { p256dh: 'BPk', auth: 'au' } };
+  let subscribed = null, permission = 'default';
+  const listeners = new Set();
+  const registration = { active: { postMessage: m => calls.push(['worker', m]) }, pushManager: {
+    subscribe: async options => { calls.push(['subscribe', options.userVisibleOnly, options.applicationServerKey.length]); subscribed = { toJSON: () => endpoint, unsubscribe: async () => { calls.push(['unsubscribe']); subscribed = null; return true; } }; return subscribed; },
+    getSubscription: async () => subscribed } };
+  const navigator = { serviceWorker: { ready: Promise.resolve(registration), getRegistration: async () => registration, addEventListener: (t, f) => listeners.add(f), removeEventListener: (t, f) => listeners.delete(f) } };
+  const Notification = { get permission() { return permission; }, requestPermission: () => { calls.push(['permission']); permission = 'granted'; return Promise.resolve('granted'); } };
+  return { calls, navigator, Notification, PushManager: function PushManager() {}, deliver: data => { for (const f of listeners) f({ data }); } };
+}
+async function harness({ config = appConfig(), approve = true, embedder = ORIGIN, href = ORIGIN + '/' } = {}) {
+  const cronly = createFakeCronly(), subetha = createFakeSubetha(), backing = memory(), push = fakePush();
+  const storage = createStorage({ prefix: config.storagePrefix, storage: backing });
+  const core = createFakeFrameCore({ embedder, services: { 'cronly.org': cronly, 'subetha.us': subetha }, panel: { show(reason, origin, done) { queueMicrotask(() => done(approve)); }, hide() {} } });
+  let attached = 0;
+  const attach = async () => { attached++; const channel = new MessageChannel(); core.attach(channel.port2); return { port: channel.port1, show() {}, hide() {}, remove() { channel.port1.close(); channel.port2.close(); } }; };
+  const client = await createServices({ config, href, location: { origin: new URL(href).origin, href }, storage, attach, navigator: push.navigator, Notification: push.Notification, PushManager: push.PushManager });
+  return { client, cronly, subetha, core, backing, push, attachedCount: () => attached, close() { client?.destroy(); core.close(); } };
+}
+const sentText = core => JSON.stringify(core.sent, (k, v) => v instanceof Uint8Array ? new TextDecoder().decode(v) : v);
+
+test('services configuration is validated strictly', () => {
+  const ok = validateServicesConfig(services(), { slug: 'pages' });
+  assert.deepEqual(ok.cronly.namespaces, ['pages']);
+  assert.equal(ok.deployments[ORIGIN + '/'].dba, true);
+  assert.equal(validateServicesConfig(services({ deployments: { 'https://curtcox.github.io/pages/': {} } }), { slug: 'pages' }).deployments['https://curtcox.github.io/pages/'].dba, false, 'shared recovery origins default to DBA off');
+  assert.equal(validateServicesConfig(services({ dba: { frame: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/' } }), { slug: 'pages' }).dba.frame.startsWith('http://127.0.0.1:8001/'), true);
+  const bad = [
+    { dba: { frame: 'https://devicebasedauth.org/frame/v2/' } }, { dba: { frame: 'https://evil.example/frame/v1/' } }, { dba: { frame: 'http://evil.example/frame/v1/' } },
+    { cronly: { routes: ['direct'], actions: ['read'] } }, { cronly: { routes: ['dba', 'direct'], actions: ['read'] } }, { cronly: { routes: ['dba'], actions: ['prose'] } },
+    { cronly: { routes: ['dba'], actions: ['secrets:write'] } }, { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['pages_x'] } },
+    { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['pages--x'] } }, { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['-pages'] } },
+    { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['*'] } }, { subetha: { routes: ['dba'], actions: ['notify', 'subscribe'] } },
+    { subetha: { routes: ['dba'], actions: ['publish'], push: {} } }, { deployments: { 'https://app.example/?x=1': {} } }, { deployments: {} },
+    { budget: { day: 1 } }, { budget: { day: -1, month: 1 } }, { extra: true }, { cronly: { routes: ['dba'], actions: ['read'], token: 'x' } },
+  ];
+  for (const overrides of bad) assert.throws(() => validateServicesConfig(services(overrides), { slug: 'pages' }), { code: 'config' }, JSON.stringify(overrides));
+  assert.throws(() => validateServicesConfig(services(), { slug: 'Pages_Online' }), /namespaces is required/);
+  assert.deepEqual(validateServicesConfig(services({ cronly: { routes: ['dba'], actions: ['read'], namespaces: ['*'], wholeAccount: true } }), { slug: 'pages' }).cronly.namespaces, ['*']);
+  assert.equal(validateServicesConfig(undefined), undefined);
+});
+
+test('namespaces map with separators that never occur inside a namespace', () => {
+  const cronly = createNames({ service: 'cronly', namespaces: ['pages', 'shared'], separator: '--', full: /^[a-z0-9-]{1,64}$/ });
+  assert.equal(cronly.qualify('nightly').full, 'pages--nightly');
+  assert.equal(cronly.qualify('shared:nightly').full, 'shared--nightly');
+  for (const name of ['pro:x', 'Nightly', 'a--b', 'a_b', '-a', '', 'x'.repeat(70)]) assert.throws(() => cronly.qualify(name), { code: 'namespace' }, name);
+  assert.equal(cronly.parse('pages-pro--x'), null, 'pages does not match pages-pro');
+  assert.equal(cronly.parse('pages--x').name, 'x');
+  assert.equal(cronly.parse('shared--x').name, 'shared:x');
+  const topics = createNames({ service: 'subetha', namespaces: ['pages'], separator: '_', full: /^[A-Za-z0-9_-]{1,64}$/ });
+  assert.equal(topics.qualify('inbox').full, 'pages_inbox');
+  assert.equal(topics.parse('pages-pro_inbox'), null);
+  assert.deepEqual(servicesGrants(validateServicesConfig(services(), { slug: 'pages' })).map(g => g.resources), [['job:pages--*', 'action:pages--*'], ['@me/pages_*']]);
+});
+
+test('creation does no network work, creates no frame and needs consent', async () => {
+  const h = await harness();
+  try {
+    assert.equal(h.attachedCount(), 0);
+    const info = h.client.describe();
+    assert.deepEqual(info.destinations.map(d => d.origin), ['https://cronly.org', 'https://subetha.us']);
+    assert.equal(info.via, 'https://devicebasedauth.org');
+    assert.equal((await h.client.status()).frame.state, 'none');
+    assert.equal(h.client.push.status().enabled, false);
+    await assert.rejects(h.client.cronly.jobs.list(), { code: 'not_connected' });
+    await assert.rejects(h.client.connect(), { code: 'consent' });
+    assert.equal(h.attachedCount(), 0, 'no frame before consented connect');
+    assert.equal(h.push.calls.length, 0, 'no notification prompt or push subscription');
+    assert.equal(h.cronly.requests.length + h.subetha.requests.length, 0);
+  } finally { h.close(); }
+});
+
+test('recovery and unmatched deployments get no services and no frame', async () => {
+  const shared = await harness({ config: appConfig({ deployments: { 'https://curtcox.github.io/pages/': {} } }), href: 'https://curtcox.github.io/pages/' });
+  try { assert.equal(shared.client.available, false); assert.match(shared.client.reason, /shared recovery/); assert.equal(shared.client.cronly, null); await assert.rejects(shared.client.connect({ consented: true }), { code: 'unavailable' }); assert.equal(shared.attachedCount(), 0); } finally { shared.close(); }
+  const other = await harness({ href: 'https://other.example/' });
+  try { assert.equal(other.client.available, false); assert.equal(other.client.subetha, null); } finally { other.close(); }
+});
+
+test('cronly jobs, actions, runs and results through the frame', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    assert.equal(h.attachedCount(), 1);
+    assert.deepEqual(h.core.sent.find(m => m.type === 'connected').grants[0].resources, ['job:pages--*', 'action:pages--*']);
+    const { cronly } = h.client, action = { type: 'http', method: 'GET', url: 'https://example.com/ping' };
+    const actionQuote = await h.client.quote('cronly.actions.save', 'ping', action);
+    assert.deepEqual(actionQuote, { operation: 'cronly.actions.save', cost: 0.001, currency: 'USD' });
+    await cronly.actions.save('ping', action, { confirmedCost: actionQuote.cost });
+    assert.ok(h.cronly.actions.has('pages--ping'));
+    const job = { action: 'ping', cron: '0 9 * * 1', timezone: 'UTC' };
+    await cronly.jobs.save('nightly', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'nightly', job)).cost });
+    assert.deepEqual((await cronly.jobs.list()).map(j => [j.name, j.action, j.enabled]), [['nightly', 'ping', true]]);
+    assert.ok(h.cronly.requests.some(r => r.path === '/api/jobs?prefix=pages--'));
+    await cronly.jobs.pause('nightly', { confirmedCost: (await h.client.quote('cronly.jobs.pause', 'nightly')).cost });
+    assert.equal((await cronly.jobs.get('nightly')).enabled, false);
+    h.cronly.output = '<img src=x onerror=alert(1)>' + 'x'.repeat(100 * 1024);
+    const run = await cronly.run('nightly', {}, { confirmedCost: (await h.client.quote('cronly.run', 'nightly')).cost });
+    assert.equal(run.job, 'nightly');
+    const { items } = await cronly.runs.list({ job: 'nightly' });
+    const detail = await cronly.runs.get(items[0].id);
+    assert.equal(detail.status, 'success');
+    assert.ok(detail.output.startsWith('<img src=x'), 'output stays inert text');
+    assert.ok(detail.output.length <= 64 * 1024 + 1, 'output is bounded');
+    assert.match((await cronly.explainCron('0 9 * * 1')).explanation, /0 9/);
+    await cronly.jobs.remove('nightly', { confirmedCost: (await h.client.quote('cronly.jobs.remove', 'nightly')).cost });
+    assert.equal((await cronly.jobs.list()).length, 0);
+    assert.ok(Math.abs(h.client.budget.spent().day - 0.006) < 1e-9, 'settled costs are recorded');
+  } finally { h.close(); }
+});
+
+test('names outside the namespaces are refused before any request', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const before = h.cronly.requests.length + h.subetha.requests.length;
+    await assert.rejects(h.client.cronly.jobs.get('other:nightly'), { code: 'namespace' });
+    await assert.rejects(h.client.quote('cronly.jobs.save', 'x', { action: 'pro:ping' }), { code: 'namespace' });
+    await assert.rejects(h.client.quote('subetha.send', 'Bad Topic', { message: 'hi' }), { code: 'namespace' });
+    await assert.rejects(h.client.subetha.subscribe(['other:inbox']), { code: 'namespace' });
+    assert.equal(h.cronly.requests.length + h.subetha.requests.length, before);
+  } finally { h.close(); }
+});
+
+test('every paid call needs a matching quote, a confirmed cost and a reservation first', async () => {
+  const h = await harness({ config: appConfig({ budget: { day: 0.0015, month: 5 } }) });
+  try {
+    await h.client.connect({ consented: true });
+    const action = { url: 'https://example.com/' };
+    await assert.rejects(h.client.cronly.actions.save('ping', action, { confirmedCost: 1 }), { code: 'quote_required' });
+    const quote = await h.client.quote('cronly.actions.save', 'ping', action);
+    await assert.rejects(h.client.cronly.actions.save('ping', action, {}), { code: 'quote_required' });
+    await assert.rejects(h.client.cronly.actions.save('ping', action, { confirmedCost: quote.cost / 2 }), { code: 'quote_required' });
+    await assert.rejects(h.client.cronly.actions.save('other', action, { confirmedCost: quote.cost }), { code: 'quote_required' }, 'quote is per operation and arguments');
+    await h.client.cronly.actions.save('ping', action, { confirmedCost: quote.cost });
+    await assert.rejects(h.client.cronly.actions.save('ping', action, { confirmedCost: quote.cost }), { code: 'quote_required' }, 'one confirmation per quote');
+    const second = await h.client.quote('cronly.actions.save', 'ping', action);
+    const writes = () => h.cronly.requests.filter(r => r.method === 'PUT' && !r.path.includes('dry_run')).length;
+    const before = writes();
+    await assert.rejects(h.client.cronly.actions.save('ping', action, { confirmedCost: second.cost }), { code: 'budget' });
+    assert.equal(writes(), before, 'refused reservations send nothing');
+    const message = { message: 'hi' };
+    await assert.rejects(h.client.subetha.send('inbox', message, { confirmedCost: 1 }), { code: 'quote_required' });
+    assert.ok(h.backing.map.has('pages:services:budget'), 'the ledger uses prefixed storage');
+  } finally { h.close(); }
+});
+
+test('subetha send, live subscribe, catch-up, get and ack', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const { subetha } = h.client, received = [], controller = new AbortController();
+    const listening = subetha.subscribe(['inbox'], { signal: controller.signal, onMessage: m => received.push(m) });
+    await new Promise(r => setTimeout(r, 20));
+    const quote = await h.client.quote('subetha.send', 'inbox', { title: 'Hi', message: 'first' });
+    assert.equal(quote.cost, 0.0005);
+    const sent = await subetha.send('inbox', { title: 'Hi', message: 'first' }, { confirmedCost: quote.cost });
+    h.subetha.publish('@alice/pages_inbox', { title: '<b>x</b>', message: '<script>alert(1)</script>', click: 'https://evil.example/' });
+    h.subetha.publish('@alice/pages-pro_inbox', { message: 'not ours' });
+    await new Promise(r => setTimeout(r, 30));
+    controller.abort(); await listening;
+    assert.deepEqual(received.map(m => [m.topic, m.message]), [['inbox', 'first'], ['inbox', '<script>alert(1)</script>']]);
+    assert.equal(received[0].id, sent.id);
+    assert.deepEqual(Object.keys(received[1]).sort(), ['id', 'message', 'time', 'title', 'topic', 'truncated'], 'no click URL, actions or icons survive');
+    h.subetha.publish('@alice/pages_inbox', { message: 'while closed' });
+    const caught = await subetha.poll(['inbox']);
+    assert.deepEqual(caught.map(m => m.message), ['while closed'], 'catch-up starts after the last seen id');
+    assert.match(h.subetha.requests.at(-1).path, /since=0+2$/);
+    assert.ok(h.backing.map.has('pages:services:subetha:seen'));
+    const message = await subetha.get('inbox', received[0].id);
+    assert.equal(message.message, 'first');
+    await subetha.ack('inbox', message.id);
+    assert.deepEqual(h.subetha.acks, [{ topic: '@alice/pages_inbox', id: message.id }]);
+  } finally { h.close(); }
+});
+
+test('unlinked accounts and HTTP errors give typed, fixed-text errors', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    h.cronly.linked = false; h.subetha.linked = false;
+    await assert.rejects(h.client.cronly.jobs.list(), error => error.code === 'not_linked' && error.service === 'cronly' && error.linkUrl === 'https://cronly.org/' && !/acct_fake/.test(error.message));
+    await assert.rejects(h.client.subetha.poll(['inbox']), error => error.code === 'not_linked' && error.service === 'subetha');
+    h.cronly.linked = true;
+    await assert.rejects(h.client.cronly.jobs.get('missing'), error => error.code === 'not_found' && error.status === 404 && !/not found"/.test(error.message));
+  } finally { h.close(); }
+});
+
+test('no credential or proof crosses the port or reaches app storage', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const action = { url: 'https://example.com/' };
+    await h.client.cronly.actions.save('a', action, { confirmedCost: (await h.client.quote('cronly.actions.save', 'a', action)).cost });
+    await h.client.subetha.send('inbox', { message: 'm' }, { confirmedCost: (await h.client.quote('subetha.send', 'inbox', { message: 'm' })).cost });
+    await h.client.subetha.poll(['inbox']);
+    assert.ok(h.core.credential.startsWith('fake-dba-credential-'));
+    const text = sentText(h.core) + JSON.stringify([...h.backing.map]);
+    assert.ok(!text.includes(h.core.credential) && !text.includes('fake-dpop-proof') && !/authorization|dpop/i.test(JSON.stringify(h.core.sent.filter(m => m.type === 'head'))));
+  } finally { h.close(); }
+});
+
+test('the frame must answer for this exact embedder; declined consent stays visible', async () => {
+  const wrong = await harness({ embedder: 'https://other.example' });
+  try { await assert.rejects(wrong.client.connect({ consented: true }), { code: 'frame' }); } finally { wrong.close(); }
+  const declined = await harness({ approve: false });
+  try { await assert.rejects(declined.client.connect({ consented: true }), { code: 'consent_declined' }); await assert.rejects(declined.client.cronly.jobs.list(), { code: 'not_connected' }); } finally { declined.close(); }
+});
+
+test('Web Push turns on only from an explicit confirmed call and stores only ids', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    assert.equal(h.push.calls.length, 0);
+    const quote = await h.client.quote('subetha.push.enable', ['inbox']);
+    assert.equal(quote.cost, 0.003);
+    const pending = h.client.push.enable({ names: ['inbox'], confirmedCost: quote.cost });
+    assert.deepEqual(h.push.calls[0], ['permission'], 'permission is requested synchronously inside the call');
+    const status = await pending;
+    assert.deepEqual([status.enabled, status.topics, status.endpointId], [true, ['inbox'], 'ep_1']);
+    assert.deepEqual(h.push.calls[1], ['subscribe', true, 65]);
+    assert.deepEqual(JSON.parse(h.backing.map.get('pages:services:push')), { endpointId: 'ep_1', topics: ['inbox'] });
+    assert.deepEqual(h.subetha.subscriptions.map(s => s.topic), ['@alice/pages_inbox']);
+    h.subetha.publish('@alice/pages_inbox', { message: 'x'.repeat(5000) });
+    assert.equal(JSON.parse(h.subetha.deliveries[0].payload).truncated, true);
+    const opened = [];
+    h.client.push.onOpen(value => opened.push(value));
+    h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages_inbox', id: '00000000000000000000000001' });
+    h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages-pro_inbox', id: '00000000000000000000000001' });
+    h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages_inbox', id: 'https://evil.example/' });
+    assert.deepEqual(opened, [{ name: 'inbox', id: '00000000000000000000000001' }]);
+    await h.client.push.disable();
+    assert.equal(h.subetha.endpoints.size, 0);
+    assert.equal(h.backing.map.has('pages:services:push'), false);
+    await assert.rejects(h.client.push.enable({ names: ['inbox'], confirmedCost: 1 }), { code: 'quote_required' });
+  } finally { h.close(); }
+});
+
+test('the ordinary kit entry never imports the services entry point', async () => {
+  const { stdout } = await import('node:child_process').then(cp => ({ stdout: cp.execFileSync('git', ['grep', '-l', 'connect/', '--', 'src'], { encoding: 'utf8' }) })).catch(() => ({ stdout: '' }));
+  assert.deepEqual(stdout.split('\n').filter(f => f && !f.startsWith('src/connect/')), []);
+  assert.ok(!(await fs.readFile(new URL('../src/index.js', import.meta.url), 'utf8')).includes('connect'));
+});

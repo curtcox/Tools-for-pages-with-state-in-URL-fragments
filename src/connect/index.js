@@ -1,0 +1,90 @@
+// Opt-in services entry point. The ordinary kit entry never imports it.
+import { validateServicesConfig, servicesDeployment, SERVICES } from './config.js';
+import { ServiceError } from './errors.js';
+import { createDbaFrame } from './dba.js';
+import { createTransport } from './transport.js';
+import { createPaid } from './paid.js';
+import { createCronly } from './cronly.js';
+import { createSubetha } from './subetha.js';
+import { createPush } from './push.js';
+import { createBudget } from '../ai/budget.js';
+import { createStorage } from '../core/storage.js';
+
+export { validateServicesConfig, servicesDeployment, DBA_FRAME, SERVICES } from './config.js';
+export { ServiceError } from './errors.js';
+export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS } from './dba.js';
+export { PUSH_MESSAGES, parseHandover } from './push.js';
+export { createConnectPanel } from './ui/consent.js';
+export { createJobsPanel } from './ui/jobs.js';
+export { createMessagesPanel } from './ui/messages.js';
+
+/** Grants requested from the frame: per-app namespaces, the app's actions, the monthly cap. */
+export function servicesGrants(services) {
+  const grants = [], limits = { spend_usd_per_month: services.budget.month };
+  if (services.cronly) {
+    const { namespaces, wholeAccount, actions } = services.cronly;
+    grants.push({ audience: SERVICES.cronly.audience, actions: actions.map(a => `cronly:${a}`), ...(wholeAccount ? {} : { resources: namespaces.flatMap(ns => [`job:${ns}--*`, `action:${ns}--*`]) }), limits });
+  }
+  if (services.subetha) {
+    const { namespaces, wholeAccount, actions } = services.subetha;
+    grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), resources: wholeAccount ? ['@me/*'] : namespaces.map(ns => `@me/${ns}_*`), limits });
+  }
+  return grants;
+}
+
+export async function createServices({ config, type, href, budget: suppliedBudget, storage: suppliedStorage, document = globalThis.document, location = globalThis.location,
+  navigator = globalThis.navigator, Notification = globalThis.Notification, PushManager = globalThis.PushManager, attach, now } = {}) {
+  void type;
+  const services = validateServicesConfig(config?.services, config);
+  if (!services) return null;
+  // Creation does no network work and creates no frame.
+  const deployment = servicesDeployment(services, href ?? location?.href);
+  const reason = !deployment ? 'Services are not enabled for this deployment.' : !deployment.dba ? 'Services are off on this shared recovery address. Open the app at its own address to use them.' : null;
+  const storage = suppliedStorage ?? createStorage({ prefix: config.storagePrefix });
+  const budget = suppliedBudget ?? createBudget({ total: Number.MAX_SAFE_INTEGER, day: services.budget.day, month: services.budget.month, storage, key: 'services:budget', label: 'Services' });
+  const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach });
+  const transport = createTransport({ frame });
+  const paid = createPaid({ budget, ...(now ? { now } : {}) });
+  const available = !reason;
+  const cronly = available && services.cronly ? createCronly({ transport, paid, config: services.cronly }) : null;
+  const subetha = available && services.subetha ? createSubetha({ transport, paid, config: services.subetha, storage }) : null;
+  const push = subetha && services.subetha.push ? createPush({ transport, paid, subetha, config: services.subetha, storage, navigator, Notification, PushManager }) : null;
+  let destroyed = false;
+  const live = () => { if (destroyed) throw new ServiceError('closed', 'Services are closed.'); };
+  const unavailable = () => new ServiceError('unavailable', reason);
+  const client = {
+    available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, push,
+    /** What the consent dialog shows before anything is sent. */
+    describe() {
+      const destinations = [];
+      if (services.cronly) destinations.push({ service: 'cronly', origin: SERVICES.cronly.origin, namespaces: [...services.cronly.namespaces], actions: [...services.cronly.actions],
+        names: services.cronly.wholeAccount ? 'every job on your cronly account' : services.cronly.namespaces.map(ns => `jobs named ${ns}--…`).join(', ') });
+      if (services.subetha) destinations.push({ service: 'subetha', origin: SERVICES.subetha.origin, namespaces: [...services.subetha.namespaces], actions: [...services.subetha.actions],
+        names: services.subetha.wholeAccount ? 'every topic on your subetha account' : services.subetha.namespaces.map(ns => `topics @you/${ns}_…`).join(', ') });
+      return { available, reason, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null };
+    },
+    async status() {
+      live();
+      const frameStatus = await frame.status();
+      return { available, reason, connected: frameStatus.state === 'active', frame: frameStatus, created: frame.created, budget: { caps: budget.caps, spent: budget.spent() } };
+    },
+    /** From a user action, after the consent dialog. Creates the frame on first use. */
+    async connect({ consented } = {}) {
+      live();
+      if (!available) throw unavailable();
+      if (consented !== true) throw new ServiceError('consent', 'Review where requests go and allow them first.');
+      return frame.connect(servicesGrants(services), config.name);
+    },
+    disconnect() { frame.disconnect(); },
+    async forget() { live(); if (!available) throw unavailable(); return frame.forget(); },
+    quote(operation, ...args) {
+      live();
+      if (typeof operation === 'string' && operation.startsWith('cronly.') && cronly) return cronly.quote(operation, ...args);
+      if (operation === 'subetha.send' && subetha) return subetha.quote(operation, ...args);
+      if (operation === 'subetha.push.enable' && push) return push.quote(...args);
+      return Promise.reject(new ServiceError('invalid', 'Unknown or disabled paid operation.'));
+    },
+    destroy() { destroyed = true; frame.destroy(); },
+  };
+  return Object.freeze(client);
+}

@@ -282,90 +282,112 @@ CI. Live evidence names browsers actually run and records spend separately.
 ## Services (opt-in, unreleased)
 
 The plan is `todo/services_plan.md` (Slice A); the frame protocol is
-devicebasedauth.org's `spec/frame.md` (v1).
+devicebasedauth.org's `spec/frame.md` (v1). Live use needs that frame (A1),
+cronly's job-scoped lists and run reads (A2) and subetha's namespace resources,
+`GET /v1/whoami` and `subetha:notify` (A3); the kit is tested against fakes.
 
 Import `src/connect/index.js` explicitly; the ordinary kit entry never imports it.
 Without `config.services`, no services controls, frame, popup, notification prompt,
 push subscription or request are created. Loading a link never contacts
 devicebasedauth.org (DBA), cronly or subetha, and never schedules, runs, sends or
 subscribes. A document may carry a job definition or message draft; only an
-explicit user action applies it.
+explicit user action applies it (`jobsPanel.load(definition)` fills the editor only).
 
 `config.services` is validated by `validateServicesConfig`; invalid configuration
-throws. `dba.frame` must be exactly `https://devicebasedauth.org/frame/v1/` (or
-an HTTP loopback URL for development). `cronly` and `subetha` each take `routes`
-(only `['dba']` in this version), `namespaces` and `actions`. cronly actions are
-a subset of `read`, `run`, `change`; `prose` and `secrets:write` are refused.
-subetha actions are a subset of `publish`, `subscribe`, `notify`; `notify`
-needs `subscribe` and `subetha.push`. `deployments` maps exact HTTPS deployment
-bases to `{dba?:boolean}` with the same longest-match rule as AI; unmatched
-deployments get no services. `budget` takes `day` and `month` USD caps.
+throws `ServiceError` code `config`. `dba.frame` must be exactly
+`https://devicebasedauth.org/frame/v1/` (or an HTTP loopback URL for development).
+`cronly` and `subetha` each take `routes` (only `['dba']` in this version),
+`namespaces`, `wholeAccount` and `actions`. cronly actions are a subset of `read`,
+`run`, `change`; `prose` and `secrets:write` are refused. subetha actions are a
+subset of `publish`, `subscribe`, `notify`; `notify` needs `subscribe` and
+`subetha.push` (`{notification:'generic'|'text'}`, default `generic`).
+`deployments` maps exact HTTPS deployment bases to `{dba?:boolean}` with the same
+longest-match rule as AI; unmatched deployments get no services. `dba` defaults to
+`false` on shared hosts (`*.github.io`) and `true` elsewhere. `budget` takes `day`
+and `month` USD caps; the month cap is also each grant's `spend_usd_per_month`.
 There is no fallback between routes; a failed route shows its error.
 
 Namespaces default to `[config.slug]` and match
 `^[a-z0-9]+(-[a-z0-9]+)*$` (no `_`, no `--`, no leading or trailing hyphen); a
 slug that does not match requires explicit `namespaces`. `'*'` means the whole
 account and needs `wholeAccount:true`. Names an app passes are short names in
-the same grammar. The client maps them, and refuses any name outside a declared
-namespace before sending:
+the same grammar, `name` for the first namespace or `namespace:name`. The client
+maps them, and refuses any name outside a declared namespace before sending
+(code `namespace`); items a server returns outside them are dropped:
 
-| Service | Full name | Grant resource |
+| Service | Full name | Grant resources |
 | --- | --- | --- |
-| cronly job | `<ns>--<name>` (cronly names are `[a-z0-9-]{1,64}`) | `job:<ns>--*` |
-| subetha topic | `@<handle>/<ns>_<name>` (`<handle>` from the linked account) | `@me/<ns>_*` (needs subetha to resolve `@me/`) |
+| cronly job / action | `<ns>--<name>` (cronly names are `[a-z0-9-]{1,64}`) | `job:<ns>--*`, `action:<ns>--*` |
+| subetha topic | `@<handle>/<ns>_<name>` (`<handle>` from `GET /v1/whoami`) | `@me/<ns>_*` (subetha resolves `@me/`) |
 
 Separators that never occur inside a namespace keep `pages` from matching
 `pages-pro`. Servers enforce the same grants; the client check only fails earlier.
 
-`await createServices({config,type,href?,budget?})` exposes `status`,
-`connect`, `disconnect`, `forget`, `quote`, `cronly`, `subetha`, `push`,
-`destroy`. Creation does no network work and creates no frame. The frame is
-created on the first `connect()`, which must be called from a user action.
-Before `connect`, the consent dialog lists exact service origins, the
-namespaces, the actions, the budget and that requests go through DBA. Recovery
-deployments (`dba:false` by default) show why services are unavailable; an app
-that enables DBA there gets the frame's shared-origin warning.
+`await createServices({config,type,href?,budget?,storage?})` exposes `available`,
+`reason`, `describe`, `status`, `connect`, `disconnect`, `forget`, `quote`,
+`budget`, `cronly`, `subetha`, `push`, `destroy`. Creation does no network work
+and creates no frame; `status()` never creates one. The frame is created on the
+first `connect({consented:true})`, which must follow the consent dialog from a
+user action. `describe()` gives what that dialog lists: exact service origins,
+the namespaces, the actions, the budget and that requests go through DBA.
+Recovery deployments show why services are unavailable; an app that enables DBA
+there gets the shared-origin warning. `createConnectPanel`, `createJobsPanel` and
+`createMessagesPanel` (with `src/connect/ui/connect.css`) are the text-only UI.
 
 Credentials, DPoP proofs and device keys never reach the app origin: the frame
 holds them and makes requests on the app's behalf over a MessagePort (frame
-protocol v1). The client checks the exact frame origin, bounds message sizes and
-in-flight requests, and never puts service data in URLs, documents, drafts, the
-library, reports or logs except non-secret ids (job names, run ids, topic names,
-message ids, the push endpoint id). An unlinked service account yields a typed
-`not_linked` error naming the service; the UI opens that service's linking page
-from a click and never automates linking.
+protocol v1). The client posts the port only to the exact frame origin, requires
+`ready.embedder` to equal its own origin, bounds message sizes and in-flight
+requests, and never puts service data in URLs, documents, drafts, the library,
+reports or logs except non-secret ids (job names, run ids, topic names, message
+ids, the push endpoint id). An unlinked service account yields a typed
+`not_linked` error naming the service, with `linkUrl`; the UI opens that
+service's page from a click and never automates linking.
 
-`services.cronly` exposes `jobs.list()`, `jobs.get(name)`,
-`jobs.save(name,definition,{confirmedCost})`, `jobs.pause(name)`,
-`jobs.resume(name)`, `jobs.remove(name)`, `run(name,input,{confirmedCost})`,
-`runs.list({job?,before?,status?})`, `runs.get(id)` and `explainCron(text)`.
-`services.subetha` exposes `send(name,message,{confirmedCost})`,
+`services.cronly` exposes `jobs.list()` (`GET /api/jobs?prefix=<ns>--`),
+`jobs.get(name)`, `jobs.save(name,definition,{confirmedCost})`,
+`jobs.pause(name,{confirmedCost})`, `jobs.resume(name,{confirmedCost})`,
+`jobs.remove(name,{confirmedCost})`, `actions.save(name,httpAction,{confirmedCost})`,
+`run(name,input,{confirmedCost})`, `runs.list({job?,before?,status?})`,
+`runs.get(id)` and `explainCron(text,{timezone?})`. A job definition is cronly's
+(`action`, `cron`, `timezone`, `overlap`, `missed`, `retries`, `enabled`,
+`budget`) and names a namespaced action; actions are HTTPS `http` actions only.
+`services.subetha` exposes `send(name,{title?,message},{confirmedCost})`,
 `subscribe(names,{since?,signal,onMessage})` (NDJSON over fetch through the
-frame), `poll(names,{since?})`, `get(id)` and `ack(id)`. The last seen message id
-per topic is kept in prefixed localStorage so opening the app catches up.
+frame), `poll(names,{since?})`, `get(name,id)` (a poll of that topic, since
+devices have no read-by-id) and `ack(name,id)`. The last seen message id per
+topic is kept in prefixed localStorage so opening the app catches up.
 
-Every paid call is quoted first (cronly `/api/quote` or `dry_run=1`, subetha
-`X-Dry-Run: 1`) and needs a user-confirmed `confirmedCost`; the call reserves
-that amount against the kit budget (the `src/ai/budget.js` ledger in prefixed
-storage) before sending. The ledger is a guard; the DBA grant's
-`spend_usd_per_month` and the services' own caps enforce. Responses are bounded
-before decoding. Job results, messages and push payloads are untrusted text:
-rendered as text, never HTML, never run, never navigated to, and applied to a
-document only by explicit action. Errors never echo response bodies.
+Every paid call (cronly saves, pause, resume, remove and run; subetha send;
+turning on push) is quoted first with `services.quote(operation,...args)`, which
+sends the same request as a dry run (cronly `dry_run=1`, subetha
+`X-Dry-Run: 1`). The call needs a `confirmedCost` of at least that quote for the
+same operation and arguments (one confirmation per quote, valid ten minutes,
+else code `quote_required`), and reserves it against the kit budget (the
+`src/ai/budget.js` ledger, key `<prefix>:services:budget`) before sending (else
+code `budget`). Reads are not quoted; a cost they report is recorded. The ledger
+is a guard; the DBA grant's `spend_usd_per_month` and the services' own caps
+enforce. Responses are bounded before decoding (4 MiB, 64 KiB per NDJSON line,
+64 KiB of run output). Job results, messages and push payloads are untrusted
+text: rendered as text, never HTML, never run, never navigated to, and applied
+to a document only by explicit action. Errors never echo response bodies.
 
-`services.push` exposes `status()`, `enable({confirmedCost})` and `disable()`.
-`enable` must be called synchronously in a click: it requests notification
-permission, reads subetha's VAPID key, subscribes the app's own service worker,
-and registers a device-owned `webpush` endpoint for the namespace topics through
-the frame (`subetha:notify`). Only the endpoint id and topic list are stored, in
-prefixed localStorage. `disable` unsubscribes and deletes the endpoint. Apps
-import `src/offline/sw-push.js` after `sw-core.js`. It holds no credentials and
-never contacts the frame. It shows text-only notifications (no icon, image,
-actions or message URLs; `push.notification` is `'generic'` by default, showing
-only the topic, or `'text'`), and on click focuses or opens the app at its scope
-root and hands over the message id without putting message content in a URL. The
-page then fetches and acks the message. iOS delivers Web Push only to installed
-web apps.
+`services.push` exposes `status()`, `quote(names)` (also
+`services.quote('subetha.push.enable',names)`), `enable({names,confirmedCost})`,
+`disable()` and `onOpen(callback)`. `enable` must be called synchronously in a
+click: it requests notification permission and reserves the budget before any
+await, then reads subetha's VAPID key, subscribes the app's own service worker,
+and registers a device-owned `webpush` endpoint subscribed to those topics
+through the frame (`subetha:notify`). Only the endpoint id and topic names are
+stored, in prefixed localStorage. `disable` unsubscribes and deletes the
+endpoint. Apps import `src/offline/sw-push.js` after `sw-core.js`, optionally
+setting `self.FragmentKitPushConfig = {notification, appName}`. It holds no
+credentials and never contacts the frame. It shows text-only notifications (no
+icon, image, actions or message URLs; `generic` shows only the topic), and on
+click focuses or opens the app at its scope root and hands over only
+`{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
+`onOpen` receives `{name, id}`; the page then fetches and acks the message.
+iOS delivers Web Push only to installed web apps.
 
 ## Versions
 

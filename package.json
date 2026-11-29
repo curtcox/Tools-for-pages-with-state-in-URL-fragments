@@ -11,7 +11,8 @@
     ".": "./src/index.js",
     "./globals.js": "./src/globals.js",
     "./*": "./src/*",
-    "./ai": "./src/ai/index.js"
+    "./ai": "./src/ai/index.js",
+    "./connect": "./src/connect/index.js"
   },
   "bin": {
     "fragment-kit": "./tools/vendor-sync.mjs"
