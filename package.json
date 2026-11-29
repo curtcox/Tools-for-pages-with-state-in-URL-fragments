@@ -33,6 +33,7 @@
     "test:browser": "playwright test --config testing/playwright.config.js",
     "test:contracts": "playwright test --config testing/playwright.config.js",
     "serve": "node tools/serve.mjs",
+    "serve:fake-dba": "node tools/serve.mjs --port 8001",
     "demo": "node tools/prepare-demo.mjs",
     "release:prepare": "node tools/release.mjs",
     "corpus:harvest": "node tools/harvest-corpus.mjs"

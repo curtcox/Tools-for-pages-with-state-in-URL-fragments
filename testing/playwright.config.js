@@ -12,5 +12,9 @@ export default defineConfig({
   timeout: 30000, expect: { timeout: 10000 }, retries: process.env.CI ? 1 : 0,
   outputDir: path.resolve('test-results'), reporter: [['list']], projects,
   use: { baseURL: external ?? 'http://127.0.0.1:8000/demo/', serviceWorkers: 'block', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
-  ...(external ? {} : { webServer: { command: 'node tools/serve.mjs', cwd: path.resolve(new URL('../', import.meta.url).pathname), url: 'http://127.0.0.1:8000/demo/', reuseExistingServer: !process.env.CI } }),
+  // A second loopback origin serves the fake devicebasedauth.org frame for the services contracts.
+  ...(external ? {} : { webServer: [
+    { command: 'node tools/serve.mjs', cwd: path.resolve(new URL('../', import.meta.url).pathname), url: 'http://127.0.0.1:8000/demo/', reuseExistingServer: !process.env.CI },
+    { command: 'node tools/serve.mjs --port 8001', cwd: path.resolve(new URL('../', import.meta.url).pathname), url: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/', reuseExistingServer: !process.env.CI },
+  ] }),
 });

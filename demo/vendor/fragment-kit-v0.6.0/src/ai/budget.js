@@ -10,18 +10,18 @@ export function estimateCost({ messages, maxTokens, prices, confirmedCost }) {
   // A UTF-8 byte per token plus generous message framing is deliberately conservative.
   return ((bytes(JSON.stringify(messages)).length + 1024) * prices.input + maxTokens * prices.output) / 1e6;
 }
-export function createBudget({ total = 0, day = total, month = total, storage, now = () => new Date() } = {}) {
+export function createBudget({ total = 0, day = total, month = total, storage, now = () => new Date(), key = 'ai:budget', label = 'AI' } = {}) {
   const caps = { total, day, month }; Object.values(caps).forEach(n => number(n, 'budget'));
   let records = [];
   if (storage) {
-    const raw = storage.getItem('ai:budget');
+    const raw = storage.getItem(key);
     if (raw !== null) {
       const parsed = parseData(raw, 1024 * 1024);
-      if (!Array.isArray(parsed) || parsed.length > 10000) throw new Error('Invalid AI budget ledger.');
+      if (!Array.isArray(parsed) || parsed.length > 10000) throw new Error(`Invalid ${label} budget ledger.`);
       records = parsed.map(r => { keys(r, ['date', 'cost'], 'ledger'); if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) throw new Error('Invalid ledger date.'); number(r.cost, 'ledger cost'); return r; });
     }
   }
-  const persist = () => { if (storage) storage.setItem('ai:budget', JSON.stringify(records)); };
+  const persist = () => { if (storage) storage.setItem(key, JSON.stringify(records)); };
   const date = () => now().toISOString().slice(0, 10);
   const spent = () => Object.fromEntries(Object.keys(caps).map(period => [period, records.filter(r => period === 'total' || r.date.slice(0, period === 'day' ? 10 : 7) === date().slice(0, period === 'day' ? 10 : 7)).reduce((n, r) => n + r.cost, 0)]));
   return Object.freeze({ get caps() { return Object.freeze({ ...caps }); }, spent,
@@ -32,9 +32,9 @@ export function createBudget({ total = 0, day = total, month = total, storage, n
     },
     reserve(cost) {
       number(cost, 'estimated cost');
-      if (records.length >= 10000) throw new Error('AI budget ledger is full. Export it before starting another ledger.');
+      if (records.length >= 10000) throw new Error(`${label} budget ledger is full. Export it before starting another ledger.`);
       const used = spent();
-      if (Object.keys(caps).some(p => used[p] + cost > caps[p] + 1e-12)) throw new Error('AI budget reached. Increase the cap or wait for it to reset.');
+      if (Object.keys(caps).some(p => used[p] + cost > caps[p] + 1e-12)) throw new Error(`${label} budget reached. Increase the cap or wait for it to reset.`);
       const record = { date: date(), cost }; records.push(record);
       try { persist(); } catch (error) { records.pop(); throw error; }
       let settled = false;

@@ -10,7 +10,11 @@ npm run test:browser
 npm run serve
 ```
 
-Open http://127.0.0.1:8000/demo/. `npm run demo` regenerates this repository's
+Open http://127.0.0.1:8000/demo/. For the optional Services panel, also run
+`npm run serve:fake-dba`: it serves the fake devicebasedauth.org frame (with
+fake cronly and subetha in-process) from a second loopback origin,
+http://127.0.0.1:8001. The fake approves in its own panel instead of a popup and
+never makes a network request; it is a test fixture, never a deployment. `npm run demo` regenerates this repository's
 unreleased pinned consumer, cover images and offline manifest. It never rewrites
 other consumer directories. Once v0.3.4 is published, bump the version and demo
 paths before preparing another runtime release.
@@ -56,6 +60,16 @@ specific; consumer adapters supply `configureHashBin(context,clientId)` to injec
 the test configuration. Set `kitURL`, `example`, `tabs`, and `cachePrefix` for the
 consumer. Keep service workers blocked for network
 mocks; the offline suite explicitly enables them.
+
+`testing/contract/services.spec.js` runs only against this repository's loopback
+demo. Playwright starts both servers. It checks that loading links contacts no
+service and creates no frame, prompt or push subscription; that the full
+connect, jobs and messages flow passes through the fake frame with no credential
+or proof reaching the app origin; that results and messages stay text; and that
+an unreachable frame fails visibly with no other route. Node tests
+(`tests/connect.test.js`, `tests/sw-push.test.js`) cover configuration,
+namespaces, quotes and budget, Web Push and the worker's notifications against
+`testing/fixtures/fake-dba/frame-core.js` and `testing/fixtures/services/`.
 
 Consumer contract adapters can define `getSource(page)`, `getDocument(page)`,
 `edit(page,src)`, `isWrittenURL(href)`, `offlineAsset`, and `installHashBinMock(context,source)`.

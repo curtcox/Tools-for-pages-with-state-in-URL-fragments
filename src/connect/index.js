@@ -33,7 +33,7 @@ export function servicesGrants(services) {
 }
 
 export async function createServices({ config, type, href, budget: suppliedBudget, storage: suppliedStorage, document = globalThis.document, location = globalThis.location,
-  navigator = globalThis.navigator, Notification = globalThis.Notification, PushManager = globalThis.PushManager, attach, now } = {}) {
+  navigator = globalThis.navigator, Notification = globalThis.Notification, PushManager = globalThis.PushManager, attach, now, frameTimeout } = {}) {
   void type;
   const services = validateServicesConfig(config?.services, config);
   if (!services) return null;
@@ -42,7 +42,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const reason = !deployment ? 'Services are not enabled for this deployment.' : !deployment.dba ? 'Services are off on this shared recovery address. Open the app at its own address to use them.' : null;
   const storage = suppliedStorage ?? createStorage({ prefix: config.storagePrefix });
   const budget = suppliedBudget ?? createBudget({ total: Number.MAX_SAFE_INTEGER, day: services.budget.day, month: services.budget.month, storage, key: 'services:budget', label: 'Services' });
-  const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach });
+  const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach, timeout: frameTimeout });
   const transport = createTransport({ frame });
   const paid = createPaid({ budget, ...(now ? { now } : {}) });
   const available = !reason;

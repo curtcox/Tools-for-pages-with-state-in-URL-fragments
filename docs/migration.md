@@ -33,3 +33,22 @@ exercise codecs; they do not substitute for production consumer validators.
 
 Run `npm run corpus:harvest` only when deliberately refreshing baselines from
 the adjacent checkouts. Review changed snapshots before committing.
+
+## Optional services (0.6.0, unreleased)
+
+Adopting cronly or subetha is separate from the fleet migration and needs live
+devicebasedauth.org frame and service support first (services plan A1–A3).
+
+1. Add `config.services` (see `docs/contracts.md`, "Services"): the frame URL,
+   `cronly`/`subetha` actions and namespaces (default `[slug]`), deployments
+   (canonical origin only; recovery origins stay off), and day/month caps.
+2. Import `src/connect/index.js` and `src/connect/ui/connect.css` explicitly.
+   Call `createServices({config,type})`; mount `createConnectPanel`,
+   `createJobsPanel` and `createMessagesPanel` only when `services.available`.
+3. Add `frame-src https://devicebasedauth.org` to the page CSP. No
+   `connect-src` change is needed: requests leave from the frame.
+4. For notifications, set `self.FragmentKitPushConfig` and import
+   `src/offline/sw-push.js` after `sw-core.js` in the app's service worker.
+5. Keep any preview iframe without service access. A document may carry a job
+   definition or draft; apply it only from a user action (`jobsPanel.load`).
+

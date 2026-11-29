@@ -1,8 +1,9 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel } from './vendor/fragment-kit-v0.6.0/src/index.js';
+  openLibrary, createLibraryPanel, createDialog } from './vendor/fragment-kit-v0.6.0/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
+import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.6.0/src/connect/index.js';
 import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback } from './vendor/fragment-kit-v0.6.0/src/ai/index.js';
 let aiCallback=false, aiCallbackError;
 try { aiCallback=handleAiCallback(); } catch(error) { aiCallbackError=error; }
@@ -93,6 +94,17 @@ async function navigate(href = location.href) {
       history.replaceState(null, '', here.href);
     }
   } catch (error) { if (revision === loadRevision) status.textContent = error.message; }
+}
+// Optional services panel: only on deployments config.services enables (the loopback demo, against fakes).
+const services = await createServices({ config, type });
+if (services?.available) {
+  const servicesDialog = createDialog('Services', { id: 'services-dialog' });
+  createConnectPanel({ services, container: servicesDialog.body });
+  createJobsPanel({ services, container: servicesDialog.body });
+  createMessagesPanel({ services, container: servicesDialog.body });
+  const servicesButton = element('button', 'Services', { type: 'button', id: 'services-open' });
+  servicesButton.onclick = () => servicesDialog.open();
+  shell.drawer.body.append(servicesButton);
 }
 const ai = await createAi({ config, type, storage: createStorage({ prefix: config.storagePrefix }) });
 const panels = [{ label: 'Write', panel: document.getElementById('editor-panel') }, { label: 'Read', panel: document.getElementById('preview-panel') }];

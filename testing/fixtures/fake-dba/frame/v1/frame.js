@@ -22,5 +22,5 @@ window.addEventListener('message', event => {
   } });
   core.attach(event.ports[0]);
   // Tests on this frame's own origin may simulate another sender or an unlinked account.
-  window.fakeServices = services;
+  window.fakeServices = services; window.fakeCore = core;
 });

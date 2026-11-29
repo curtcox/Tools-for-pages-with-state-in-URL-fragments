@@ -12,5 +12,5 @@
 .fk-connect p, #fk-connect-consent p, #fk-connect-consent li { overflow-wrap: anywhere; }
 .fk-connect-warning { font-weight: 600; }
 .fk-connect [hidden] { display: none !important; }
-.fk-dba-frame { display: block; width: 100%; border: 0; }
+#fk-dba-frame .fk-dba-frame { display: block; width: 100%; border: 0; }
 #fk-dba-frame .fk-dialog-body { display: block; }

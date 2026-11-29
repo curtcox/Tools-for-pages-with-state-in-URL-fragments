@@ -57,7 +57,8 @@ function iframeAttachment({ frameUrl, document, timeout }) {
       // An exact target origin: the port reaches only devicebasedauth.org (or the configured loopback frame).
       iframe.contentWindow.postMessage({ dba: 'frame', v: FRAME_VERSION }, origin, [channel.port2]);
       resolve({ port: channel.port1, handlers,
-        show(height) { iframe.style.height = `${Math.max(160, Math.min(900, Number(height) || 0))}px`; dialog?.open(); },
+        // Inline display keeps the frame visible under the kit's empty-element rule.
+        show(height) { iframe.style.display = 'block'; iframe.style.width = '100%'; iframe.style.height = `${Math.max(160, Math.min(900, Number(height) || 0))}px`; dialog?.open(); },
         hide() { if (dialog?.dialog.open) { handlers.hiding = true; dialog.dialog.close(); handlers.hiding = false; } },
         remove });
     }, { once: true });

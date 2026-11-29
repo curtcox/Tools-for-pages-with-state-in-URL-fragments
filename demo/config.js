@@ -15,6 +15,14 @@ export const config = createConfig({ slug: 'fragment-notes', name: 'Fragment Not
       { ref: 'openai:gpt-4.1-mini-2025-04-14', name: 'GPT-4.1 mini', capabilities: ['generate', 'decide'], destination: 'OpenAI', pinned: true, prices: { input: 0.4, output: 1.6 } },
       { ref: 'openrouter:typesafe/jev-1.14', name: 'Jev 1.14', capabilities: ['decide'], destination: 'OpenRouter and TypeSafe', pinned: true, prices: null, nativeDecisions: true },
     ],
+  },
+  // Development only: a fake devicebasedauth.org frame on a second loopback origin, with fake cronly and subetha.
+  services: {
+    dba: { frame: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/' },
+    cronly: { routes: ['dba'], actions: ['read', 'run', 'change'] },
+    subetha: { routes: ['dba'], actions: ['publish', 'subscribe', 'notify'], push: { notification: 'generic' } },
+    deployments: { 'http://127.0.0.1:8000/demo/': {} },
+    budget: { day: 0.25, month: 2 },
   } });
 export const type = { type: 'notes', settingsKeys: ['theme'], fileName: 'notes.json', contentType: 'application/json',
   normalize(value) {

@@ -50,3 +50,13 @@ The 0.3.0 candidate adds bounded precache downloads, cache-family preservation,
 consumer metadata that participates in manifest versions, and generated CommonJS
 manifest support. Local validation passed 272 unit tests and 68 browser checks in
 Chromium, WebKit, Pixel 7 and iPhone 14. Remote rollout remains recorded separately.
+
+## Services (0.6.0 development, 2026-11-28)
+
+`src/connect/` (cronly and subetha through the devicebasedauth.org frame) and
+`src/offline/sw-push.js` are implemented and tested locally against fakes only:
+a fake frame core, fake cronly and subetha services and a fake push path. No live
+service was called and nothing was spent. Live use waits on devicebasedauth.org's
+frame (services plan A1), cronly's job-scoped lists, run reads and quotes (A2) and
+subetha's namespace resources, `GET /v1/whoami` and `subetha:notify` (A3). 0.6.0
+is not tagged or published.

@@ -2,8 +2,18 @@
 
 ## 0.6.0 — unreleased
 
-- Start 0.6.0. The services contract (`src/connect/`, opt-in access to cronly
-  and subetha through devicebasedauth.org) moves into `docs/contracts.md`.
+- Add `src/connect/`, a separate opt-in entry point for cronly and subetha
+  through the devicebasedauth.org frame (protocol v1): `createServices`,
+  `validateServicesConfig`, per-app namespaces checked before sending,
+  quote-then-confirm paid calls that reserve the budget first, bounded
+  text-only results and messages, Web Push enable/disable, and Connect, Jobs
+  and Messages panels (`src/connect/ui/connect.css`). Credentials never reach
+  the app origin. Unreleased: live use needs devicebasedauth.org's frame and
+  cronly/subetha changes (services plan A1–A3).
+- Add opt-in `src/offline/sw-push.js` for text-only push notifications.
+- `createBudget` accepts `key` and `label` so services keep their own ledger.
+- The demo shows an optional Services panel on the loopback deployment only,
+  against a fake frame on `http://127.0.0.1:8001` (`npm run serve:fake-dba`).
 
 ## 0.5.0 — 2026-11-19
 
