@@ -285,7 +285,7 @@ Carried over from the 2026-11-22 plan, to be refreshed before starting:
 
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
-| A0 | kit, DBA | ✅ drafted 2026-11-28: kit [`services_contract.md`](services_contract.md) (moves into `docs/contracts.md` when the kit is bumped past 0.5.0) and DBA `spec/frame.md` (S16) | — |
+| A0 | kit, DBA | ✅ drafted 2026-11-28: kit services contract (now the "Services" section of `docs/contracts.md`, from 0.6.0) and DBA `spec/frame.md` (S16) | — |
 | A1 | DBA | Frame v1, `requested_by` enrollment, `subetha:notify` in the subetha.us catalog, docs, tests | A0 |
 | A2 | cronly | Job-scoped lists, run details and quotes; scoped job saves; results shape; docs | — |
 | A3 | subetha | CORS list, namespace resources and `@me/`, `subetha:notify` device endpoints, docs | — (live use needs A1's catalog entry) |

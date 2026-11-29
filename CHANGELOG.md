@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — unreleased
+
+- Start 0.6.0. The services contract (`src/connect/`, opt-in access to cronly
+  and subetha through devicebasedauth.org) moves into `docs/contracts.md`.
+
 ## 0.5.0 — 2026-11-19
 
 - Add a local library of named documents with explicit-save history, stored in a

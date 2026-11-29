@@ -1,6 +1,6 @@
 {
   "name": "fragment-kit",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "files": {
     "src/ai/browser/engine.js": "9edeca8d2abcb7d7f51e6b3824a91b09561f6b7a311d3e3ffc3919e55befc403",
     "src/ai/browser/manifest.js": "57e2b7e5e9b039b44009e51af8092ed6290d89158edaf428f0be142282934961",
@@ -115,7 +115,7 @@
     "tools/storage-probe.mjs": "75c0f5294337f48f2cac2e504f4b0f2391b8fde0d519c7a5a37325efb5695d85",
     "tools/vendor-jsqr.mjs": "cfe3520d4765adacd6ab99ab7bd2390c9a9de0e3619de3a422d5d1ed96fdfee1",
     "tools/vendor-sync.mjs": "1752e4d840a8081dc2c40349d9ef8f6b2d1357a175d08413a985d8448baae563",
-    "testing/contract/adapter.js": "725b56b98a19866b10328d7e1f6d21a6685d6bce37b317e081a91fdf2607e340",
+    "testing/contract/adapter.js": "d0f1e1896fd5a345fabb79fcc1eab715c22061a6893773e74e2842fd2fd4e7ca",
     "testing/contract/ai-change.spec.js": "0e95186ec7cc6854b422d906534d4ff4e8bfe18cd1a62d7a07f2b711ca3b36ee",
     "testing/contract/ai-connections.spec.js": "21bc7509732797f9ae26d57f0b0067c9d9659b102ae899c5cdae791cdbb65a91",
     "testing/contract/ai-eval.spec.js": "3ca078c78da7974cb679172c559e0dde388504663316d4c31b69f7051c8740f1",
@@ -138,15 +138,15 @@
     "testing/playwright.config.js": "184a5e02507700b76e80830d2bb23c218ae9e6f0c64821eab662e5ae9a74c565",
     "docs/ai-status.md": "a7f6890f5d3a5a28d5b8ad2e51f126d6eeaf00e00beb8e37d854be14678621d2",
     "docs/ai.md": "ee3c4b0be237f1e86265b0e35c930cb7b1cad0a33486a680712d8376daecd993",
-    "docs/contracts.md": "4a18385e1827a92888bce7ecdf05ab3da6954cb59756ac9c8be6b939a96788e8",
+    "docs/contracts.md": "99ea003ad19bc5834e8feb0b7148d4b5a5703b1d2fef952cf4257ed8e8db784e",
     "docs/implementation-status.md": "9ef0d3eaaf16190fe0db4ac4e30dcf79149b90c0f2ebe8419e537f1591926761",
     "docs/index.html": "8f0e0409b94f46ee71ebbd5bce56dc518635ba51dfb9c5109c0b328f300e44a0",
     "docs/migration.md": "9fcd9936e86fc167971bd69957c2398b2de8372d3338f270960e4ca74b95f1a5",
     "docs/site.css": "395b079470170691125899aa7a74ab2ad16725744862524015fe475a1ede62c9",
     "docs/tooling.md": "be9fd6a7d5abb4f66cdcb9db5b71a2d6460827d19a20ed8e450d1f8e90a4dab5",
-    "package.json": "481f590c391716601b3f912b56e6d8459a87c605e4df3c8f52f3836c4f3115f7",
+    "package.json": "b03a532c2c89baa912c960f1df5a7f7d67e1d11dea168101c403da9a3307e4ee",
     "LICENSE": "4b98ca359e198179443e1cd7c604f6cc579e7879122583352fbaa1bddb11ae53",
-    "CHANGELOG.md": "beaeecfdda9f0ba34ef489c90e4316de8ab69ef312e64e45179db8958ad7b2c1"
+    "CHANGELOG.md": "df894ee5795d14d3500f9fc0f43b5694addd4a22509f955a442d62032a031ad2"
   },
   "optionalFiles": [
     "vendor/wllama-3.8.1/compat.js",

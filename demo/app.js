@@ -1,9 +1,9 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel } from './vendor/fragment-kit-v0.5.0/src/index.js';
+  openLibrary, createLibraryPanel } from './vendor/fragment-kit-v0.6.0/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
-import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback } from './vendor/fragment-kit-v0.5.0/src/ai/index.js';
+import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback } from './vendor/fragment-kit-v0.6.0/src/ai/index.js';
 let aiCallback=false, aiCallbackError;
 try { aiCallback=handleAiCallback(); } catch(error) { aiCallbackError=error; }
 let ask, tabs;
