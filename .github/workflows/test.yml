@@ -88,12 +88,20 @@ jobs:
         env:
           COMMAND: ${{ inputs.pre-test }}
         run: bash -e -c "$COMMAND"
-      - name: Use the official Ubuntu archive
+      - name: Configure resilient Ubuntu apt mirrors
         run: |
-          sudo find /etc/apt -maxdepth 2 -type f \( -name '*.sources' -o -name '*.list' -o -name '*-mirrors.txt' \) \
-            -exec sed -i 's|https\?://azure\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' {} +
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            for mirror in 'http://us.archive.ubuntu.com/ubuntu' 'http://archive.ubuntu.com/ubuntu'; do
+              grep -Fq "$mirror" /etc/apt/apt-mirrors.txt || echo "$mirror" | sudo tee -a /etc/apt/apt-mirrors.txt > /dev/null
+            done
+          fi
+          sudo tee /etc/apt/apt.conf.d/99ci-retries > /dev/null <<'EOF'
+          Acquire::Retries "3";
+          Acquire::http::Timeout "15";
+          Acquire::https::Timeout "15";
+          EOF
       - run: npx playwright install --with-deps "$BROWSER"
-        timeout-minutes: 10
+        timeout-minutes: 15
       - name: Start app
         env:
           COMMAND: ${{ inputs.server-command }}
