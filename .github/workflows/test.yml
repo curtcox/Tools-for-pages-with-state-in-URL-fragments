@@ -88,12 +88,28 @@ jobs:
         env:
           COMMAND: ${{ inputs.pre-test }}
         run: bash -e -c "$COMMAND"
-      - name: Configure resilient Ubuntu apt mirrors
+      - name: Configure fast resilient Ubuntu apt mirrors
         run: |
           if [ -f /etc/apt/apt-mirrors.txt ]; then
-            for mirror in 'http://us.archive.ubuntu.com/ubuntu' 'http://archive.ubuntu.com/ubuntu'; do
-              grep -Fq "$mirror" /etc/apt/apt-mirrors.txt || echo "$mirror" | sudo tee -a /etc/apt/apt-mirrors.txt > /dev/null
+            EXISTING=$(awk '{print $1}' /etc/apt/apt-mirrors.txt)
+            CANDIDATES="http://mirrors.edge.kernel.org/ubuntu http://mirror.math.princeton.edu/pub/ubuntu http://us.archive.ubuntu.com/ubuntu http://archive.ubuntu.com/ubuntu"
+            TEST_PATH="pool/universe/f/flite/libflite1_2.2-6build3_amd64.deb"
+            RESULTS=""
+            for url in $CANDIDATES $EXISTING; do
+              case "$RESULTS" in *"$url"*) continue ;; esac
+              PROBE=$(curl -sS --max-time 4 -r 0-1048575 -o /dev/null -w '%{http_code} %{speed_download}' "${url%/}/$TEST_PATH" 2>/dev/null || echo '000 0')
+              CODE=$(echo "$PROBE" | awk '{print $1}')
+              BPS=$(echo "$PROBE" | awk '{printf "%.0f", $2}')
+              echo "Mirror $url -> HTTP $CODE ($BPS B/s)"
+              if [ "$CODE" = "200" ] || [ "$CODE" = "206" ]; then
+                RESULTS="${RESULTS}${BPS} ${url}\n"
+              fi
             done
+            if [ -n "$RESULTS" ]; then
+              printf '%b' "$RESULTS" | sort -rn | awk '{printf "%s\tpriority:%d\n", $2, NR}' | sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+              echo "Selected /etc/apt/apt-mirrors.txt:"
+              cat /etc/apt/apt-mirrors.txt
+            fi
           fi
           sudo tee /etc/apt/apt.conf.d/99ci-retries > /dev/null <<'EOF'
           Acquire::Retries "3";
