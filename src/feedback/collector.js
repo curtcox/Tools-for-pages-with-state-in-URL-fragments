@@ -40,6 +40,8 @@ export function createDiagnosticsCollector({
   const limit = Math.max(1, Math.min(REPORT_LIMITS.logs, Number(maxEntries) || 250));
   const buffer = [];
   const originals = new Map();
+  const redactedRules = new Set();
+  let redactedCount = 0;
   let destroyed = false;
 
   function push(level, message, source = '') {
@@ -48,8 +50,12 @@ export function createDiagnosticsCollector({
     let text = String(message ?? '');
     let src = String(source ?? '');
     if (redact) {
-      text = redactSensitive(text).text;
-      src = redactSensitive(src).text;
+      const rText = redactSensitive(text);
+      text = rText.text;
+      if (rText.count) { redactedCount += rText.count; for (const rule of rText.rules) redactedRules.add(rule); }
+      const rSrc = redactSensitive(src);
+      src = rSrc.text;
+      if (rSrc.count) { redactedCount += rSrc.count; for (const rule of rSrc.rules) redactedRules.add(rule); }
     }
     if (text.length > REPORT_LIMITS.logMessageChars) text = text.slice(0, REPORT_LIMITS.logMessageChars - 1) + '…';
     if (src.length > REPORT_LIMITS.logSourceChars) src = src.slice(0, REPORT_LIMITS.logSourceChars);
@@ -94,7 +100,8 @@ export function createDiagnosticsCollector({
       return list.map(item => ({ ...item }));
     },
     count() { return buffer.length; },
-    clear() { buffer.length = 0; },
+    redactions() { return { count: redactedCount, applied: [...redactedRules].sort() }; },
+    clear() { buffer.length = 0; redactedCount = 0; redactedRules.clear(); },
     destroy() {
       if (destroyed) return;
       destroyed = true;

@@ -11,6 +11,10 @@ import {
 } from '../src/feedback/export.js';
 import { createDocuments, HashBinStore, computeCID } from '../src/index.js';
 import { config, type, memory } from '../testing/fixtures/helpers.js';
+import { unpackReport } from '../tools/unpack-report.mjs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 // Tiny valid 1x1 PNG bytes for screenshot tests.
 const TINY_PNG = Uint8Array.from([
@@ -244,4 +248,50 @@ test('export helpers build bounded GitHub Issue, mailto, Subetha, Web Share, Mar
   await copyReportMarkdown(report, { cid, clipboard: fakeClip });
   assert.equal(copied[0], payload);
   assert.match(copied[1], /Support SVG export/);
+});
+
+test('unpackReport fetches a verified 256t CID or local file and extracts markdown, logs, doc, and screenshots', async () => {
+  const { payload, cid } = await serializeReport({
+    kind: 'bug',
+    title: 'Render glitch',
+    notes: 'Repro notes',
+    app: { slug: config.slug, name: config.name, repo: config.repo, appVersion: '1.0.0', kitVersion: '0.6.0' },
+    document: { included: true, envelope: JSON.stringify({ format: 'hashbin-diagram', version: 1, type: 'test', src: 'hello' }) },
+    logs: [{ at: '2026-12-04T12:00:00.000Z', level: 'error', message: 'Boom!' }],
+    screenshots: [{ id: 's1', name: 'glitch.png', mime: 'image/png', width: 1, height: 1, caption: 'Broken frame', bytes: TINY_PNG.byteLength, data: TINY_PNG_B64 }],
+  });
+
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'fk-report-unpack-'));
+  try {
+    const outRemote = path.join(tmp, 'from-cid');
+    const res = await unpackReport(`https://256t.us/${cid}`, {
+      outDir: outRemote,
+      fetchSource: async () => new Response(payload, { status: 200 }),
+    });
+    assert.equal(res.cid, cid);
+    assert.deepEqual(res.files.sort(), ['console.log', 'document.json', 'report.json', 'report.md', 'screenshots/01-glitch.png']);
+    const md = await fs.readFile(path.join(outRemote, 'report.md'), 'utf8');
+    assert.match(md, /screenshots\/01-glitch\.png/);
+    assert.match(md, new RegExp(`https://256t\\.us/${cid}`));
+    const shotBytes = new Uint8Array(await fs.readFile(path.join(outRemote, 'screenshots/01-glitch.png')));
+    assert.deepEqual(shotBytes, TINY_PNG);
+    const logsTxt = await fs.readFile(path.join(outRemote, 'console.log'), 'utf8');
+    assert.match(logsTxt, /\[ERROR\] Boom!/);
+
+    // Local file unpack works identically.
+    const outLocal = path.join(tmp, 'from-file');
+    const localRes = await unpackReport(path.join(outRemote, 'report.json'), { outDir: outLocal });
+    assert.equal(localRes.cid, cid);
+
+    // Tampered 256t response fails CID verification before writing anything.
+    await assert.rejects(
+      () => unpackReport(cid, {
+        outDir: path.join(tmp, 'tampered'),
+        fetchSource: async () => new Response(payload.replace('Render glitch', 'Render glitc!'), { status: 200 }),
+      }),
+      /does not match its CID/
+    );
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
 });

@@ -294,6 +294,7 @@ export function createFeedbackPanel({
       if (useCaseInput.value.trim()) details.useCase = useCaseInput.value.trim();
       if (criteriaInput.value.trim()) details.acceptanceCriteria = criteriaInput.value.trim();
     }
+    const collectorRedactions = logFilter.value !== 'none' && collector?.redactions ? collector.redactions() : null;
     return normalizeReport({
       kind: currentKind(),
       title: titleInput.value.trim(),
@@ -306,6 +307,7 @@ export function createFeedbackPanel({
       logs: currentLogs(),
       screenshots,
       qa: currentAnswers(),
+      ...(collectorRedactions?.count ? { redactions: collectorRedactions } : {}),
       ...(extra !== undefined ? { extra } : {}),
     }, { maxBytes: config?.maxBytes, redact: true });
   }
@@ -804,6 +806,7 @@ export function createFeedbackPanel({
   viewerBtn.onclick = () => { ui.dialog.close(); viewer.open(); };
 
   function open({ kind = 'bug' } = {}) {
+    button.closest?.('dialog')?.close?.();
     if (kind === 'feature') featRadio.checked = true;
     else bugRadio.checked = true;
     updateDetailVisibility();
