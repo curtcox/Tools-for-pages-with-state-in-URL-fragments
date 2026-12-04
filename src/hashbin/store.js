@@ -5,7 +5,7 @@ import { createStorage } from '../core/storage.js';
 import { redirectUri } from '../core/config.js';
 import { loadContent } from '../core/content.js';
 
-const DETACHED = Object.freeze(['library', 'revision']);
+const DETACHED = Object.freeze(['library', 'revision', 'report']);
 
 export class HashBinStore {
   constructor({ config, type, clientId = config?.hashbinClientId, redirectUri: redirect,

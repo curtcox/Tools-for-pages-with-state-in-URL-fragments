@@ -1,0 +1,247 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  REPORT_FORMAT, REPORT_VERSION, ReportError, redactSensitive, sanitizeUrl,
+  normalizeReport, serializeReport, parseReportBundle, reportSizeBreakdown, formatReportMarkdown, encodeBase64Bytes,
+} from '../src/feedback/schema.js';
+import { createDiagnosticsCollector, collectEnvironment, processScreenshotBlob, captureAppScreenshot } from '../src/feedback/collector.js';
+import {
+  report256tUrl, reportFileName, githubIssueUrl, mailtoUrl,
+  buildSubethaReportPayload, quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
+} from '../src/feedback/export.js';
+import { createDocuments, HashBinStore, computeCID } from '../src/index.js';
+import { config, type, memory } from '../testing/fixtures/helpers.js';
+
+// Tiny valid 1x1 PNG bytes for screenshot tests.
+const TINY_PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+  0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+  0x42, 0x60, 0x82,
+]);
+const TINY_PNG_B64 = encodeBase64Bytes(TINY_PNG);
+
+test('redactSensitive strips tokens, keys, auth headers, and secret URL params', () => {
+  const sample = [
+    'Authorization: Bearer super_secret_token_1234567890',
+    'https://example.test/app/?access_token=abc123&safe=1#hashbin_publish=tx999',
+    'key=' + 'sk' + '-proj-' + 'AbCdEf0123456789GhIjKlMnOp',
+    '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----',
+  ].join('\n');
+  const redacted = redactSensitive(sample);
+  assert.ok(redacted.count >= 4);
+  assert.doesNotMatch(redacted.text, /super_secret_token/);
+  assert.doesNotMatch(redacted.text, /abc123/);
+  assert.doesNotMatch(redacted.text, /tx999/);
+  assert.doesNotMatch(redacted.text, /AbCdEf0123456789/);
+  assert.doesNotMatch(redacted.text, /MIIEowIBAAKCAQEA/);
+  assert.match(redacted.text, /safe=1/);
+  assert.equal(sanitizeUrl('https://user:pass@example.test/app/index.html?token=1#secret'), 'https://example.test/app/index.html');
+  assert.equal(sanitizeUrl('javascript:alert(1)'), '');
+});
+
+test('report bundle serializes with exact 256t CID, parses strictly, and is rejected as document source', async () => {
+  const draft = {
+    kind: 'bug',
+    title: 'Preview fails on empty input',
+    summary: 'Clearing the editor leaves stale preview text.',
+    notes: 'Reproduced after clicking Clear. Token Bearer secret_token_123456789012345 should vanish.',
+    details: { stepsToReproduce: '1. Clear editor', expected: 'Blank preview', actual: 'Old text remains' },
+    app: { slug: config.slug, name: config.name, repo: config.repo, documentType: type.type, appVersion: '1.2.3', kitVersion: '0.6.0', deployment: 'https://demo.hashbin.page/app/?code=secret#frag' },
+    environment: { userAgent: 'TestBrowser/1.0', viewport: { width: 1280, height: 720, dpr: 2 }, online: true, serviceWorker: 'controlled' },
+    document: { included: true, envelope: JSON.stringify({ format: 'hashbin-diagram', version: 1, type: 'demo', src: 'hello' }) },
+    logs: [{ at: '2026-12-04T12:00:00.000Z', level: 'error', message: 'TypeError: cannot read property of null' }],
+    screenshots: [{ id: 'shot-1', name: 'preview.png', mime: 'image/png', width: 1, height: 1, caption: 'Stale preview', bytes: TINY_PNG.byteLength, data: TINY_PNG_B64 }],
+    qa: [{ question: 'Does reload fix it?', answer: 'Yes, reloading shows a blank preview.' }],
+    extra: { renderRevision: 4 },
+  };
+
+  const serialized = await serializeReport(draft);
+  assert.equal(serialized.cid, await computeCID(serialized.payload));
+  assert.equal(serialized.report.format, REPORT_FORMAT);
+  assert.equal(serialized.report.version, REPORT_VERSION);
+  assert.equal(serialized.report.app.deployment, 'https://demo.hashbin.page/app/');
+  assert.doesNotMatch(serialized.payload, /secret_token_123456789012345/);
+  assert.ok(serialized.report.redactions.count >= 1);
+
+  const parsed = parseReportBundle(serialized.payload);
+  assert.equal(parsed.title, draft.title);
+  assert.equal(parsed.screenshots.length, 1);
+  assert.equal(parsed.logs.length, 1);
+  assert.equal(parsed.qa.length, 1);
+
+  const withoutShots = await serializeReport(draft, { omitScreenshots: true });
+  assert.equal(withoutShots.report.screenshots.length, 0);
+  assert.ok(withoutShots.bytes < serialized.bytes);
+
+  const breakdown = reportSizeBreakdown(serialized.report);
+  assert.ok(breakdown.total > 0);
+  assert.ok(breakdown.sections.screenshots > 0);
+
+  // Document envelope parser MUST reject report bundles so they never open as document source.
+  const docs = createDocuments(type);
+  assert.throws(() => docs.parse(serialized.payload), /bug\/feature report/i);
+});
+
+test('parseReportBundle rejects tampered, unknown-field, prototype-key, and invalid-image bundles', async () => {
+  const base = (await serializeReport({ kind: 'feature', title: 'Dark mode', notes: 'Add toggle', app: { slug: 'demo' } })).report;
+
+  assert.throws(() => parseReportBundle('not json'), ReportError);
+  assert.throws(() => parseReportBundle(JSON.stringify({ ...base, format: 'other' })), /not a Fragment Kit report/);
+  assert.throws(() => parseReportBundle(JSON.stringify({ ...base, version: 99 })), /unsupported version/);
+  assert.throws(() => parseReportBundle(JSON.stringify({ ...base, sneaky: true })), /unknown field/);
+  assert.throws(() => parseReportBundle('{"format":"fragment-kit-report","version":1,"__proto__":{"polluted":true}}'), /unknown field|invalid/i);
+  assert.throws(() => parseReportBundle(JSON.stringify({
+    ...base,
+    screenshots: [{ mime: 'image/svg+xml', data: TINY_PNG_B64 }],
+  })), /unsupported image type/);
+  assert.throws(() => parseReportBundle(JSON.stringify({
+    ...base,
+    screenshots: [{ mime: 'image/png', bytes: 999, data: TINY_PNG_B64 }],
+  })), /byte size does not match/);
+});
+
+test('HashBinStore supports detached report publish and verifies CID', async () => {
+  const { payload, cid } = await serializeReport({ kind: 'bug', title: 'Save bug', notes: 'Details', app: { slug: config.slug } });
+  let seenState = null;
+  const store = new HashBinStore({
+    config, type, clientId: 'test-client',
+    transactionStorage: memory(),
+    loadSDK: async () => ({
+      HashBinClient: class {
+        async publish(body, opts) { seenState = opts.clientState; return { cid: await computeCID(body), redirected: false }; }
+      },
+    }),
+  });
+  await store.init();
+  const result = await store.publish(payload, { src: 'editor text' }, { kind: 'report', cid, fileName: 'demo-bug.fk-report.json', contentType: 'application/json' });
+  assert.equal(result.kind, 'report');
+  assert.equal(result.cid, cid);
+  assert.equal(seenState.kind, 'report');
+  assert.equal(seenState.cid, cid);
+  assert.deepEqual(seenState.snapshot, { src: 'editor text' });
+});
+
+test('diagnostics collector captures console, errors, rejections, handles circular objects, redacts, and restores on destroy', () => {
+  const listeners = new Map();
+  const seenOrig = [];
+  const fakeConsole = {
+    log: (...a) => seenOrig.push(['log', ...a]),
+    warn: (...a) => seenOrig.push(['warn', ...a]),
+    error: (...a) => seenOrig.push(['error', ...a]),
+    info: (...a) => seenOrig.push(['info', ...a]),
+    debug: (...a) => seenOrig.push(['debug', ...a]),
+  };
+  const fakeGlobal = {
+    console: fakeConsole,
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+    removeEventListener: (ev, fn) => { if (listeners.get(ev) === fn) listeners.delete(ev); },
+  };
+  const collector = createDiagnosticsCollector({ maxEntries: 5, global: fakeGlobal, now: () => '2026-12-04T00:00:00.000Z' });
+  const circular = { a: 1 }; circular.self = circular;
+  fakeConsole.log('hello', circular, 'Bearer my_secret_token_value_1234');
+  fakeConsole.error(new Error('boom'));
+  collector.breadcrumb('clicked export', 'ui');
+  listeners.get('error')({ message: 'Script error', filename: 'https://a.test/app.js?token=xyz', lineno: 10, colno: 2 });
+  listeners.get('unhandledrejection')({ reason: 'promise failed' });
+  fakeConsole.warn('sixth entry pushes out first');
+
+  assert.equal(seenOrig.length, 3);
+  const all = collector.entries();
+  assert.equal(all.length, 5);
+  assert.equal(all[0].level, 'error');
+  assert.match(all[0].message, /boom/);
+  assert.equal(all[2].level, 'exception');
+  assert.doesNotMatch(all[2].source, /token=xyz/);
+  assert.equal(all[3].level, 'rejection');
+  assert.equal(collector.entries({ levels: ['error', 'warn'] }).length, 2);
+
+  collector.destroy();
+  assert.equal(listeners.size, 0);
+  fakeConsole.log('after destroy');
+  assert.equal(collector.count(), 5);
+});
+
+test('collectEnvironment and headless screenshot helpers produce valid schema objects', async () => {
+  const { app, environment } = collectEnvironment({
+    config,
+    appVersion: '2.4.1',
+    kitVersion: '0.6.0',
+    offlineStatus: true,
+    href: 'https://demo.hashbin.page/app/?access_token=abc#state',
+    window: { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3, matchMedia: () => ({ matches: true }) },
+    navigator: { userAgent: 'UA', platform: 'Mac', language: 'en-US', onLine: true, serviceWorker: { controller: {} } },
+  });
+  assert.equal(app.deployment, 'https://demo.hashbin.page/app/');
+  assert.equal(app.appVersion, '2.4.1');
+  assert.equal(environment.viewport.width, 390);
+  assert.equal(environment.serviceWorker, 'controlled');
+  assert.equal(environment.offlineReady, true);
+
+  const blob = new Blob([TINY_PNG], { type: 'image/png' });
+  const shot = await processScreenshotBlob(blob, { name: 'capture.png', caption: 'Rendered view', document: null });
+  assert.equal(shot.mime, 'image/png');
+  assert.equal(shot.bytes, TINY_PNG.byteLength);
+  assert.equal(shot.data, TINY_PNG_B64);
+
+  const hooked = await captureAppScreenshot(async () => ({ mime: 'image/png', width: 1, height: 1, bytes: TINY_PNG.byteLength, data: TINY_PNG_B64, name: 'canvas.png' }), { document: null });
+  assert.equal(hooked.name, 'canvas.png');
+  await assert.rejects(() => processScreenshotBlob(new Blob(['hi'], { type: 'text/plain' }), { document: null }), /Only image files/);
+});
+
+test('export helpers build bounded GitHub Issue, mailto, Subetha, Web Share, Markdown, and clipboard handoffs', async () => {
+  const { report, payload, cid } = await serializeReport({
+    kind: 'feature',
+    title: 'Support SVG export',
+    summary: 'Allow exporting rendered output directly as SVG.',
+    notes: 'Detailed context ' + 'x'.repeat(5000),
+    app: { slug: config.slug, name: config.name, repo: config.repo, appVersion: '1.0.0', kitVersion: '0.6.0' },
+  });
+  assert.equal(report256tUrl(cid), `https://256t.us/${cid}`);
+  assert.match(reportFileName(report, cid), /^test-feature-[\w-]+\.fk-report\.json$/);
+
+  const md = formatReportMarkdown(report, { cid });
+  assert.match(md, new RegExp(`https://256t\\.us/${cid}`));
+  assert.match(md, /\[Feature Request\] Support SVG export/);
+
+  const ghUrl = githubIssueUrl(report, { cid, maxUrlLength: 1200 });
+  assert.ok(ghUrl.startsWith(`https://github.com/${config.repo}/issues/new?`));
+  assert.ok(ghUrl.length <= 1200);
+  assert.ok(decodeURIComponent(ghUrl).includes(`https://256t.us/${cid}`));
+  assert.ok(decodeURIComponent(ghUrl).includes('labels=enhancement'));
+
+  const mail = mailtoUrl(report, { cid, to: 'support@example.test', maxUrlLength: 900 });
+  assert.ok(mail.startsWith('mailto:support%40example.test?'));
+  assert.ok(mail.length <= 900);
+  assert.ok(decodeURIComponent(mail).includes(`https://256t.us/${cid}`));
+
+  const subPayload = buildSubethaReportPayload(report, { cid });
+  assert.ok(subPayload.title.length <= 256);
+  assert.ok(subPayload.message.includes(`https://256t.us/${cid}`));
+  const quoted = [];
+  const sent = [];
+  const fakeServices = {
+    available: true,
+    quote: async (op, topic, body) => { quoted.push([op, topic, body]); return { cost: 0.001 }; },
+    subetha: { send: async (topic, body, opts) => { sent.push([topic, body, opts]); return { id: 'msg-1' }; } },
+  };
+  const q = await quoteSubethaReport({ services: fakeServices, topic: 'feedback', report, cid });
+  assert.equal(q.quote.cost, 0.001);
+  const s = await sendSubethaReport({ services: fakeServices, topic: 'feedback', report, cid, confirmedCost: 0.001 });
+  assert.equal(s.id, 'msg-1');
+  assert.equal(sent[0][2].confirmedCost, 0.001);
+
+  const shared = [];
+  const fakeNav = { canShare: () => false, share: async data => shared.push(data) };
+  const res = await shareReport(report, { cid, payload, navigator: fakeNav });
+  assert.equal(res.mode, 'link');
+  assert.equal(shared[0].url, `https://256t.us/${cid}`);
+
+  const copied = [];
+  const fakeClip = { writeText: async t => copied.push(t) };
+  await copyReportJson(payload, { clipboard: fakeClip });
+  await copyReportMarkdown(report, { cid, clipboard: fakeClip });
+  assert.equal(copied[0], payload);
+  assert.match(copied[1], /Support SVG export/);
+});
