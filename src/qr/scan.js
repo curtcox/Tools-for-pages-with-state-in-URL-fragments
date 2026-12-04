@@ -38,9 +38,9 @@ export class QrScanner {
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return this.decode(context.getImageData(0, 0, canvas.width, canvas.height));
   }
-  async fromCamera(video, { onResult, onError = () => {}, signal } = {}) {
+  async fromCamera(video, { onResult, onError = () => {}, signal, continuous = false } = {}) {
     if (!this.navigator?.mediaDevices?.getUserMedia) throw new Error('Camera scanning is unavailable. Open an image instead.');
-    let stopped = false, timer, stream;
+    let stopped = false, timer, stream, lastValue = null;
     const stop = () => {
       stopped = true; this.timers.clearTimeout(timer);
       stream?.getTracks().forEach(track => track.stop());
@@ -61,9 +61,18 @@ export class QrScanner {
           const result = await this.frame(video, detector);
           if (stopped) return;
           if (result) {
-            stop();
-            try { await onResult(result); } catch (error) { onError(error); }
-            return;
+            if (!continuous) {
+              stop();
+              try { await onResult(result); } catch (error) { onError(error); }
+              return;
+            }
+            if (result !== lastValue) {
+              lastValue = result;
+              try {
+                const done = await onResult(result);
+                if (done === true) { stop(); return; }
+              } catch (error) { onError(error); }
+            }
           }
         } catch (error) { if (!stopped) onError(error); }
         if (!stopped) timer = this.timers.setTimeout(scan, 125);
