@@ -141,3 +141,18 @@ dialog::backdrop { background: #102a2370; }
 .fk-export-scope input,.fk-export-modes input{min-height:0;width:18px;height:18px}
 #library-save-as-name,#library-details-name,#library-import-cid{width:100%}
 #library-save-as-dialog textarea,#library-details-dialog textarea{width:100%}
+
+/* Feedback & QR sequences */
+.fk-feedback-section,.fk-feedback-viewer-output,.fk-feedback-qr-area,.fk-qr-player{display:flex;flex-direction:column;gap:10px;width:100%;min-width:0}
+.fk-feedback-section h3{margin:6px 0 0;font-size:1rem}
+.fk-feedback-section input[type="text"],.fk-feedback-section textarea,.fk-feedback-section select,.fk-feedback-section details{width:100%}
+.fk-feedback-row,.fk-qr-controls,.fk-feedback-published{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fk-feedback-row input[type="text"]{flex:1 1 220px}
+.fk-feedback-row input[type="radio"]{min-height:0;width:18px;height:18px;flex:none}
+.fk-screenshot-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;width:100%}
+.fk-screenshot-card{margin:0;border:1px solid var(--fk-border);border-radius:var(--fk-radius);padding:8px;display:flex;flex-direction:column;gap:6px}
+.fk-screenshot-card img{width:100%;max-height:160px;object-fit:contain;border-radius:4px;background:var(--fk-surface)}
+.fk-qr-scrubber{width:100%}
+.fk-qr-frame-label{font-size:.85rem;color:var(--fk-muted);text-align:center}
+.fk-feedback-qa-item{display:flex;flex-direction:column;gap:4px}
+.fk-feedback-qa-item p{margin:0}
