@@ -1,13 +1,14 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel, createDialog } from './vendor/fragment-kit-v0.6.0/src/index.js';
+  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel } from './vendor/fragment-kit-v0.6.0/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
 import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.6.0/src/connect/index.js';
-import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback } from './vendor/fragment-kit-v0.6.0/src/ai/index.js';
+import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback, createFeedbackAssistant } from './vendor/fragment-kit-v0.6.0/src/ai/index.js';
+const diagnostics = createDiagnosticsCollector();
 let aiCallback=false, aiCallbackError;
 try { aiCallback=handleAiCallback(); } catch(error) { aiCallbackError=error; }
-let ask, tabs;
+let ask, tabs, feedback;
 
 
 const source = document.getElementById('source'), theme = document.getElementById('theme');
@@ -41,7 +42,7 @@ const store = new HashBinStore({ config, type });
 let libraryPanel = null;
 const hashbin = new HashBinPanel({ store, urlState, getSnapshot: snapshot, getFingerprint: fingerprint, container: shell.drawer.body,
   onLoad: async (doc, cid) => { ++loadRevision; urlState.cancel(); apply(doc, cid); await libraryPanel?.opened(doc, { kind: 'cid', source: cid }); },
-  onDetached: result => { void libraryPanel?.published(result); },
+  onDetached: result => { void libraryPanel?.published(result); void feedback?.published(result); },
   onSaved: (cid, fingerprint, href) => {
     urlState.cancel();
     history.replaceState(null, '', href); savedQR = { fingerprint, href }; qr.setLink(href);
@@ -113,7 +114,7 @@ if (ai) {
     onApply: doc => { source.value = doc.src; theme.value = doc.notes.theme; changed(); } });
   const chooser=createSampleChooser({ai,catalog:examples,urlState,container:ask.panel});
   document.getElementById('workspace').append(ask.panel); panels.push({ label: 'Ask', panel: ask.panel });
-  createAiSettings({ ai, container: shell.drawer.body, onChange: () => {ask.refreshModels();void chooser.refresh();} });
+  createAiSettings({ ai, container: shell.drawer.body, onChange: () => { ask.refreshModels(); void chooser.refresh(); void feedback?.refreshModels(); } });
   const compareButton = element('button', 'Compare models', { type: 'button', id: 'ai-compare-load' });
   compareButton.onclick = async () => {
     try {
@@ -128,6 +129,17 @@ if (ai) {
 tabs = mountMobileTabs({ desktop: true, panels, container: document.getElementById('workspace') });
 if (config.ai?.layout === 'ask-first') tabs.select(2);
 const offline = new OfflineClient({ onStatus: result => { shell.offlineStatus.textContent = result.ready ? 'Available offline' : result.unsupported ? 'Offline setup unavailable in this browser' : result.error ?? 'Offline copy incomplete'; }, onUpdate: () => { update.hidden = false; } });
+feedback = createFeedbackPanel({
+  config, type, urlState, store, collector: diagnostics,
+  getSnapshot: snapshot,
+  getExtra: () => ({ loadRevision, theme: theme.value }),
+  appVersion: 'demo-0.6.0',
+  assistant: ai ? createFeedbackAssistant({ ai, config, type }) : null,
+  services,
+  subethaTopic: 'feedback',
+  shell,
+  onOpenDocument: doc => { ++loadRevision; hashbin.cancelLoad(); urlState.cancel(); apply(doc); history.replaceState(null, '', urlState.build(doc).href); },
+});
 const repair = element('button', 'Repair offline copy', { type: 'button', id: 'offline-repair' });
 repair.onclick = () => offline.repair().catch(error => { status.textContent = error.message; });
 const update = element('button', 'Update and reload', { type: 'button', id: 'offline-update' }); update.hidden = true;

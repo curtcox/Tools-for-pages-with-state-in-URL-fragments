@@ -80,12 +80,23 @@ draft. `published(hash)` handles the redirect restoration.
 ecc:'L'|'M'|'Q'|'H'}` supports conformance tests. `qrSvg`, `qrPng`, `qrNotes`
 export images/guidance. Dense codes (>20) and oversized links offer HashBin.
 
-`QrScanner.fromCamera(video,{onResult,onError,signal})` asks for camera permission
-only when called, throttles to roughly 8 fps, and stops tracks on success/abort.
-`fromImage(blob)` decodes upload/paste/drop input. Native BarcodeDetector is used
-when supported; jsQR is the offline fallback. Decoded same-app origin **and path**
-loads in place; sibling links require an explicit “Open in …” action; other data
-is displayed as text with copy. Arbitrary scanned URLs never auto-navigate.
+`QrScanner.fromCamera(video,{onResult,onError,signal,continuous?})` asks for camera
+permission only when called, throttles to roughly 8 fps, and stops tracks on
+success/abort (`continuous:true` keeps scanning unique frames until `onResult`
+returns `true` or `signal` aborts). `fromImage(blob)` decodes upload/paste/drop
+input. Native BarcodeDetector is used when supported; jsQR is the offline fallback.
+Decoded same-app origin **and path** loads in place; sibling links require an
+explicit “Open in …” action; `FKQR1:` frames return `{kind:'qr-frame',frame}`;
+other data is displayed as text with copy. Arbitrary scanned URLs never auto-navigate.
+
+`encodeQrSequence(input,{preset,maxChunkChars,ecc,compress,maxBytes})` encodes
+bounded text or bytes into CID-verified `FKQR1:<cid>:<index>/<total>:<z|u>:<chunk>`
+frames (`easy`, `balanced`, `dense` presets, max 500 frames) using bounded
+`deflate-raw` compression when smaller. `parseQrFrame` parses individual frames;
+`createQrSequenceReceiver({maxBytes})` reassembles frames in any order, bounds
+encoded and inflated bytes before decoding, and verifies `cid` on `assemble()`.
+`createQrSequencePlayer` renders an animated/steppable player with FPS, density,
+and SVG/PNG frame export that starts paused under `prefers-reduced-motion`.
 
 `ShareClient` is the original is.gd-via-AllOrigins client, including its messages,
 deadline, cancellation and original-link fallback. `createShareDialog` snapshots
@@ -406,6 +417,50 @@ click focuses or opens the app at its scope root and hands over only
 `{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
 `onOpen` receives `{name, id}`; the page then fetches and acks the message.
 iOS delivers Web Push only to installed web apps.
+
+## Bug reports and feature requests
+
+`format:'fragment-kit-report'`, `version:1` is a single self-contained, bounded
+(5 MiB default), CID-verified JSON bundle carrying report kind (`bug` or `feature`),
+title, summary, notes, structured details, app/kit version info, sanitized
+environment/deployment metadata, optional document snapshot/CID, bounded console
+and error logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app
+diagnostics, and auto-redaction metadata. `envelope.parse` rejects report bundles
+so a report CID or JSON can never open as document source. `redactSensitive`
+strips common credentials, Bearer tokens, PEM blocks, and secret URL parameters;
+`sanitizeUrl` drops query strings, fragments, and credentials.
+
+`createDiagnosticsCollector` records console output, uncaught errors, unhandled
+rejections, and breadcrumbs in a bounded, redacted ring buffer and restores the
+original console methods on `destroy()`. `collectEnvironment` gathers version and
+runtime info. `processScreenshotBlob`, `captureDisplayScreenshot` (`getDisplayMedia`),
+and `captureAppScreenshot` (app hook) downscale and compress screenshots within
+byte limits.
+
+`serializeReport` computes the exact 256t CID (`computeCID`) shared identically
+across all export paths: detached HashBin Publish (`kind:'report'`, two-step
+click-armed synchronous publish with redirect handoff via `HashBinPanel`'s
+`onDetached` -> `feedback.published(result)`), copy/paste JSON and Markdown,
+visible `FKQR1` QR code sequences (with an opt-in screenshots toggle), pre-filled
+GitHub Issue links (`githubIssueUrl`, using `config.repo`), local `.fk-report.json`
+download, Web Share API (`shareReport`), `mailto:` handoff, and optional Subetha
+notifications (`quoteSubethaReport` + confirmed `sendSubethaReport`).
+
+`createFeedbackPanel` provides the standard UI and mounts `createReportViewer` to
+load and verify reports from 256t CIDs, pasted JSON, files, or scanned QR code
+sequences, render them strictly as text and validated images, optionally open the
+captured document in the app, or publish a QR-received bundle to 256t.
+`node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
+bundle, verifies its CID and schema, and extracts `report.md`, `report.json`,
+`console.log`, `document.json`, and decoded `screenshots/*`.
+
+Opt-in AI assistance (`createFeedbackAssistant` in `src/ai/index.js` only; never
+imported by `src/index.js`) sends redacted text-only report summaries and
+screenshot metadata (never raw image bytes) through `ai.generate` with explicit
+destination consent, cost reservation, `maxTokens`, and paste-handoff support.
+`analyze` returns clarifying questions and privacy warnings; `optimize` proposes
+title/summary/details, validated in-bounds `keepLogIndices` pruning, and redaction
+suggestions that are previewed and applied only on explicit user action (with undo).
 
 ## Versions
 

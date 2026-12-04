@@ -73,9 +73,10 @@ export class HashBinPanel {
     if (result.snapshot) await this.onLoad(result.snapshot, result.error || detached ? null : result.cid);
     if (revision !== this.revision) return;
     if (detached) {
-      // The published CID belongs to a library export or stored revision, not the editor document.
+      // The published CID belongs to a library export, stored revision, or feedback report, not the editor document.
       history.replaceState(null, '', result.snapshot ? this.urlState.build(result.snapshot).href : this.urlState.scrub(location.href).href);
-      this.status.textContent = result.error ?? (result.kind === 'library' ? 'Library exported to HashBin.' : 'Revision saved to HashBin.');
+      const detachedMessage = result.kind === 'library' ? 'Library exported to HashBin.' : result.kind === 'report' ? 'Report saved to HashBin.' : 'Revision saved to HashBin.';
+      this.status.textContent = result.error ?? detachedMessage;
       if (!result.error) await this.onDetached(result);
     } else if (result.error) this.status.textContent = result.error;
     else if (result.cid) await this.onSaved(result.cid, this.getFingerprint(), this.urlState.link(location.href, result.cid));

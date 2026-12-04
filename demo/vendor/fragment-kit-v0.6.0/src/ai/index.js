@@ -23,3 +23,13 @@ export { calibrateJudge, judgeChange } from './eval/judge.js';
 export { AiError } from './errors.js';
 export { loadSuite, loadReport } from './eval/load.js';
 export { compareChanges } from './change/compare.js';
+export {
+  FEEDBACK_ANALYZE_PROMPT_VERSION,
+  FEEDBACK_OPTIMIZE_PROMPT_VERSION,
+  prepareFeedbackAnalysis,
+  parseFeedbackAnalysis,
+  prepareFeedbackOptimization,
+  parseFeedbackOptimization,
+  applyFeedbackOptimization,
+  createFeedbackAssistant,
+} from './feedback.js';
