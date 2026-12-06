@@ -172,7 +172,7 @@ No `approve` or `manage` from a kit app; those stay on notjustme.us.
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
 | C0 | kit | ✅ N1–N5 accepted 2026-12-06. ✅ Draft contract written 2026-12-06: "Services, Slice C" in `docs/contracts.md` (pending operations, `services.notjustme`, P2PMFA handoffs, signed-link fragment). Draft only; not implemented | — |
-| C1 | DBA, vault, P2PMFA | ✅ Filed 2026-12-06 as local commits, **not pushed**: DBA B20 `todo/fragment_kit_slice_c.md` (FK1–FK3 = D-1…D-3); not-just-me STATUS K1–K5 `todo/fragment_kit.md` (= V-1…V-5; K5 needs that repository's owner decision); P2PMFA STATUS FK1–FK2 `todo/fragment_kit_links.md` (= P-1, P-2) | C0 |
+| C1 | DBA, vault, P2PMFA | ✅ Filed 2026-12-06: not-just-me STATUS K1–K5 `todo/fragment_kit.md` (= V-1…V-5; K5 needs that repository's owner decision), pushed as `4496892`; P2PMFA STATUS FK1–FK2 `todo/fragment_kit_links.md` (= P-1, P-2), pushed as `642dcab`; DBA B20 `todo/fragment_kit_slice_c.md` (FK1–FK3 = D-1…D-3), local commit `67a02fe`, **not pushed** (a push to DBA `main` deploys production) | C0 |
 | C2 | kit | Gated operations against a fake frame 1.4 and fake circle/webhook gates; ledger holds; UI list | C0 |
 | C3 | kit | notjustme client (open, track, cancel, handoff) against a fake vault | C0 |
 | C4 | kit | P2PMFA handoffs; signed-link **reader** in core | C0, P-2 spec |
