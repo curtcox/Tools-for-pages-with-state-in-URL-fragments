@@ -1,10 +1,15 @@
 import { ServiceError } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
+import { SERVICES } from './config.js';
 
-/** devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`). */
+/** devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2. */
 export const FRAME_VERSION = 1;
-export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 64 * 1024, chunk: 64 * 1024, body: 1024 * 1024, requests: 16, streams: 4 });
+// A buffered response arrives as one chunk of up to 4 MiB; streamed chunks are at most 64 KiB.
+export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 512 * 1024, chunk: 64 * 1024, buffered: 4 * 1024 * 1024, body: 1024 * 1024, requests: 16, streams: 4, label: 60 });
 const STATES = ['none', 'pending', 'active', 'gate_pending', 'revoked'];
+/** States in which the frame accepts requests: a pending gate holds one request, not the session. */
+export const REQUEST_STATES = Object.freeze(['active', 'gate_pending']);
+const AUDIENCE_BY_PREFIX = Object.freeze(Object.fromEntries(Object.values(SERVICES).map(info => [info.audience.split('.')[0], info.audience])));
 // Fixed kit text per frame error code; the frame's own `message` is never shown.
 const FRAME_ERRORS = {
   unknown_type: 'devicebasedauth.org did not understand the request.',
@@ -31,13 +36,25 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 function size(value) { try { return JSON.stringify(value).length; } catch { return Infinity; } }
 function randomId() { const bytes = crypto.getRandomValues(new Uint8Array(12)); return Array.from(bytes, b => (b % 36).toString(36)).join(''); }
 const strings = (value, max = 16, length = 256) => Array.isArray(value) && value.length <= max && value.every(item => typeof item === 'string' && item.length <= length) ? [...value] : [];
+/** Credential grants carry no audience; it follows from each action's site prefix (`cronly:read` → cronly.org). */
+function grantAudience(grant) {
+  if (typeof grant.audience === 'string') return grant.audience.slice(0, 128);
+  const prefixes = new Set(strings(grant.actions).map(action => action.split(':')[0]));
+  return prefixes.size === 1 ? AUDIENCE_BY_PREFIX[[...prefixes][0]] ?? '' : '';
+}
 function cleanGrants(value) {
   if (!Array.isArray(value) || value.length > 16) return [];
-  return value.filter(plain).map(g => ({ audience: String(g.audience ?? '').slice(0, 128), actions: strings(g.actions), resources: strings(g.resources), ...(plain(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
+  return value.filter(plain).map(g => ({ audience: grantAudience(g), actions: strings(g.actions), resources: strings(g.resources, 64), ...(plain(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
 }
-function cleanStatus(data) {
+/** `expires_at` is the credential's `exp` in epoch seconds; ISO text from older fakes is still read. */
+function expiry(value) {
+  if (Number.isFinite(value)) return value;
+  const parsed = typeof value === 'string' && value.length <= 40 ? Date.parse(value) : NaN;
+  return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+}
+function cleanStatus(data, previous) {
   return Object.freeze({ state: STATES.includes(data.state) ? data.state : 'none', audiences: strings(data.audiences), grants: cleanGrants(data.grants),
-    expiresAt: typeof data.expires_at === 'string' || Number.isFinite(data.expires_at) ? data.expires_at : null, sharedOrigin: data.shared_origin === true });
+    expiresAt: expiry(data.expires_at), sharedOrigin: data.shared_origin === undefined ? previous?.sharedOrigin === true : data.shared_origin === true });
 }
 
 /** Browser attachment: a lazily created iframe inside the kit dialog, shown only when the frame asks. */
@@ -87,15 +104,22 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     if (!plain(data) || typeof data.type !== 'string') return;
     if (data.type === 'chunk') {
       const entry = open.get(data.id);
-      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > FRAME_LIMITS.chunk) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, frameError('response_too_large')); } return; }
+      const limit = entry?.stream ? FRAME_LIMITS.chunk : FRAME_LIMITS.buffered;
+      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > limit || (!entry.stream && (entry.received += data.bytes.byteLength) > FRAME_LIMITS.buffered)) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, frameError('response_too_large')); } return; }
       try { entry.controller.enqueue(data.bytes); } catch {}
       return;
     }
-    if (size(data) > FRAME_LIMITS.control) return;
+    if (size(data) > FRAME_LIMITS.control) {
+      // Never leave a caller waiting on a reply that was too large to read.
+      if (data.type === 'head' && open.has(data.id)) finishRequest(data.id, frameError('limit_exceeded'));
+      else if (waiter) { waiter.reject(frameError('limit_exceeded')); waiter = null; }
+      return;
+    }
     switch (data.type) {
       case 'ready': session.onReady?.(data); return;
-      case 'status': status = cleanStatus(data); settle('status', status); return;
-      case 'connected': status = cleanStatus({ ...data, state: 'active' }); settle('connected', status); return;
+      case 'status': status = cleanStatus(data, status); settle('status', status); return;
+      // `connected` has no `shared_origin`; keep the value the frame reported before.
+      case 'connected': status = cleanStatus({ ...data, state: 'active' }, status); settle('connected', status); return;
       case 'show': session.show(data.height); return;
       case 'hide': session.hide(); return;
       case 'head': {
@@ -112,12 +136,13 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
         const error = frameError(data.code);
         if (data.id !== undefined) finishRequest(data.id, error);
         else if (waiter) { waiter.reject(error); waiter = null; }
-        if (data.code === 'revoked' || data.code === 'not_connected') status = cleanStatus({ state: data.code === 'revoked' ? 'revoked' : 'none' });
+        if (data.code === 'revoked' || data.code === 'not_connected') status = cleanStatus({ state: data.code === 'revoked' ? 'revoked' : 'none' }, status);
         return;
       }
     }
   }
-  function settle(type, value) { if (waiter?.types.includes(type)) { waiter.resolve(value); waiter = null; } }
+  // Unsolicited status messages (gate transitions, `pending` before consent, after disconnect) only settle a waiter that accepts them.
+  function settle(type, value) { if (waiter?.types.includes(type) && (!waiter.accept || waiter.accept(value))) { waiter.resolve(value); waiter = null; } }
   async function start() {
     if (session) return session;
     return starting ??= (async () => {
@@ -138,10 +163,10 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
       return current;
     })().finally(() => { starting = null; });
   }
-  function control(message, types) {
+  function control(message, types, accept) {
     const run = async () => {
       const current = await start();
-      return new Promise((resolve, reject) => { waiter = { types, resolve, reject }; current.port.postMessage(message); });
+      return new Promise((resolve, reject) => { waiter = { types, accept, resolve, reject }; current.port.postMessage(message); });
     };
     const result = chain.then(run, run); chain = result.catch(() => {}); return result;
   }
@@ -154,19 +179,24 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     get created() { return Boolean(session || starting); },
     get release() { return session?.release ?? null; },
     get storage() { return session?.storage ?? null; },
+    /** Audiences the current credential names; null before any status. The owner may grant fewer than asked. */
+    get audiences() { return REQUEST_STATES.includes(status?.state) ? [...status.audiences] : null; },
     /** Never creates a frame: without a session the state is `none`. */
     async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
     connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
-    connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, 80) } : {}) }, ['connected']); },
+    connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, FRAME_LIMITS.label) } : {}) }, ['connected']); },
     async request({ method, url, headers = {}, body, stream = false, signal }) {
       signal?.throwIfAborted();
-      if (!session || status?.state !== 'active') throw frameError('not_connected');
+      if (!session || !REQUEST_STATES.includes(status?.state)) throw frameError('not_connected');
       if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw frameError('limit_exceeded');
-      if (body !== undefined && (typeof body !== 'string' || new TextEncoder().encode(body).length > FRAME_LIMITS.body)) throw frameError('limit_exceeded');
+      // Strings, or bytes for raw uploads (HashBin content); the frame accepts at most 1 MiB.
+      if (body instanceof ArrayBuffer) body = new Uint8Array(body);
+      const length = typeof body === 'string' ? new TextEncoder().encode(body).length : body instanceof Uint8Array ? body.byteLength : body === undefined ? 0 : Infinity;
+      if (length > FRAME_LIMITS.body || (body !== undefined && method === 'GET')) throw frameError('limit_exceeded');
       let id; do id = randomId(); while (open.has(id) || !ID.test(id));
       const port = session.port;
       return new Promise((resolve, reject) => {
-        const entry = { resolve, reject, stream, signal, head: false };
+        const entry = { resolve, reject, stream, signal, head: false, received: 0 };
         entry.body = new ReadableStream({ start(controller) { entry.controller = controller; }, cancel() { if (open.has(id)) { port.postMessage({ type: 'abort', id }); finishRequest(id); } } });
         entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? frameError('aborted')); };
         open.set(id, entry); if (stream) streams++;
@@ -177,9 +207,10 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     disconnect() {
       if (!session) return;
       session.port.postMessage({ type: 'disconnect' });
-      fail(frameError('aborted')); status = cleanStatus({ state: 'none' });
+      fail(frameError('aborted')); status = cleanStatus({ state: 'none' }, status);
     },
-    async forget() { await control({ type: 'forget' }, ['status']); return status; },
+    /** Resolves once the frame reports the device revoked; declining rejects with `consent_declined`. */
+    async forget() { await control({ type: 'forget' }, ['status'], value => value.state === 'revoked'); return status; },
     destroy,
   });
 }

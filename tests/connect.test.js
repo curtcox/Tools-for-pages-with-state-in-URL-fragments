@@ -295,3 +295,46 @@ test('modern frame connections use one exact-origin composite manifest; explicit
   const value = servicesManifest(validateServicesConfig(services(), { slug: 'pages' }), { name: 'Pages', origin: ORIGIN });
   assert.ok(value.purpose.length > 0);
 });
+
+test('frame 1.2: releases, shared hosts, exact budgets, credential grants, gates and forget', async () => {
+  assert.equal(DBA_FRAME, 'https://devicebasedauth.org/frame/v1.2/');
+  for (const frame of ['https://devicebasedauth.org/frame/v1.1/', 'https://devicebasedauth.org/frame/v1.2/', 'https://devicebasedauth.org/frame/v1/']) assert.equal(validateServicesConfig(services({ dba: { frame } }), { slug: 'pages' }).dba.frame, frame);
+  for (const host of ['https://team.gitlab.io/app/', 'https://x.codeberg.page/', 'https://contoso.sharepoint.com/sites/a/', 'https://abc.googleusercontent.com/']) assert.equal(validateServicesConfig(services({ deployments: { [host]: {} } }), { slug: 'pages' }).deployments[host].dba, false, host);
+  assert.equal(validateServicesConfig(services({ deployments: { 'https://notgithub.io.example/': {} } }), { slug: 'pages' }).deployments['https://notgithub.io.example/'].dba, true);
+  assert.throws(() => validateServicesConfig(services({ budget: { day: 1, month: 0.1234567 } }), { slug: 'pages' }), { code: 'config' });
+  const shares = validateServicesConfig(services({ cronly: { routes: ['dba'], actions: ['read'], budget: { month: 2 } } }), { slug: 'pages' });
+  assert.deepEqual(servicesManifest(shares, { name: 'Pages', origin: ORIGIN }).grants.map(g => g.budget_usd_per_month), [2, 5], 'per-site shares within one combined limit');
+  assert.throws(() => validateServicesConfig(services({ cronly: { routes: ['dba'], actions: ['read'], budget: { month: 6 } } }), { slug: 'pages' }), { code: 'config' });
+  assert.throws(() => servicesManifest(shares, { name: 'x', purpose: '中'.repeat(1000), origin: 'https://' + 'a'.repeat(6000) + '.example' }), { code: 'config' }, 'manifests stay within 8 KiB');
+  assert.equal(servicesManifest(shares, { name: '😀'.repeat(60), origin: ORIGIN }).name.length, 100, 'names are cut on whole code points');
+
+  const h = await harness();
+  try {
+    const status = await h.client.connect({ consented: true });
+    assert.deepEqual(status.grants.map(g => g.audience), ['cronly.org', 'subetha.us'], 'audiences follow from the credential grants\' action prefixes');
+    assert.ok(Number.isInteger(status.expiresAt), 'expires_at is epoch seconds');
+    h.core.gate(true);
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal((await h.client.status()).connected, true);
+    await h.client.cronly.explainCron('0 9 * * 1');
+    h.core.gate(false);
+    h.cronly.output = 'y'.repeat(200 * 1024);
+    const job = { action: 'ping', cron: '0 9 * * 1' };
+    await h.client.cronly.actions.save('ping', { url: 'https://example.com/' }, { confirmedCost: (await h.client.quote('cronly.actions.save', 'ping', { url: 'https://example.com/' })).cost });
+    await h.client.cronly.jobs.save('big', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'big', job)).cost });
+    await h.client.cronly.run('big', {}, { confirmedCost: (await h.client.quote('cronly.run', 'big')).cost });
+    const { items } = await h.client.cronly.runs.list({ job: 'big' });
+    assert.ok((await h.client.cronly.runs.get(items[0].id)).output.length > 60 * 1024, 'buffered responses above 64 KiB arrive whole');
+    const forgetting = h.client.forget();
+    const forgotten = await forgetting;
+    assert.equal(forgotten.state, 'revoked');
+  } finally { h.close(); }
+  const partial = await harness();
+  try {
+    partial.core.approveOnly = ['cronly.org'];
+    await partial.client.connect({ consented: true });
+    const before = partial.subetha.requests.length;
+    await assert.rejects(partial.client.subetha.poll(['inbox']), { code: 'not_granted', service: 'subetha' });
+    assert.equal(partial.subetha.requests.length, before, 'nothing is sent to a site the owner did not approve');
+  } finally { partial.close(); }
+});

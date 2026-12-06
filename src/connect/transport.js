@@ -40,6 +40,9 @@ export function createTransport({ frame, timeout = 30000 }) {
     const url = new URL(path, info.origin);
     for (const [name, value] of Object.entries(query ?? {})) if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
     if (url.origin !== info.origin) throw new ServiceError('config', 'Invalid service request.');
+    // The owner may approve fewer sites than the app asked for; say so instead of sending a doomed request.
+    const granted = frame.audiences;
+    if (granted && !granted.includes(info.audience)) throw new ServiceError('not_granted', `This app's devicebasedauth.org approval does not include ${LABELS[service]}. Connect again to ask for it.`, { service });
     const outgoing = {};
     for (const [name, value] of Object.entries(headers)) { if (!HEADERS.includes(name)) throw new ServiceError('config', 'Invalid service request header.'); outgoing[name] = String(value); }
     let text;

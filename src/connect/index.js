@@ -1,7 +1,7 @@
 // Opt-in services entry point. The ordinary kit entry never imports it.
 import { validateServicesConfig, servicesDeployment, SERVICES, LEGACY_DBA_FRAME } from './config.js';
 import { ServiceError } from './errors.js';
-import { createDbaFrame } from './dba.js';
+import { createDbaFrame, REQUEST_STATES } from './dba.js';
 import { createTransport } from './transport.js';
 import { createPaid } from './paid.js';
 import { createCronly } from './cronly.js';
@@ -10,9 +10,9 @@ import { createPush } from './push.js';
 import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
 
-export { validateServicesConfig, servicesDeployment, DBA_FRAME, SERVICES } from './config.js';
+export { validateServicesConfig, servicesDeployment, DBA_FRAME, MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME, SERVICES, SHARED_HOSTS, isSharedHost } from './config.js';
 export { ServiceError } from './errors.js';
-export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS } from './dba.js';
+export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS, REQUEST_STATES } from './dba.js';
 export { PUSH_MESSAGES, parseHandover } from './push.js';
 export { createConnectPanel } from './ui/consent.js';
 export { createJobsPanel } from './ui/jobs.js';
@@ -20,25 +20,30 @@ export { createMessagesPanel } from './ui/messages.js';
 
 /** Grants requested from the frame: per-app namespaces, the app's actions, the monthly cap. */
 export function servicesGrants(services) {
-  const grants = [], limits = { spend_usd_per_month: services.budget.month };
+  const grants = [], cap = name => ({ spend_usd_per_month: services[name].budget?.month ?? services.budget.month });
   if (services.cronly) {
     const { namespaces, wholeAccount, actions } = services.cronly;
-    grants.push({ audience: SERVICES.cronly.audience, actions: actions.map(a => `cronly:${a}`), ...(wholeAccount ? {} : { resources: namespaces.flatMap(ns => [`job:${ns}--*`, `action:${ns}--*`]) }), limits });
+    grants.push({ audience: SERVICES.cronly.audience, actions: actions.map(a => `cronly:${a}`), ...(wholeAccount ? {} : { resources: namespaces.flatMap(ns => [`job:${ns}--*`, `action:${ns}--*`]) }), limits: cap('cronly') });
   }
   if (services.subetha) {
     const { namespaces, wholeAccount, actions } = services.subetha;
-    grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), resources: wholeAccount ? ['@me/*'] : namespaces.map(ns => `@me/${ns}_*`), limits });
+    grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), resources: wholeAccount ? ['@me/*'] : namespaces.map(ns => `@me/${ns}_*`), limits: cap('subetha') });
   }
   return grants;
 }
 
+/** devicebasedauth.org refuses serialized manifests above 8 KiB. */
+export const MANIFEST_LIMIT = 8 * 1024;
 /** One composite consent; the issuer monitors the combined cap as well as each site caveat. */
 export function servicesManifest(services, { name, purpose, origin }) {
-  const clean = (value, fallback, max) => String(value || fallback).replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, max) || fallback;
-  return { dba_app: 1, name: clean(name, 'Static web app', 100), origins: [origin],
-    purpose: clean(purpose, 'Use the declared scheduling and messaging services for this app.', 1000),
+  // Whole code points only, so a cut never leaves half a surrogate pair; never blank after trimming.
+  const clean = (value, fallback, max) => { let out = ''; for (const c of String(value || '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()) { if (out.length + c.length > max) break; out += c; } return out.trim() || fallback; };
+  const manifest = { dba_app: 1, name: clean(name, 'Static web app', 100), origins: [origin],
+    purpose: clean(purpose, 'Use the declared scheduling, messaging and publishing services for this app.', 1000),
     grants: servicesGrants(services).map(grant => ({ aud: grant.audience, actions: grant.actions, ...(grant.resources ? { resources: grant.resources } : {}), budget_usd_per_month: grant.limits.spend_usd_per_month })),
     budget_usd_per_month: services.budget.month };
+  if (new TextEncoder().encode(JSON.stringify(manifest)).length > MANIFEST_LIMIT) throw new ServiceError('config', 'Invalid services configuration: the app manifest exceeds 8 KiB; shorten the purpose or the namespaces.');
+  return manifest;
 }
 
 export async function createServices({ config, type, href, budget: suppliedBudget, storage: suppliedStorage, document = globalThis.document, location = globalThis.location,
@@ -76,7 +81,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
     async status() {
       live();
       const frameStatus = await frame.status();
-      return { available, reason, connected: frameStatus.state === 'active', frame: frameStatus, created: frame.created, budget: { caps: budget.caps, spent: budget.spent() } };
+      return { available, reason, connected: REQUEST_STATES.includes(frameStatus.state), frame: frameStatus, created: frame.created, budget: { caps: budget.caps, spent: budget.spent() } };
     },
     /** From a user action, after the consent dialog. Creates the frame on first use. */
     async connect({ consented } = {}) {
