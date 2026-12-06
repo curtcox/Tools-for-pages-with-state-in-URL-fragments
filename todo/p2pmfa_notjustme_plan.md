@@ -1,0 +1,213 @@
+# Services, Slice C: P2PMFA and notjustme.us
+
+Status 2026-12-06 (America/Chicago): **plan only. Nothing is built, filed in another
+repository, pushed or released.** Target: kit **0.7.0**, after 0.6.0 (still prepared, not
+released) ships unchanged. Remote state below was read on 2026-12-06 from local checkouts:
+P2PMFA `main` (`6ccbc3b`), not-just-me `origin/main` (`40ed2db`; the local checkout is behind
+at `283d9c2`), devicebasedauth.org (DBA) `main` (`fa3e22c`) and its unmerged `codex/p2pmfa-*`
+branches. Nothing was checked live.
+
+## Goal
+
+A Fragment Kit app can work with the two "more than one person" services:
+
+| Service | What an app can do in Slice C |
+| --- | --- |
+| P2PMFA circle gates (DBA B19) | A paid kit action (HashBin publish, cronly run, subetha send, …) on an account the user protected with their circle waits for that circle's quorum and minimum wait. The app shows the wait, survives reloads, and never sends the action twice |
+| P2PMFA handoffs (app.p2pmfa.org) | "Check who sent this": open P2PMFA's request-bound check for the document being viewed. **Signed links:** a sender adds a P2PMFA presence signature for one paired recipient to a share link; the recipient verifies it in P2PMFA |
+| notjustme.us (the vault) | **Request and track:** open a request under a secret's procedure, show its state, cancel it, and hand off to notjustme.us to approve. **Gate an action:** a paid kit action waits for a vault procedure. **Reveal:** receive a revealed short value for one use (behind decision N1) |
+
+## Owner decisions (2026-12-06)
+
+| Topic | Decision |
+| --- | --- |
+| Meaning of "support" | Kit apps use both services; the kit honours circle gates on its existing DBA calls; kit apps link out to both for checks and approvals. The P2PMFA and notjustme.us web apps do **not** become kit consumers in this slice |
+| notjustme.us | Gate an action; request and track; reveal into the app |
+| P2PMFA | Circle-gated actions; person-check handoff; signed shared links |
+| Release and scope | Kit 0.7.0 against fakes, plus requests ("asks") to P2PMFA, notjustme.us and DBA for what they must add |
+
+## Decisions still needed
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| N1 | Reveal into the app breaks the services contract ("credentials, proofs and keys never reach the app origin"). Allow it? | Yes, narrowly: only through a notjustme.us-hosted frame (C-V5 below), short values only, an app opts in with `notjustme.reveal: true`, consent names the app origin that will see the value, the value lives in memory for one callback and is never stored, logged, put in a URL, document, draft, report or the library. The vault already re-keys and marks the value for rotation after every reveal. Amend AGENTS.md and `docs/contracts.md` in the same commit. Use in place (decrypt/sign without reveal) replaces it once the vault's phase 5 exists |
+| N2 | How is "gate an action on a vault procedure" enforced? | As a DBA gate: DBA already has a `webhook` gate kind; the vault answers it for a *procedure-only* secret (no value, only a procedure). The kit then sees one mechanism (`gate_pending`) for circles and vault procedures. Alternative: vault-signed approval tokens that each service (HashBin, cronly, subetha) verifies itself, which needs changes in every service |
+| N3 | Pilot app | Pages Online, as in Slice A |
+| N4 | How does a P2PMFA signature get back to the sender's app? | `postMessage` from the P2PMFA tab to its opener, at the exact origin the user saw on P2PMFA's screen, plus paste as the fallback |
+| N5 | Where does a signed link carry the signature? | In the fragment, after the document part, so it never reaches a server and never changes the CID. Readers ship in 0.7.0; the kit writes signed links only after every fleet consumer has shipped a reader for at least one minor release (same rule as `legacyWriter`) |
+
+## Facts this plan depends on (read 2026-12-06)
+
+- **Kit.** `src/connect/` follows DBA frame release 1.2. A `gate_pending` request waits the
+  SDK's five minutes inside the frame, then ends with `gate_timeout`. Nothing in the kit
+  survives a reload while a gate is pending. The ledger reserves cost at the click and has no
+  notion of an operation that stays open for days.
+- **DBA circle gates (B19).** Planned in `todo/p2pmfa_circle.md`: named circle roster, m-of-n,
+  vetoes, server-time minimum waits that approvals cannot shorten, delayed weakening. Built on
+  unmerged branches: `codex/p2pmfa-service-binding-checkpoint` (`ce3d7ec`, persistent service
+  circle binding) and `codex/p2pmfa-frame-circle-policy` (`89c869e`, frame **1.3**: a capped
+  `dba:circles:read` of one exact gate's aggregate policy). **Not deployed.** Circle waits
+  (24 hours and more) are far longer than the frame's five-minute gate wait.
+- **HashBin** has a local-only account-circle barrier (`codex/p2pmfa-binding-setup`, per
+  P2PMFA's STATUS; that branch is not in the local hashbin.org checkout): once a
+  HashBin account is bound to a circle, every publishing path needs a fresh circle decision.
+  When that ships, the kit's existing HashBin publish through DBA becomes a gated operation.
+- **P2PMFA** has no server. app.p2pmfa.org (live since 2026-12-02) keeps pair keys
+  non-extractable in its own IndexedDB. Presence signatures (`spec/presence-v1.md`, draft) are
+  ECDSA P-256 inside per-pair, per-direction AES-GCM envelopes; only the paired device can
+  verify them. Its threat model says the tools never send a link that asks for a code. It has
+  no inbound route for another app today.
+- **notjustme.us** is phase 0–3, not deployed (F4, F5 are owner steps). DBA audience
+  `notjustme.us` with actions `notjustme:request`, `notjustme:approve` and `notjustme:manage`;
+  approve and manage require gates. API under `/api/v1/` (requests: open, get, list, cancel,
+  release, rekey; statements). JSON replies send `access-control-allow-origin: *`, but nothing
+  in `src/` or `witness/` handles OPTIONS or sets allowed headers, so a DPoP preflight from the
+  DBA frame would fail. A requester
+  opens a request with a fresh ephemeral key `E`; holders re-wrap their shares to `E`; the
+  requester's browser reconstructs the value and **immediately re-keys** with
+  `packages/core`, which must stay the only implementation. Approvals are device-signed
+  statements made on notjustme.us (G6 pending). Use in place is phase 5, not started.
+
+## Design
+
+### Invariants (in addition to the services contract)
+
+- Loading a link never contacts P2PMFA, notjustme.us or DBA, never opens a handoff, and never
+  verifies a signature. A link that carries a signature shows only that it does.
+- The kit never holds or verifies P2PMFA pair keys or signatures, never approves a vault
+  request, and never shows "verified" for something it did not verify. Results of a P2PMFA
+  check or verification stay on app.p2pmfa.org.
+- A gate is enforced by DBA or the vault, never by the kit. The kit has no client-side "gate"
+  for local actions; that would be advice, not protection, and is out of scope.
+- Pending operations store only non-secret ids: the DBA gate request id, an operation digest,
+  the idempotency key, times. Never the request body. On resume the app supplies the body
+  again (from its document or draft) and the kit checks it against the digest.
+- Handoffs open fixed origins (`https://app.p2pmfa.org`, `https://notjustme.us`) from a click,
+  in a new tab, with `noopener` except where N4 needs an opener. They carry at most a CID, a
+  request id or a signature token, never a name, a code or document text.
+
+### Kit: gated operations (`connect/gated.js`)
+
+Any paid call may come back `gate_pending`. The kit turns it into a **pending operation**:
+
+- `services.pending.list()`, `.get(id)`, `.resume(id, body)`, `.cancel(id)`, `onChange(cb)`.
+  Each item: service, operation, short name, digest, `state` (`waiting`, `ready`, `done`,
+  `denied`, `vetoed`, `expired`, `cancelled`, `uncertain`), `notBefore`, `expiresAt`, and
+  what is still missing as the frame reports it (for example "2 of 3 approvals").
+- Stored in prefixed localStorage (`<prefix>:services:pending`), bounded (at most 20, oldest
+  finished first), shared across tabs with a storage-event lock so only one tab resumes.
+- Budget: the reservation made at the click stays held while waiting and is released on
+  denial, veto, expiry or cancel. A resumed send reuses the original idempotency key, so a lost
+  reply never charges twice; an unknown result is `uncertain` and offers a read-only check,
+  never a resend.
+- Quotes: when frame 1.3+ and a known gate are available, the quote also shows the circle's
+  aggregate policy (quorum, minimum wait) before the click, using the capped
+  `dba:circles:read`. Otherwise it says "this account may need approval from others".
+- UI: a "Waiting for approval" list in the connect panel; text only; times in the user's zone.
+- **Needs DBA frame 1.4** (ask D-1) for real resume. Against frame 1.2/1.3 the kit still
+  records the operation and shows `gate_timeout` honestly, with "try again" as a fresh quote.
+
+### Kit: notjustme.us client (`connect/notjustme.js`)
+
+Config: `services.notjustme: { routes: ['dba'], actions: ['request'], reveal: false, budget }`.
+No `approve` or `manage` from a kit app; those stay on notjustme.us.
+
+- `requests.open(secretId, {purpose}, {confirmedCost})` → `{digest, state}`; `requests.get`,
+  `requests.list(secretId)`, `requests.cancel`. Purpose is plain text, at most 280 characters,
+  shown to approvers by the vault. Responses are bounded and rendered as text.
+- `handoff.approve(secretId, digest)` opens notjustme.us at the request's page.
+- State is polled while the app is open (at most once a minute) and on open; no push in this
+  slice (vault notices go to notjustme.us's own service worker).
+- Secrets an app may touch are chosen by the user at consent and carried as DBA grant
+  resources `secret:<id>` (ask V-3); the kit refuses others before sending.
+- **Reveal (only if N1 is accepted, later phase):** `reveal(secretId, digest, onValue)`
+  through a vault frame (ask V-5), never through DBA's frame. `onValue` gets a string once;
+  the kit keeps no reference, and the value is never passed to storage, logs or reports.
+
+### Kit: P2PMFA handoffs (`connect/p2pmfa.js`, UI only)
+
+- **Check who sent this:** a button beside a loaded document opens
+  `https://app.p2pmfa.org/#/check` with the document's CID (ask P-1). P2PMFA lets the user pick
+  the pair and binds its request-bound challenge to the CID.
+- **Share signed:** opens `#/sign-link` with the CID; P2PMFA lets the user choose one paired
+  recipient and returns a bounded `P2PMFA-LINK1.` token (N4). The kit appends it per N5.
+- **Open a signed link:** core `parse()` returns the token opaquely (bounded length, strict
+  alphabet; malformed → the link fails visibly per the URL contract). The UI says "This link
+  carries a P2PMFA signature — verify it in P2PMFA" and opens `#/verify-link` from a click.
+- No config beyond `p2pmfa: { check: true, signedLinks: true }`; no network from the kit.
+
+### Asks: DBA
+
+- **D-1 Frame 1.4, durable gates.** On `gate_pending`, return a gate request id, `not_before`,
+  `expires_at` and a summary of what is missing; `resume(id)` re-sends an identical request
+  (same body hash and idempotency key) once the gate allows it; `cancel(id)`. The frame keeps
+  nothing secret on the app's behalf beyond what it already keeps.
+- **D-2** Merge and deploy B19 C1–C4 and frame 1.3 (already planned there).
+- **D-3** Confirm a `webhook` gate can wait for days and carry the protected request's digest
+  to the webhook, so the vault can bind its procedure request to it (N2).
+
+### Asks: notjustme.us
+
+- **V-1** OPTIONS/CORS for frame requests: exact allowed headers (`Authorization`, `DPoP`,
+  `DBA-Confirmation`, `Content-Type`, `Idempotency-Key`), tested cross-origin.
+- **V-2** Show approvers the requesting app's origin (from the credential's `requested_by`).
+- **V-3** Honour DBA grant resources `secret:<id>` for `notjustme:request`.
+- **V-4** Procedure-only secrets answering a DBA `webhook` gate (N2), with the protected
+  request's digest bound into the vault request.
+- **V-5** (if N1) A versioned embeddable requester frame on notjustme.us, modelled on DBA's
+  `spec/frame.md`: per-embedder consent, makes `E`, collects shares, reconstructs, re-keys with
+  `packages/core`, and posts the value once to the exact embedder origin.
+- Owner steps already listed there: F4, F5 (audience registration), staging deploy.
+
+### Asks: P2PMFA
+
+- **P-1** Inbound `#/check` that accepts an optional CID, never asks for a code because of the
+  link, and lets the user choose the pair.
+- **P-2** `spec/link-v1.md`: a `P2PMFA-LINK1.` token (presence-v1 envelope binding CID, expiry
+  and direction for one pair), with vectors in WebCrypto and the Python reference; `#/sign-link`
+  and `#/verify-link`; the return path in N4; disclosure statement updated.
+
+## Phases
+
+| # | Repo | Work | Depends on |
+| --- | --- | --- | --- |
+| C0 | kit | Owner answers N1–N5. Draft the 0.7.0 contract sections (gated operations, notjustme, P2PMFA handoffs, signed-link fragment) in `docs/contracts.md` | — |
+| C1 | DBA, vault, P2PMFA | File asks D-1…D-3, V-1…V-5, P-1…P-2 as plan items in each repository (owner OK per repository) | C0 |
+| C2 | kit | Gated operations against a fake frame 1.4 and fake circle/webhook gates; ledger holds; UI list | C0 |
+| C3 | kit | notjustme client (open, track, cancel, handoff) against a fake vault | C0 |
+| C4 | kit | P2PMFA handoffs; signed-link **reader** in core | C0, P-2 spec |
+| C5 | DBA, vault, P2PMFA | Build and deploy the asks | C1 |
+| C6 | kit | Reveal through the vault frame | N1, V-5 |
+| C7 | kit | Demo, `npm run demo`, docs, 0.7.0 candidate; release only after gates pass and 0.6.0 is out | C2–C4 |
+| C8 | pages | Pilot: pin, panels, live acceptance on the canonical origin with real circles and a real vault (owner steps, small real spend recorded in `rollout-status.md`) | C5, C7 |
+| C9 | kit | Signed-link **writer**, one minor after every consumer reads them | C4 in the fleet |
+
+C2, C3 and C4 can run in parallel; C5 runs in the other repositories.
+
+## Still to verify during the work
+
+- DBA: whether the SDK's gate wait can be resumed by id today, or only by re-sending.
+- notjustme.us: whether vault request
+  pricing exists before its phase 7; until it does, the kit treats opening a request as free and
+  records any cost the reply reports.
+- Browsers: a cross-origin vault frame's storage and WebAuthn use under third-party storage
+  partitioning (Safari, Firefox); `postMessage` to an opener after cross-origin navigation.
+
+## Not in this slice
+
+The P2PMFA and notjustme.us apps adopting kit modules; the kit approving vault requests or
+holding pair keys; client-side gates on local actions; use in place (vault phase 5);
+push notifications for gate or vault state changes.
+
+## Acceptance
+
+- Kit: `npm test`, `npm run check`, `npm run test:browser` (report each browser that actually
+  ran), `npm run demo` regenerated. Tests show that loading any link, including a signed one,
+  makes zero requests and opens nothing; that a pending operation survives reload and resumes
+  once without a second charge; that denied, vetoed and expired operations release their
+  reservation; that pending storage holds no bodies; that handoff URLs carry only a CID, id or
+  token; and, if N1 is accepted, that a revealed value never reaches storage, logs, reports
+  or URLs.
+- Each service: its own suites plus a joined test through the frame (circle wait, vault
+  procedure gate, signed link round trip between two P2PMFA devices).
+- Status describes actual remote state. A prepared release or deploy is not a published one.
