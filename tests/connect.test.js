@@ -421,3 +421,27 @@ test('frame 1.2: releases, shared hosts, exact budgets, credential grants, gates
     assert.equal(partial.subetha.requests.length, before, 'nothing is sent to a site the owner did not approve');
   } finally { partial.close(); }
 });
+
+test('balances: free last-known values from replies, and metered summaries only with whole-account account:read', async () => {
+  assert.throws(() => validateServicesConfig(services({ cronly: { routes: ['dba'], actions: ['read', 'account:read'] } }), { slug: 'pages' }), /account:read needs wholeAccount/);
+  const whole = services({ cronly: { routes: ['dba'], actions: ['read', 'account:read'], namespaces: ['*'], wholeAccount: true }, subetha: { routes: ['dba'], actions: ['publish', 'account:read'], namespaces: ['*'], wholeAccount: true } });
+  const grants = servicesGrants(validateServicesConfig(whole, { slug: 'pages' }));
+  assert.deepEqual(grants.map(g => [g.actions, g.resources]), [[['cronly:read', 'cronly:account:read'], undefined], [['subetha:publish', 'subetha:account:read'], undefined]]);
+  const scoped = await harness();
+  try {
+    await scoped.client.connect({ consented: true });
+    await scoped.client.cronly.jobs.list();
+    assert.equal(scoped.client.balances().cronly.balance, 5, 'cronly reports the balance on ordinary replies');
+    await assert.rejects(scoped.client.balance('cronly'), { code: 'forbidden_action' });
+  } finally { scoped.close(); }
+  const h = await harness({ config: { slug: 'pages', name: 'Pages', storagePrefix: 'pages', services: whole } });
+  try {
+    await h.client.connect({ consented: true });
+    const summary = await h.client.balance('subetha');
+    assert.deepEqual([summary.balance, summary.held, summary.caps.day, summary.caps.month, summary.status], [2.5, 0.001, 1, null, 'active']);
+    assert.equal((await h.client.balance('cronly')).balance, 5);
+    assert.equal(h.client.balances().subetha.balance, 2.5);
+    assert.ok(h.client.budget.spent().day >= 0.000031, 'summary reads are metered and recorded');
+    assert.match(h.client.describe().destinations[1].names, /account balance/);
+  } finally { h.close(); }
+});

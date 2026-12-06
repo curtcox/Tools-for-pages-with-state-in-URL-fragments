@@ -6,8 +6,8 @@ export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/f
 export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /** Exact service origins and DBA audiences. The frame enforces the same list. */
 export const SERVICES = Object.freeze({
-  cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change']) }),
-  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify']) }),
+  cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change', 'account:read']) }),
+  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify', 'account:read']) }),
 });
 export const NAMESPACE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
@@ -49,6 +49,8 @@ function service(name, value, slug, combined) {
   }
   if (value.wholeAccount === true && namespaces[0] !== '*') fail(`${name}.wholeAccount needs namespaces ["*"]`);
   if (!Array.isArray(value.actions) || !value.actions.length || new Set(value.actions).size !== value.actions.length || value.actions.some(a => !info.actions.includes(a))) fail(`${name}.actions must be a subset of ${info.actions.join(', ')}`);
+  // A grant's resources limit every action in it, and a manifest holds one grant per site, so the account summary needs the whole account.
+  if (value.actions.includes('account:read') && value.wholeAccount !== true) fail(`${name} account:read needs wholeAccount: true (devicebasedauth.org resources apply to every action in a site's grant)`);
   const result = { routes: ['dba'], namespaces: [...namespaces], wholeAccount: value.wholeAccount === true, actions: [...value.actions] };
   // Optional per-site monthly share; DBA monitors the combined limit as well as each share.
   if (value.budget !== undefined) {

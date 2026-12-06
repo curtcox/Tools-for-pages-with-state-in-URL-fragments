@@ -7,6 +7,7 @@ import { createPaid } from './paid.js';
 import { createCronly } from './cronly.js';
 import { createSubetha } from './subetha.js';
 import { createPush } from './push.js';
+import { createBalances } from './balance.js';
 import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
 
@@ -27,7 +28,9 @@ export function servicesGrants(services) {
   }
   if (services.subetha) {
     const { namespaces, wholeAccount, actions } = services.subetha;
-    grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), resources: wholeAccount ? ['@me/*'] : namespaces.map(ns => `@me/${ns}_*`), limits: cap('subetha') });
+    // `account:read` names no topic, so a grant that holds it cannot list topic resources: it reaches every topic the account can.
+    const resources = !wholeAccount ? namespaces.map(ns => `@me/${ns}_*`) : actions.includes('account:read') ? null : ['@me/*'];
+    grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), ...(resources ? { resources } : {}), limits: cap('subetha') });
   }
   return grants;
 }
@@ -58,8 +61,10 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const budget = suppliedBudget ?? createBudget({ total: Number.MAX_SAFE_INTEGER, day: services.budget.day, month: services.budget.month, storage, key: 'services:budget', label: 'Services' });
   const manifest = () => servicesManifest(services, { name: config.name, purpose: services.purpose ?? config.description, origin: location?.origin ?? new URL(href ?? deployment.base).origin });
   const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach, timeout: frameTimeout });
-  const transport = createTransport({ frame });
+  let balances = null;
+  const transport = createTransport({ frame, onBalance: (service, value) => balances?.observe(service, value) });
   const paid = createPaid({ budget, ...(now ? { now } : {}) });
+  balances = createBalances({ transport, paid, allowed: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) });
   const available = !reason;
   const cronly = available && services.cronly ? createCronly({ transport, paid, config: services.cronly }) : null;
   const subetha = available && services.subetha ? createSubetha({ transport, paid, config: services.subetha, storage }) : null;
@@ -73,10 +78,11 @@ export async function createServices({ config, type, href, budget: suppliedBudge
     describe() {
       const destinations = [];
       if (services.cronly) destinations.push({ service: 'cronly', origin: SERVICES.cronly.origin, namespaces: [...services.cronly.namespaces], actions: [...services.cronly.actions],
-        names: services.cronly.wholeAccount ? 'every job on your cronly account' : services.cronly.namespaces.map(ns => `jobs named ${ns}--…`).join(', ') });
+        names: (services.cronly.wholeAccount ? 'every job on your cronly account' : services.cronly.namespaces.map(ns => `jobs named ${ns}--…`).join(', ')) + (services.cronly.actions.includes('account:read') ? ', and the account balance' : '') });
       if (services.subetha) destinations.push({ service: 'subetha', origin: SERVICES.subetha.origin, namespaces: [...services.subetha.namespaces], actions: [...services.subetha.actions],
-        names: services.subetha.wholeAccount ? 'every topic on your subetha account' : services.subetha.namespaces.map(ns => `topics @you/${ns}_…`).join(', ') });
-      return { available, reason, manifest: available ? manifest() : null, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null };
+        names: services.subetha.wholeAccount ? (services.subetha.actions.includes('account:read') ? 'every topic your subetha account can reach, and the account balance' : 'every topic on your subetha account') : services.subetha.namespaces.map(ns => `topics @you/${ns}_…`).join(', ') });
+      return { available, reason, manifest: available ? manifest() : null, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null,
+        balances: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) };
     },
     async status() {
       live();
@@ -92,6 +98,10 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (services.dba.frame === LEGACY_DBA_FRAME) return frame.connect(servicesGrants(services), config.name);
       return frame.connectManifest(manifest());
     },
+    /** Last balance each site reported on an ordinary reply; free, may be stale or absent. */
+    balances() { live(); return balances.lastKnown(); },
+    /** One metered account-summary read; needs that site's `account:read`. */
+    balance(service, options) { live(); if (!available) return Promise.reject(unavailable()); return balances.read(service, options); },
     disconnect() { frame.disconnect(); },
     async forget() { live(); if (!available) throw unavailable(); return frame.forget(); },
     quote(operation, ...args) {

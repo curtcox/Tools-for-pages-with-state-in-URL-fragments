@@ -31,6 +31,13 @@ export function createConnectPanel({ services, container, document = globalThis.
     button('Connect services…', () => dialog.open(), document),
     button('Disconnect', () => { services.disconnect(); status.textContent = 'Disconnected.'; onChange(false); }, document),
     button('Forget this device', () => { services.forget().then(() => { status.textContent = 'Device forgotten.'; onChange(false); }, error => showError(status, error, document)); }, document));
-  section.append(element('p', `Optional: use cronly and subetha through ${info.via}.`, {}, document), actions, status);
+  // Balances: free last-known values, or one metered summary per site that allowed account:read.
+  const balances = element('p', '', { className: 'fk-connect-status', 'aria-label': 'Balances' }, document);
+  const showBalances = values => { balances.textContent = Object.entries(values).map(([name, v]) => `${name}: ${money(v.balance)}`).join(' · ') || 'No balance reported yet.'; };
+  actions.append(button('Balances', () => {
+    if (!info.balances.length) return showBalances(services.balances());
+    Promise.all(info.balances.map(name => services.balance(name).then(v => [name, v]))).then(list => showBalances({ ...services.balances(), ...Object.fromEntries(list) }), error => showError(status, error, document));
+  }, document));
+  section.append(element('p', `Optional: use ${info.destinations.map(d => d.service).join(', ')} through ${info.via}.`, {}, document), actions, balances, status);
   return { section, dialog, destroy() { dialog.destroy(); section.remove(); } };
 }

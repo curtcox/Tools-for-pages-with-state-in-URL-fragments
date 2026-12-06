@@ -59,6 +59,10 @@ export function createFakeSubetha({ handle = 'alice', prices = { publish: 500, w
       if (!['publish', 'subscribe', 'notify'].some(a => allows(grant, `subetha:${a}`))) return error(403, 'forbidden');
       return json({ handle: account.handle }, 200, { 'x-cost-micros': String(prices.whoami) });
     }
+    if (url.pathname === '/v1/dba/summary' && request.method === 'GET') {
+      if (!allows(grant, 'subetha:account:read') || grant.resources) return error(403, 'forbidden');
+      return json({ credential_spend_version: 1, site: 'subetha.us', handle: account.handle, status: 'active', balance_microdollars: 2_500_000, held_microdollars: 1000, spent_today_microdollars: 30, spent_month_microdollars: 900, caps: { daily_microdollars: 1_000_000, monthly_microdollars: null }, as_of: '2026-12-06T00:00:00.000Z', cost_microdollars: 3 }, 200, { 'x-cost-microdollars': '3', 'x-cost-micros': '3', 'x-balance-microdollars': '2500000' });
+    }
     if (url.pathname === '/v1/config' && request.method === 'GET') return json({ environment: 'fake', clerk_publishable_key: null, vapid_public_key: VAPID });
     if (url.pathname === '/' && request.method === 'POST') {
       const body = await request.json();

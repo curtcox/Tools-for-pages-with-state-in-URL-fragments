@@ -35,6 +35,11 @@ export function createFakeCronly({ prices = { change: 1000, run: 2000, read: 0 }
       return reply({ cron: body.cron, timezone: body.timezone ?? 'UTC', explanation: `Runs on schedule "${body.cron}"`, next_fires: [1, 2, 3, 4, 5].map(n => new Date(Date.UTC(2026, 11, n, 9)).toISOString()) });
     }
     if (parts[0] !== 'api') return error(404, 'not_found');
+    if (url.pathname === '/api/dba/summary' && request.method === 'GET') {
+      // A resource-scoped grant names no account resource, so it cannot read the summary.
+      if (!(allows(grant, 'cronly:account:read') || allows(grant, 'cronly:read')) || grant.resources) return error(403, 'forbidden');
+      return reply({ credential_spend_version: 1, site: 'cronly.org', account: 'acct_fake', status: 'active', balance_microdollars: state.balance, held_microdollars: 0, spent_today_microdollars: 0, spent_month_microdollars: 0, caps: { daily_microdollars: null, monthly_microdollars: null }, as_of: '2026-12-06T00:00:00.000Z' }, 200, 28);
+    }
     if (parts[1] === 'jobs' && parts.length === 2 && request.method === 'GET') {
       if (!need('read')) return error(403, 'forbidden');
       const prefix = url.searchParams.get('prefix') ?? '';

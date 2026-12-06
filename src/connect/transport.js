@@ -65,7 +65,7 @@ export function httpError(service, status, json, headers) {
   return error;
 }
 
-export function createTransport({ frame, timeout = 30000 }) {
+export function createTransport({ frame, timeout = 30000, onBalance = () => {} }) {
   async function send({ service, method = 'GET', path, query, body, raw, contentType, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT }) {
     const info = SERVICES[service];
     if (!info || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new ServiceError('config', 'Invalid service request.');
@@ -96,7 +96,10 @@ export function createTransport({ frame, timeout = 30000 }) {
       throw new ServiceError('response_too_large', `${LABELS[service]} sent too much data.`, { service });
     }
     if (!response.ok) { let json = null; try { json = decodeJSON(bytes, service); } catch {} throw httpError(service, response.status, json, response.headers); }
-    return { status: response.status, headers: response.headers, json: decodeJSON(bytes, service) };
+    const json = decodeJSON(bytes, service);
+    const balance = usd(response.headers.get('x-balance-microdollars') ?? undefined) ?? usd(json?.balance_microdollars);
+    if (balance !== null) onBalance(service, balance);
+    return { status: response.status, headers: response.headers, json };
   }
   return Object.freeze({ send });
 }
