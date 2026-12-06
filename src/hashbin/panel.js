@@ -5,7 +5,7 @@ export class HashBinPanel {
   constructor({ store, urlState, getSnapshot, getFingerprint = () => JSON.stringify(getSnapshot()), onLoad, onSaved = () => {}, onDetached = () => {}, container = document.body }) {
     Object.assign(this, { store, urlState, getSnapshot, getFingerprint, onLoad, onSaved, onDetached });
     this.revision = 0;
-    this.input = element('input', null, { 'aria-label': 'HashBin CID or saved link', placeholder: 'CID or saved link', id: 'hashbin-cid' });
+    this.input = element('input', null, { 'aria-label': 'HashBin CID, saved link or @name', placeholder: 'CID, saved link or @name', id: 'hashbin-cid' });
     this.loadButton = element('button', 'Load from HashBin', { type: 'button', id: 'hashbin-load' });
     this.saveButton = element('button', 'Save to HashBin', { type: 'button', id: 'hashbin-save' });
     this.status = element('span', '', { role: 'status', id: 'hashbin-status' });
@@ -23,10 +23,13 @@ export class HashBinPanel {
   }
   cancelLoad() { this.revision++; if (this.status.textContent === 'Loading from HashBin…') this.status.textContent = ''; }
   async load(input) {
-    const revision = ++this.revision, cid = this.store.cid(input);
+    const revision = ++this.revision;
     this.status.textContent = 'Loading from HashBin…';
     try {
-      if (!cid) throw new Error('Enter a valid HashBin CID or saved link.');
+      // A name resolves to a CID first; the document is then loaded, verified and linked by that CID.
+      const cid = this.store.cid(input) ?? (this.store.alias?.(input) ? await this.store.resolve(input) : null);
+      if (revision !== this.revision) return;
+      if (!cid) throw new Error('Enter a valid HashBin CID, saved link or @name.');
       const snapshot = await this.store.load(cid);
       if (revision !== this.revision) return;
       await this.onLoad(snapshot, cid);

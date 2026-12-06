@@ -147,3 +147,21 @@ test('panel callbacks for detached publishes restore the editor URL and never re
     assert.deepEqual(detached, ['AAAAAAAA']); assert.equal(saved, false); assert.match(panel.status.textContent, /Library exported/);
   } finally { delete globalThis.history; delete globalThis.location; }
 });
+
+test('HashBin names resolve anonymously to a CID that is then loaded and verified; the SDK default is v0.6.0', async () => {
+  const { alias } = await import('../src/index.js');
+  assert.deepEqual(['@Notes', 'https://256t.us/@notes', 'https://256t.us/a/@notes', ' @notes '].map(alias), ['notes', 'notes', 'notes', 'notes']);
+  for (const bad of ['notes', '@a..b', '@-x', 'https://evil.example/@notes', 'http://256t.us/@notes', 'https://256t.us/@notes?x=1', '@' + 'a'.repeat(64)]) assert.equal(alias(bad), null, bad);
+  const payload = 'y'.repeat(100), cid = await computeCID(payload), seen = [];
+  const fetchSource = async (url, init) => { seen.push([url, init.credentials]); return url.includes('/api/aliases/') ? Response.json({ cid, source: 'global' }) : new Response(payload); };
+  const named = store({ fetchSource });
+  assert.equal(await named.resolve('@Notes'), cid);
+  assert.equal((await named.load('https://256t.us/@notes')).src, payload);
+  assert.deepEqual(seen[0], ['https://hashbin.org/api/aliases/notes/resolve', 'omit']);
+  await assert.rejects(store({ fetchSource: async () => new Response('', { status: 410 }) }).resolve('@old'), /expired/);
+  await assert.rejects(store({ fetchSource: async () => Response.json({ cid: 'nope' }) }).resolve('@bad'), /invalid name lookup/);
+  await assert.rejects(store({ fetchSource: async () => new Response('x'.repeat(5000)) }).resolve('@big'), /invalid name lookup/);
+  const loaded = await import('../vendor/hashbin-sdk-v0.6.0.mjs');
+  assert.equal(typeof loaded.HashBinClient.prototype.resolveAlias, 'function');
+  assert.match(String(new HashBinStore({ config, type }).loadSDK), /hashbin-sdk-v0\.6\.0/);
+});

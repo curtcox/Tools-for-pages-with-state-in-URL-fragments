@@ -25,8 +25,9 @@ every vendored file; `tools/check.mjs` verifies them.
   Copied byte-for-byte from the deployed immutable URL on 2026-11-13 and
   verified against https://hashbin.org/sdk/v0.6.0/integrity.json:
   `sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS`.
-  This opt-in SDK adds opaque DOM execution. The existing v0.4.0 bytes and
-  HashBinStore default import remain unchanged. LICENSE-hashbin also covers it.
+  It adds opaque DOM execution and `resolveAlias`. Since runtime 0.6.0 it is the
+  HashBinStore default import; the v0.4.0 bytes stay vendored and unchanged for
+  consumers that pass `loadSDK` explicitly. LICENSE-hashbin also covers it.
 * Nayuki byte-mode QR encoder (MIT notice in src/qr/encode.js), and the
   LocalDrafts / ShareClient extraction from GnuPlotOnline. The latter retain
   vendor/LICENSE-graphvizonline for the shared template lineage.
