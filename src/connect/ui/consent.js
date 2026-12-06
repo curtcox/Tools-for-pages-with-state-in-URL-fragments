@@ -1,8 +1,10 @@
 import { createDialog, element } from '../../ui/dialog.js';
 import { button, money, showError } from './common.js';
+import { createPendingList } from './pending.js';
 
 /** Connect panel and consent dialog. Nothing is created on devicebasedauth.org until "Allow and connect". */
-export function createConnectPanel({ services, container, document = globalThis.document, onChange = () => {} }) {
+/** `onResume(item)` lets the panel offer "Send now" for an approved waiting request; only the app can supply its arguments again. */
+export function createConnectPanel({ services, container, document = globalThis.document, onChange = () => {}, onResume = null }) {
   const section = element('section', null, { className: 'fk-connect', 'aria-label': 'Services' }, document);
   section.append(element('h2', 'Services', {}, document));
   const status = element('p', '', { role: 'status', className: 'fk-connect-status' }, document);
@@ -39,5 +41,6 @@ export function createConnectPanel({ services, container, document = globalThis.
     Promise.all(info.balances.map(name => services.balance(name).then(v => [name, v]))).then(list => showBalances({ ...services.balances(), ...Object.fromEntries(list) }), error => showError(status, error, document));
   }, document));
   section.append(element('p', `Optional: use ${info.destinations.map(d => d.service).join(', ')} through ${info.via}.`, {}, document), actions, balances, status);
-  return { section, dialog, destroy() { dialog.destroy(); section.remove(); } };
+  const waiting = services.pending ? createPendingList({ services, container: section, document, onResume }) : null;
+  return { section, dialog, waiting, destroy() { waiting?.destroy(); dialog.destroy(); section.remove(); } };
 }
