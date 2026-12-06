@@ -27,7 +27,9 @@ const DETAILS = {
   online_required: 'needs an online devicebasedauth.org decision it cannot ask for yet.', online_decision_required: 'needs an online devicebasedauth.org decision it cannot ask for yet.',
   dba_denied: 'was denied on devicebasedauth.org.', gate_pending: 'is waiting for your approval on devicebasedauth.org.', agent_not_allowed: 'refuses this request from an automated browser.',
   max_cost_exceeded: 'would cost more than the confirmed price. Get a new price.', retention_cap: 'refused that retention period.', alias_taken: 'already has that name in use.',
-  trigger_limit: 'allows at most 100 triggers for each job.',
+  trigger_limit: 'allows at most 100 triggers for each job.', name_taken: 'already has that name in use.', alias_limit: 'allows no more personal aliases on this account.',
+  change_limit: 'allows 100 alias changes a day. Try again tomorrow.', alias_expired: 'has let that alias expire. Renew it on HashBin first.', invalid_cid: 'refused that CID.',
+  request_id_conflict: 'already used this request for a different purchase.', account_suspended: 'has suspended this account.',
 };
 /** USD from integer micro-dollars in a response: the J8 `X-Cost-Microdollars` header first, then the named JSON fields. */
 export function costOf(headers, json, fields = ['cost_microdollars']) {
@@ -52,14 +54,16 @@ export function httpError(service, status, json, headers) {
     const error = new ServiceError('not_linked', `Your devicebasedauth.org account is not linked to ${label}. Link it on ${label}, then try again.`, { service, status });
     error.linkUrl = LINK_PAGES[service]; if (cost !== null) error.cost = cost; return error;
   }
-  const kind = STATUS_CODES[status] ?? 'http';
+  // HashBin answers an alias purchase it cannot pay for with 400 insufficient_balance.
+  const kind = code === 'insufficient_balance' ? 'payment_required' : STATUS_CODES[status] ?? 'http';
   const detail = /^[a-z_]{1,64}$/.test(code) ? code : null;
   const error = new ServiceError(kind, `${label} ${(detail && DETAILS[detail]) || MESSAGES[kind]} (HTTP ${status})`, { service, status });
   if (detail) error.detail = detail;
   if (cost !== null) error.cost = cost;
-  if (status === 402) {
+  if (kind === 'payment_required') {
     error.depositUrl = DEPOSIT_PAGES[service];
-    const required = usd(json?.required_microdollars) ?? usd(json?.needed_microdollars);
+    const cents = Number.isSafeInteger(json?.required_cents) && json.required_cents >= 0 ? json.required_cents / 100 : null;
+    const required = usd(json?.required_microdollars) ?? usd(json?.needed_microdollars) ?? cents;
     if (required !== null) error.required = required;
   }
   return error;

@@ -7,6 +7,7 @@ import { createPaid } from './paid.js';
 import { createCronly } from './cronly.js';
 import { createSubetha } from './subetha.js';
 import { createPush } from './push.js';
+import { createHashbin } from './hashbin.js';
 import { createBalances } from './balance.js';
 import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
@@ -32,6 +33,8 @@ export function servicesGrants(services) {
     const resources = !wholeAccount ? namespaces.map(ns => `@me/${ns}_*`) : actions.includes('account:read') ? null : ['@me/*'];
     grants.push({ audience: SERVICES.subetha.audience, actions: actions.map(a => `subetha:${a}`), ...(resources ? { resources } : {}), limits: cap('subetha') });
   }
+  // HashBin ignores resources; its grant always covers the whole HashBin account.
+  if (services.hashbin) grants.push({ audience: SERVICES.hashbin.audience, actions: services.hashbin.actions.map(a => `hashbin:${a}`), limits: cap('hashbin') });
   return grants;
 }
 
@@ -68,12 +71,13 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const available = !reason;
   const cronly = available && services.cronly ? createCronly({ transport, paid, config: services.cronly }) : null;
   const subetha = available && services.subetha ? createSubetha({ transport, paid, config: services.subetha, storage }) : null;
+  const hashbin = available && services.hashbin ? createHashbin({ transport, paid, config: services.hashbin }) : null;
   const push = subetha && services.subetha.push ? createPush({ transport, paid, subetha, config: services.subetha, storage, appName: config.name, navigator, Notification, PushManager }) : null;
   let destroyed = false;
   const live = () => { if (destroyed) throw new ServiceError('closed', 'Services are closed.'); };
   const unavailable = () => new ServiceError('unavailable', reason);
   const client = {
-    available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, push,
+    available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, hashbin, push,
     /** What the consent dialog shows before anything is sent. */
     describe() {
       const destinations = [];
@@ -81,6 +85,8 @@ export async function createServices({ config, type, href, budget: suppliedBudge
         names: (services.cronly.wholeAccount ? 'every job on your cronly account' : services.cronly.namespaces.map(ns => `jobs named ${ns}--…`).join(', ')) + (services.cronly.actions.includes('account:read') ? ', and the account balance' : '') });
       if (services.subetha) destinations.push({ service: 'subetha', origin: SERVICES.subetha.origin, namespaces: [...services.subetha.namespaces], actions: [...services.subetha.actions],
         names: services.subetha.wholeAccount ? (services.subetha.actions.includes('account:read') ? 'every topic your subetha account can reach, and the account balance' : 'every topic on your subetha account') : services.subetha.namespaces.map(ns => `topics @you/${ns}_…`).join(', ') });
+      if (services.hashbin) destinations.push({ service: 'hashbin', origin: SERVICES.hashbin.origin, namespaces: [], actions: [...services.hashbin.actions],
+        names: 'your whole HashBin account (HashBin access cannot be limited to names)' + (services.hashbin.actions.includes('account:read') ? ', and the account balance' : '') });
       return { available, reason, manifest: available ? manifest() : null, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null,
         balances: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) };
     },
@@ -109,6 +115,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (typeof operation === 'string' && operation.startsWith('cronly.') && cronly) return cronly.quote(operation, ...args);
       if (operation === 'subetha.send' && subetha) return subetha.quote(operation, ...args);
       if (operation === 'subetha.push.enable' && push) return push.quote(...args);
+      if (typeof operation === 'string' && operation.startsWith('hashbin.') && hashbin) return hashbin.quote(operation, ...args);
       return Promise.reject(new ServiceError('invalid', 'Unknown or disabled paid operation.'));
     },
     destroy() { destroyed = true; frame.destroy(); },

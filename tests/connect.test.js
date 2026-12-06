@@ -7,6 +7,8 @@ import { createStorage } from '../src/core/storage.js';
 import { createFakeFrameCore } from '../testing/fixtures/fake-dba/frame-core.js';
 import { createFakeCronly } from '../testing/fixtures/services/fake-cronly.js';
 import { createFakeSubetha } from '../testing/fixtures/services/fake-subetha.js';
+import { createFakeHashbin } from '../testing/fixtures/services/fake-hashbin.js';
+import { computeCID } from '../src/core/cid.js';
 
 const ORIGIN = 'https://app.example';
 const services = (overrides = {}) => ({ dba: { frame: DBA_FRAME }, cronly: { routes: ['dba'], actions: ['read', 'run', 'change'] },
@@ -25,13 +27,13 @@ function fakePush() {
   return { calls, navigator, Notification, PushManager: function PushManager() {}, deliver: data => { for (const f of listeners) f({ data }); } };
 }
 async function harness({ config = appConfig(), approve = true, embedder = ORIGIN, href = ORIGIN + '/' } = {}) {
-  const cronly = createFakeCronly(), subetha = createFakeSubetha(), backing = memory(), push = fakePush();
+  const cronly = createFakeCronly(), subetha = createFakeSubetha(), hashbin = createFakeHashbin(), backing = memory(), push = fakePush();
   const storage = createStorage({ prefix: config.storagePrefix, storage: backing });
-  const core = createFakeFrameCore({ embedder, services: { 'cronly.org': cronly, 'subetha.us': subetha }, panel: { show(reason, origin, done) { queueMicrotask(() => done(approve)); }, hide() {} } });
+  const core = createFakeFrameCore({ embedder, services: { 'cronly.org': cronly, 'subetha.us': subetha, 'hashbin.org': hashbin }, panel: { show(reason, origin, done) { queueMicrotask(() => done(approve)); }, hide() {} } });
   let attached = 0;
   const attach = async () => { attached++; const channel = new MessageChannel(); core.attach(channel.port2); return { port: channel.port1, show() {}, hide() {}, remove() { channel.port1.close(); channel.port2.close(); } }; };
   const client = await createServices({ config, href, location: { origin: new URL(href).origin, href }, storage, attach, navigator: push.navigator, Notification: push.Notification, PushManager: push.PushManager });
-  return { client, cronly, subetha, core, backing, push, attachedCount: () => attached, close() { client?.destroy(); core.close(); } };
+  return { client, cronly, subetha, hashbin, core, backing, push, attachedCount: () => attached, close() { client?.destroy(); core.close(); } };
 }
 const sentText = core => JSON.stringify(core.sent, (k, v) => v instanceof Uint8Array ? new TextDecoder().decode(v) : v);
 
@@ -443,5 +445,58 @@ test('balances: free last-known values from replies, and metered summaries only 
     assert.equal(h.client.balances().subetha.balance, 2.5);
     assert.ok(h.client.budget.spent().day >= 0.000031, 'summary reads are metered and recorded');
     assert.match(h.client.describe().destinations[1].names, /account balance/);
+  } finally { h.close(); }
+});
+
+test('hashbin: account-wide grant, calculator quotes, capped raw uploads with verified CIDs, personal aliases', async () => {
+  const hb = { routes: ['dba'], actions: ['content:write', 'aliases:read', 'aliases:write', 'aliases:purchase', 'account:read'], retentionMonths: 3 };
+  for (const bad of [{ ...hb, namespaces: ['pages'] }, { ...hb, actions: ['aliases:purchase'] }, { ...hb, actions: ['content:read'] }, { ...hb, retentionMonths: 0 }, { ...hb, routes: ['sdk'] }])
+    assert.throws(() => validateServicesConfig(services({ hashbin: bad }), { slug: 'pages' }), { code: 'config' }, JSON.stringify(bad));
+  const only = { dba: { frame: DBA_FRAME }, hashbin: hb, deployments: { [ORIGIN + '/']: {} }, budget: { day: 1, month: 5 } };
+  const valid = validateServicesConfig(only, { slug: 'pages' });
+  assert.deepEqual(servicesGrants(valid), [{ audience: 'hashbin.org', actions: hb.actions.map(a => `hashbin:${a}`), limits: { spend_usd_per_month: 5 } }], 'HashBin grants carry no resources');
+  const h = await harness({ config: { slug: 'pages', name: 'Pages', storagePrefix: 'pages', services: only } });
+  try {
+    assert.match(h.client.describe().destinations[0].names, /whole HashBin account/);
+    await h.client.connect({ consented: true });
+    const doc = 'x'.repeat(1000), cid = await computeCID(doc);
+    const quote = await h.client.quote('hashbin.publish', doc, { contentType: 'text/plain' });
+    assert.deepEqual([quote.cost, quote.cid], [0.06, cid], 'priced by the public calculator for the configured retention');
+    await assert.rejects(h.client.hashbin.publish(doc, { contentType: 'text/plain', confirmedCost: 0.05 }), { code: 'quote_required' });
+    const published = await h.client.hashbin.publish(doc, { contentType: 'text/plain', confirmedCost: quote.cost });
+    assert.deepEqual([published.cid, published.cost, published.extended], [cid, 0.06, false]);
+    const upload = h.hashbin.requests.find(r => r.path.startsWith('/api/content'));
+    assert.equal(upload.path, '/api/content?retention_months=3&max_cost_cents=6', 'the confirmed price is a ceiling HashBin enforces');
+    assert.deepEqual([upload.contentType, upload.idempotency], ['text/plain', null]);
+    assert.ok(!h.hashbin.requests.some(r => r.path.includes('dry_run')), 'HashBin has no dry run; none is ever sent');
+    assert.equal(h.hashbin.balanceCents, 494);
+    await h.client.hashbin.publish(doc, { contentType: 'text/plain', confirmedCost: (await h.client.quote('hashbin.publish', doc, { contentType: 'text/plain' })).cost });
+    assert.equal(h.hashbin.content.get(cid).months, 6, 'the same bytes again extend retention, and are charged');
+    const tiny = await h.client.quote('hashbin.publish', 'hi');
+    assert.equal(tiny.cost, 0, 'inline content is free and needs no calculator call');
+    h.hashbin.corruptCid = true;
+    await assert.rejects(h.client.hashbin.publish('y'.repeat(100), { confirmedCost: (await h.client.quote('hashbin.publish', 'y'.repeat(100))).cost }), { code: 'invalid_response' });
+    h.hashbin.corruptCid = false;
+    const before = h.hashbin.requests.length;
+    await assert.rejects(h.client.quote('hashbin.publish', new Uint8Array(1024 * 1024 + 1)), { code: 'too_large' });
+    assert.equal(h.hashbin.requests.length, before);
+
+    const aliasQuote = await h.client.quote('hashbin.aliases.create', 'notes', cid, { months: 6 });
+    assert.equal(aliasQuote.cost, 0.06);
+    const created = await h.client.hashbin.aliases.create('notes', cid, { months: 6, confirmedCost: aliasQuote.cost });
+    assert.deepEqual([created.name, created.cid], ['notes', cid]);
+    assert.match(JSON.parse(JSON.stringify(h.hashbin.requests.at(-1))).path, /personal$/);
+    await assert.rejects(h.client.quote('hashbin.aliases.create', 'Bad..Name', cid), { code: 'invalid' });
+    const other = await computeCID('z'.repeat(200));
+    assert.equal((await h.client.hashbin.aliases.point('notes', other)).cid, other);
+    const list = await h.client.hashbin.aliases.list();
+    assert.deepEqual([list.personal.length, list.changesLeft, list.monthlyPrice], [1, 99, 0.01]);
+    assert.deepEqual(await h.client.hashbin.aliases.resolve('notes'), { cid: other, source: 'personal' });
+    await assert.rejects(h.client.hashbin.aliases.create('notes', cid, { months: 6, confirmedCost: (await h.client.quote('hashbin.aliases.create', 'notes', cid, { months: 6 })).cost }), { code: 'conflict', detail: 'name_taken' });
+    h.hashbin.balanceCents = 0;
+    await assert.rejects(h.client.hashbin.aliases.create('broke', cid, { months: 6, confirmedCost: (await h.client.quote('hashbin.aliases.create', 'broke', cid, { months: 6 })).cost }),
+      { code: 'payment_required', depositUrl: 'https://hashbin.org/deposit.html', required: 0.06 });
+    h.hashbin.balanceCents = 250;
+    assert.equal((await h.client.balance('hashbin')).balance, 2.5);
   } finally { h.close(); }
 });

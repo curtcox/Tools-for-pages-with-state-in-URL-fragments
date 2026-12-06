@@ -7,4 +7,4 @@ export class ServiceError extends Error {
     if (status !== undefined) this.status = status;
   }
 }
-export const SERVICE_NAMES = Object.freeze({ cronly: 'cronly', subetha: 'subetha', dba: 'devicebasedauth.org' });
+export const SERVICE_NAMES = Object.freeze({ cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', dba: 'devicebasedauth.org' });
