@@ -1,7 +1,7 @@
 # Services, Slice C: P2PMFA and notjustme.us
 
-Status 2026-12-06 (America/Chicago): **plan only. Nothing is built, filed in another
-repository, pushed or released.** Target: kit **0.7.0**, after 0.6.0 (still prepared, not
+Status 2026-12-06 (America/Chicago): **plan only; the owner accepted N1–N5 as recommended.
+Nothing is built, filed in another repository, pushed or released.** Target: kit **0.7.0**, after 0.6.0 (still prepared, not
 released) ships unchanged. Remote state below was read on 2026-12-06 from local checkouts:
 P2PMFA `main` (`6ccbc3b`), not-just-me `origin/main` (`40ed2db`; the local checkout is behind
 at `283d9c2`), devicebasedauth.org (DBA) `main` (`fa3e22c`) and its unmerged `codex/p2pmfa-*`
@@ -15,7 +15,7 @@ A Fragment Kit app can work with the two "more than one person" services:
 | --- | --- |
 | P2PMFA circle gates (DBA B19) | A paid kit action (HashBin publish, cronly run, subetha send, …) on an account the user protected with their circle waits for that circle's quorum and minimum wait. The app shows the wait, survives reloads, and never sends the action twice |
 | P2PMFA handoffs (app.p2pmfa.org) | "Check who sent this": open P2PMFA's request-bound check for the document being viewed. **Signed links:** a sender adds a P2PMFA presence signature for one paired recipient to a share link; the recipient verifies it in P2PMFA |
-| notjustme.us (the vault) | **Request and track:** open a request under a secret's procedure, show its state, cancel it, and hand off to notjustme.us to approve. **Gate an action:** a paid kit action waits for a vault procedure. **Reveal:** receive a revealed short value for one use (behind decision N1) |
+| notjustme.us (the vault) | **Request and track:** open a request under a secret's procedure, show its state, cancel it, and hand off to notjustme.us to approve. **Gate an action:** a paid kit action waits for a vault procedure. **Reveal:** receive a revealed short value for one use (N1) |
 
 ## Owner decisions (2026-12-06)
 
@@ -26,11 +26,11 @@ A Fragment Kit app can work with the two "more than one person" services:
 | P2PMFA | Circle-gated actions; person-check handoff; signed shared links |
 | Release and scope | Kit 0.7.0 against fakes, plus requests ("asks") to P2PMFA, notjustme.us and DBA for what they must add |
 
-## Decisions still needed
+## Owner-accepted 2026-12-06 (N1–N5, as recommended)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 | --- | --- | --- |
-| N1 | Reveal into the app breaks the services contract ("credentials, proofs and keys never reach the app origin"). Allow it? | Yes, narrowly: only through a notjustme.us-hosted frame (C-V5 below), short values only, an app opts in with `notjustme.reveal: true`, consent names the app origin that will see the value, the value lives in memory for one callback and is never stored, logged, put in a URL, document, draft, report or the library. The vault already re-keys and marks the value for rotation after every reveal. Amend AGENTS.md and `docs/contracts.md` in the same commit. Use in place (decrypt/sign without reveal) replaces it once the vault's phase 5 exists |
+| N1 | Reveal into the app breaks the services contract ("credentials, proofs and keys never reach the app origin"). Allow it? | Yes, narrowly (accepted): only through a notjustme.us-hosted frame (V-5 below), short values only, an app opts in with `notjustme.reveal: true`, consent names the app origin that will see the value, the value lives in memory for one callback and is never stored, logged, put in a URL, document, draft, report or the library. The vault already re-keys and marks the value for rotation after every reveal. Amend AGENTS.md and `docs/contracts.md` in the same commit as the C6 runtime change, not before. Use in place (decrypt/sign without reveal) replaces it once the vault's phase 5 exists |
 | N2 | How is "gate an action on a vault procedure" enforced? | As a DBA gate: DBA already has a `webhook` gate kind; the vault answers it for a *procedure-only* secret (no value, only a procedure). The kit then sees one mechanism (`gate_pending`) for circles and vault procedures. Alternative: vault-signed approval tokens that each service (HashBin, cronly, subetha) verifies itself, which needs changes in every service |
 | N3 | Pilot app | Pages Online, as in Slice A |
 | N4 | How does a P2PMFA signature get back to the sender's app? | `postMessage` from the P2PMFA tab to its opener, at the exact origin the user saw on P2PMFA's screen, plus paste as the fallback |
@@ -120,7 +120,7 @@ No `approve` or `manage` from a kit app; those stay on notjustme.us.
   slice (vault notices go to notjustme.us's own service worker).
 - Secrets an app may touch are chosen by the user at consent and carried as DBA grant
   resources `secret:<id>` (ask V-3); the kit refuses others before sending.
-- **Reveal (only if N1 is accepted, later phase):** `reveal(secretId, digest, onValue)`
+- **Reveal (N1, later phase):** `reveal(secretId, digest, onValue)`
   through a vault frame (ask V-5), never through DBA's frame. `onValue` gets a string once;
   the kit keeps no reference, and the value is never passed to storage, logs or reports.
 
@@ -154,7 +154,7 @@ No `approve` or `manage` from a kit app; those stay on notjustme.us.
 - **V-3** Honour DBA grant resources `secret:<id>` for `notjustme:request`.
 - **V-4** Procedure-only secrets answering a DBA `webhook` gate (N2), with the protected
   request's digest bound into the vault request.
-- **V-5** (if N1) A versioned embeddable requester frame on notjustme.us, modelled on DBA's
+- **V-5** (N1) A versioned embeddable requester frame on notjustme.us, modelled on DBA's
   `spec/frame.md`: per-embedder consent, makes `E`, collects shares, reconstructs, re-keys with
   `packages/core`, and posts the value once to the exact embedder origin.
 - Owner steps already listed there: F4, F5 (audience registration), staging deploy.
@@ -171,13 +171,13 @@ No `approve` or `manage` from a kit app; those stay on notjustme.us.
 
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
-| C0 | kit | Owner answers N1–N5. Draft the 0.7.0 contract sections (gated operations, notjustme, P2PMFA handoffs, signed-link fragment) in `docs/contracts.md` | — |
+| C0 | kit | ✅ N1–N5 accepted 2026-12-06. Draft the 0.7.0 contract sections (gated operations, notjustme, P2PMFA handoffs, signed-link fragment) in `docs/contracts.md` | — |
 | C1 | DBA, vault, P2PMFA | File asks D-1…D-3, V-1…V-5, P-1…P-2 as plan items in each repository (owner OK per repository) | C0 |
 | C2 | kit | Gated operations against a fake frame 1.4 and fake circle/webhook gates; ledger holds; UI list | C0 |
 | C3 | kit | notjustme client (open, track, cancel, handoff) against a fake vault | C0 |
 | C4 | kit | P2PMFA handoffs; signed-link **reader** in core | C0, P-2 spec |
 | C5 | DBA, vault, P2PMFA | Build and deploy the asks | C1 |
-| C6 | kit | Reveal through the vault frame | N1, V-5 |
+| C6 | kit | Reveal through the vault frame, with the AGENTS.md and contract amendment | V-5 |
 | C7 | kit | Demo, `npm run demo`, docs, 0.7.0 candidate; release only after gates pass and 0.6.0 is out | C2–C4 |
 | C8 | pages | Pilot: pin, panels, live acceptance on the canonical origin with real circles and a real vault (owner steps, small real spend recorded in `rollout-status.md`) | C5, C7 |
 | C9 | kit | Signed-link **writer**, one minor after every consumer reads them | C4 in the fleet |
@@ -206,7 +206,7 @@ push notifications for gate or vault state changes.
   makes zero requests and opens nothing; that a pending operation survives reload and resumes
   once without a second charge; that denied, vetoed and expired operations release their
   reservation; that pending storage holds no bodies; that handoff URLs carry only a CID, id or
-  token; and, if N1 is accepted, that a revealed value never reaches storage, logs, reports
+  token; and that a revealed value never reaches storage, logs, reports
   or URLs.
 - Each service: its own suites plus a joined test through the frame (circle wait, vault
   procedure gate, signed link round trip between two P2PMFA devices).
