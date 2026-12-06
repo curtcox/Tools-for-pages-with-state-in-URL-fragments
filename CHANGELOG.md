@@ -18,6 +18,14 @@ should be cut from `536d063`, the last commit before them.
   Such apps connect with plain DBA grants (manifests name only DBA's sibling sites), so DBA
   keeps no combined monthly limit for them; the consent dialog says so. New
   `createRequestsPanel`. Tested against a fake vault only; live use needs notjustme.us K1–K3.
+- URL state reads P2PMFA signed links, `#<CID>~P2PMFA-LINK1.<token>` and
+  `#v1.<payload>~P2PMFA-LINK1.<token>`: `parse` adds `signature: {scheme, token}`; a malformed
+  token after those forms fails visibly; `~` elsewhere stays text. Nothing writes signed links
+  yet (`build`/`link` with `signature` throw). Readers before this version misread such links.
+- P2PMFA handoffs: `config.p2pmfa: {check, signedLinks}` and `createP2pmfaHandoffs` open
+  `https://app.p2pmfa.org` routes (`#/check`, `#/verify-link`, `#/sign-link`) from a click with
+  only a CID and a token; `createP2pmfaNotice` shows a signed link's notice and the buttons. The
+  kit verifies nothing. `#/check` exists in P2PMFA (FK1, not deployed); the link routes need FK2.
 - Budget ledger: `reserve(cost, {id:true})` and `adjust(id, cost)`; ledgers without ids load.
 
 ## 0.6.0 — unreleased

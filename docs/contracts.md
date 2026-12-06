@@ -31,7 +31,7 @@ all other fields are defaults. Small `run=0` and `view` flags remain in the quer
 `build` returns `{href, plain, qrCandidate, long, fallback}`. `scrub` removes old
 source/example/OAuth parameters and declared settings, preserving unrelated
 query parameters. Passing `{run:false, view, url}` controls presentation/base.
-A draft for 0.7.0 adds an optional P2PMFA signature after CID and `v1.` fragments; see
+Unreleased on `main` (planned 0.7.0): parse reads an optional P2PMFA signature after CID and `v1.` fragments; see
 "Signed links" under Services, Slice C.
 
 ## DocumentType
@@ -488,8 +488,10 @@ iOS delivers Web Push only to installed web apps.
 
 ## Services, Slice C: P2PMFA and notjustme.us (draft for 0.7.0, not implemented)
 
-**Draft.** Nothing in this section is in any release. "Pending operations" and the drill part of
-`services.notjustme` are built on `main` (unreleased, against fakes); the rest is not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
+**Draft.** Nothing in this section is in any release. "Pending operations", the drill part of
+`services.notjustme`, P2PMFA handoffs and the signed-link reader are built on `main`
+(unreleased, against fakes and fixtures); `reveal`, the circle-policy quote and the signed-link
+writer are not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
 Names and limits here may change until 0.7.0 is released; after that, this section is the
 contract. Parts marked *needs* depend on work in another repository that is not done.
 
@@ -525,8 +527,9 @@ Everything in the Services section above still applies. In addition:
 - The DBA grant for `notjustme:request` asks for no resources; the owner may narrow it to chosen
   secrets (`secret:<id>`) when approving (*needs* notjustme.us to honour them, K3). The kit
   refuses a secret id outside the granted resources before sending (code `not_granted`).
-- `p2pmfa` is outside `services`: it makes no requests and needs no consent. `check` and
-  `signedLinks` default to `false`. The only origin it opens is `https://app.p2pmfa.org`.
+- `p2pmfa` is outside `services` and validated by `createConfig` (`validateP2pmfaConfig`): it
+  makes no requests and needs no consent. `check` and `signedLinks` are booleans that default to
+  `false`; any other field throws. The only origin it opens is `https://app.p2pmfa.org`.
 
 ### Pending operations (gated calls)
 
@@ -628,25 +631,36 @@ Built on `main` against a fake vault (`testing/fixtures/services/fake-notjustme.
 
 ### P2PMFA handoffs
 
-`createP2pmfaHandoffs({config})` exposes `check(cid)`, `sign(cid)`, `verify(cid, token)` and
-`pasteToken(text)`. Each is a no-op unless its config flag is set, and each opens a new tab
-on `https://app.p2pmfa.org` from a click (*needs* P2PMFA's inbound routes, P-1 and P-2):
+`createP2pmfaHandoffs({config})` (from `src/connect/index.js`; built on `main`) exposes
+`check(cid)`, `verify(cid, token)`, `sign(cid)` and `pasteToken(text)`, plus `enabled` (the
+flags). A call whose flag is off throws code `unavailable`. Each opens a new tab on
+`https://app.p2pmfa.org`, and must be called from a click:
 
-| Call | Opens | Carries |
-| --- | --- | --- |
-| `check(cid)` | `#/check` | the CID |
-| `sign(cid)` | `#/sign-link` | the CID; the tab keeps an opener so it can return the token |
-| `verify(cid, token)` | `#/verify-link` | the CID and the token |
+| Call | Needs | Opens | Tab |
+| --- | --- | --- | --- |
+| `check(cid)` | `check` | `#/check?cid=<CID>` (P2PMFA FK1, built there, not deployed) | `noopener,noreferrer` |
+| `verify(cid, token)` | `signedLinks` | `#/verify-link?cid=<CID>&token=<token>` (*needs* P2PMFA FK2) | `noopener,noreferrer` |
+| `sign(cid)` | `signedLinks` | `#/sign-link?cid=<CID>` (*needs* P2PMFA FK2) | keeps an opener for the reply (N4) |
 
-Nothing else is ever put in these URLs: no name, code, document text or setting. Results stay
-on app.p2pmfa.org; the kit never receives or shows a verification result.
+P2PMFA accepts only a full 94-character CID (a document over 64 bytes); a shorter kit CID,
+which embeds its content, a URL or anything else throws code `invalid` (`p2pmfaCID(value)`
+tells which). Nothing else is ever put in these URLs: no name, code, document text or setting.
+Results stay on app.p2pmfa.org; the kit never receives or shows a verification result.
 
-`sign` resolves with a token when the P2PMFA tab posts
+`sign` resolves with a token when the tab it opened posts
 `{source: 'p2pmfa', type: 'link-token', cid, token}` from exactly `https://app.p2pmfa.org`
-for the same CID, or when the user pastes one (`pasteToken`). Anything else is ignored. The
-promise rejects with code `aborted` when the tab closes without a token.
+for the same CID with a valid token, or when the user pastes one (`pasteToken`, which trims and
+checks it and returns it). Anything else is ignored. It rejects with code `blocked` if the
+browser refuses the tab, and `aborted` when the tab closes without a token or a newer `sign`
+replaces it. A token is useless until the writer exists (below).
 
-### Signed links (reader in 0.7.0; writer later)
+`createP2pmfaNotice({handoffs, intent, cid, container})` renders, beside a loaded document,
+"This link carries a P2PMFA signature. This app has not checked it; only P2PMFA can verify it."
+with "Verify in P2PMFA" for a signed link, and "Check who sent this" when checks are on. `cid`
+defaults to `intent.cid`; for a `v1.` link the app passes the document's CID. It never says
+"verified" and renders nothing when neither applies.
+
+### Signed links (reader built on `main`; writer later)
 
 A link may carry one P2PMFA token after its document part:
 
@@ -662,12 +676,13 @@ split is unambiguous. There, a `~` followed by anything but one valid token fail
 URL identity rule) and the document is not opened. In every other fragment form (legacy
 readers, `src=`, `h1=`, percent-encoded source) `~` stays ordinary text and no signature is
 recognised. The signature never
-changes the document, its CID or its drafts, and `build` drops it unless the caller passes it.
+changes the document, its CID or its drafts, and `build` drops it. The pattern is exported as
+`LINK_SIGNATURE`.
 
 Readers older than 0.7.0 misread these links: a CID followed by `~…` falls through to the
 percent-encoded source branch and opens the wrong document. **No kit writes signed links**
 until every fleet consumer has shipped a 0.7.0 or later reader for at least one minor release
-(see Versions). Until then `build({signature})` throws.
+(see Versions). Until then `build(doc, {signature})` and `link(url, cid, {signature})` throw.
 
 ## Bug reports and feature requests
 
