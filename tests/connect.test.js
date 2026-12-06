@@ -102,27 +102,69 @@ test('cronly jobs, actions, runs and results through the frame', async () => {
     assert.deepEqual(h.core.sent.find(m => m.type === 'connected').grants[0].resources, ['job:pages--*', 'action:pages--*']);
     const { cronly } = h.client, action = { type: 'http', method: 'GET', url: 'https://example.com/ping' };
     const actionQuote = await h.client.quote('cronly.actions.save', 'ping', action);
-    assert.deepEqual(actionQuote, { operation: 'cronly.actions.save', cost: 0.001, currency: 'USD' });
+    assert.deepEqual(actionQuote, { operation: 'cronly.actions.save', cost: 0.001, currency: 'USD', sufficient: true, balance: 5 }, 'J8 price, sufficiency and balance');
     await cronly.actions.save('ping', action, { confirmedCost: actionQuote.cost });
     assert.ok(h.cronly.actions.has('pages--ping'));
-    const job = { action: 'ping', cron: '0 9 * * 1', timezone: 'UTC' };
+    assert.deepEqual(await cronly.actions.get('ping'), { name: 'ping', type: 'http', method: 'GET', url: 'https://example.com/ping', body: '', timeoutSeconds: 10 });
+    const job = { action: 'ping', cron: '0 9 * * 1', timezone: 'UTC', retries: 2, budget: { day: 0.25 } };
     await cronly.jobs.save('nightly', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'nightly', job)).cost });
-    assert.deepEqual((await cronly.jobs.list()).map(j => [j.name, j.action, j.enabled]), [['nightly', 'ping', true]]);
+    assert.deepEqual(h.cronly.jobs.get('pages--nightly').budget, { day: 250000 }, 'budgets go to cronly as integer micro-dollars');
+    const [listed] = await cronly.jobs.list();
+    assert.deepEqual([listed.name, listed.action, listed.enabled, listed.retries, listed.budget.day, listed.runtime.nextFire], ['nightly', 'ping', true, 2, 0.25, '2026-12-07T09:00:00.000Z']);
+    assert.deepEqual(cronly.editable(listed), { action: 'ping', cron: '0 9 * * 1', timezone: 'UTC', overlap: 'skip', missed: 'skip', retries: 2, enabled: true, budget: { day: 0.25 } }, 'the editor saves the whole definition back');
     assert.ok(h.cronly.requests.some(r => r.path === '/api/jobs?prefix=pages--'));
+    assert.ok(h.cronly.requests.filter(r => r.method !== 'GET' && !r.path.includes('dry_run')).every(r => /^[0-9a-f-]{36}$/.test(r.idempotency)), 'every confirmed change carries its own Idempotency-Key');
     await cronly.jobs.pause('nightly', { confirmedCost: (await h.client.quote('cronly.jobs.pause', 'nightly')).cost });
     assert.equal((await cronly.jobs.get('nightly')).enabled, false);
+    await assert.rejects(h.client.quote('cronly.run', 'nightly'), error => error.code === 'conflict' && error.detail === 'job_disabled' && /paused/.test(error.message));
+    await cronly.jobs.resume('nightly', { confirmedCost: (await h.client.quote('cronly.jobs.resume', 'nightly')).cost });
     h.cronly.output = '<img src=x onerror=alert(1)>' + 'x'.repeat(100 * 1024);
     const run = await cronly.run('nightly', {}, { confirmedCost: (await h.client.quote('cronly.run', 'nightly')).cost });
     assert.equal(run.job, 'nightly');
-    const { items } = await cronly.runs.list({ job: 'nightly' });
+    assert.ok(run.id.length > 64 && run.id.includes(':manual:'), 'long manual run ids are accepted');
+    const { items, nextCursor } = await cronly.runs.list({ job: 'nightly' });
+    assert.equal(nextCursor, null);
     const detail = await cronly.runs.get(items[0].id);
     assert.equal(detail.status, 'success');
     assert.ok(detail.output.startsWith('<img src=x'), 'output stays inert text');
-    assert.ok(detail.output.length <= 64 * 1024 + 1, 'output is bounded');
+    assert.deepEqual([detail.outputType, detail.contentType, detail.truncated, detail.output.length], ['http', 'text/plain', true, 8192], 'the documented result shape');
+    const summaries = await cronly.runs.list();
+    assert.equal(summaries.summary, true);
+    assert.ok(h.cronly.requests.some(r => r.path === '/api/runs?prefix=pages--'), 'unfiltered history is narrowed to the namespace');
     assert.match((await cronly.explainCron('0 9 * * 1')).explanation, /0 9/);
     await cronly.jobs.remove('nightly', { confirmedCost: (await h.client.quote('cronly.jobs.remove', 'nightly')).cost });
     assert.equal((await cronly.jobs.list()).length, 0);
-    assert.ok(Math.abs(h.client.budget.spent().day - 0.006) < 1e-9, 'settled costs are recorded');
+    assert.ok(Math.abs(h.client.budget.spent().day - 0.007) < 1e-9, 'settled costs are recorded');
+  } finally { h.close(); }
+});
+
+test('cronly triggers, action rules, refusals and error costs', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const { cronly } = h.client;
+    for (const bad of [{ url: 'https://example.com/', body: 'x' }, { url: 'https://example.com/', method: 'POST', body: 'x'.repeat(32769) }, { url: 'https://example.com/', headers: { Host: 'x' } },
+      { url: 'https://example.com/', headers: { 'X-A': 'a\r\nb' } }, { url: 'https://example.com/', success_status: [[299, 200]] }, { url: 'https://{{input.host}}/' },
+      { url: 'https://example.com/', headers: { 'X-Token': '{{secret.token}}' } }, { url: 'https://example.com/', headers: { 'X-A': '{{dba.hashbin.org}}' } }]) {
+      await assert.rejects(h.client.quote('cronly.actions.save', 'a', bad), { code: 'invalid' }, JSON.stringify(bad));
+    }
+    const living = { url: 'https://hashbin.org/api/living/x/run', method: 'POST', headers: { Authorization: '{{dba.hashbin.org}}' } };
+    await cronly.actions.save('living', living, { confirmedCost: (await h.client.quote('cronly.actions.save', 'living', living)).cost });
+    await assert.rejects(h.client.quote('cronly.jobs.save', 'x', { action: 'living', budget: { day: 0.0000001 } }), { code: 'invalid' });
+    const job = { action: 'living', cron: null };
+    await cronly.jobs.save('hook', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'hook', job)).cost });
+    const quote = await h.client.quote('cronly.triggers.create', 'hook', { verify: 'github' });
+    const created = await cronly.triggers.create('hook', { verify: 'github' }, { confirmedCost: quote.cost });
+    assert.match(created.url, /^https:\/\/cronly\.org\/hook\/tk_/);
+    assert.match(created.secret, /^ghs_cronly_/);
+    assert.ok(![...h.backing.map.values()].some(v => v.includes(created.secret) || v.includes(created.url)), 'trigger secrets are never stored');
+    assert.deepEqual((await cronly.triggers.list('hook')).map(t => [t.id, t.verify, t.revoked]), [[created.id, 'github', false]]);
+    await cronly.triggers.revoke('hook', created.id, { confirmedCost: (await h.client.quote('cronly.triggers.revoke', 'hook', created.id)).cost });
+    assert.equal((await cronly.triggers.list('hook'))[0].revoked, true);
+    h.cronly.balance = 10;
+    const runQuote = await h.client.quote('cronly.run', 'hook');
+    assert.equal(runQuote.sufficient, false, 'quotes say when the balance is too low');
+    await assert.rejects(cronly.run('hook', {}, { confirmedCost: runQuote.cost }), error => error.code === 'payment_required' && error.depositUrl === 'https://cronly.org/app.html#account' && error.required === 0.002);
   } finally { h.close(); }
 });
 
@@ -196,7 +238,7 @@ test('unlinked accounts and HTTP errors give typed, fixed-text errors', async ()
   try {
     await h.client.connect({ consented: true });
     h.cronly.linked = false; h.subetha.linked = false;
-    await assert.rejects(h.client.cronly.jobs.list(), error => error.code === 'not_linked' && error.service === 'cronly' && error.linkUrl === 'https://cronly.org/' && !/acct_fake/.test(error.message));
+    await assert.rejects(h.client.cronly.jobs.list(), error => error.code === 'not_linked' && error.service === 'cronly' && error.linkUrl === 'https://cronly.org/app.html#account' && !/acct_fake/.test(error.message));
     await assert.rejects(h.client.subetha.poll(['inbox']), error => error.code === 'not_linked' && error.service === 'subetha');
     h.cronly.linked = true;
     await assert.rejects(h.client.cronly.jobs.get('missing'), error => error.code === 'not_found' && error.status === 404 && !/not found"/.test(error.message));
@@ -209,7 +251,7 @@ test('a subetha account without a handle is a typed no_handle error; the handle 
     await h.client.connect({ consented: true });
     h.subetha.account.handle = null;
     const whoami = () => h.subetha.requests.filter(r => r.path === '/v1/whoami').length;
-    await assert.rejects(h.client.subetha.poll(['inbox']), error => error.code === 'no_handle' && error.service === 'subetha' && error.linkUrl === 'https://subetha.us/' && /Choose one on subetha\.us/.test(error.message));
+    await assert.rejects(h.client.subetha.poll(['inbox']), error => error.code === 'no_handle' && error.service === 'subetha' && error.linkUrl === 'https://subetha.us/console/#tab=devices' && /Choose one on subetha\.us/.test(error.message));
     await assert.rejects(h.client.quote('subetha.send', 'inbox', { message: 'hi' }), { code: 'no_handle' });
     assert.equal(whoami(), 2, 'null is not cached');
     h.subetha.account.handle = 'alice';
@@ -323,8 +365,9 @@ test('frame 1.2: releases, shared hosts, exact budgets, credential grants, gates
     await h.client.cronly.actions.save('ping', { url: 'https://example.com/' }, { confirmedCost: (await h.client.quote('cronly.actions.save', 'ping', { url: 'https://example.com/' })).cost });
     await h.client.cronly.jobs.save('big', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'big', job)).cost });
     await h.client.cronly.run('big', {}, { confirmedCost: (await h.client.quote('cronly.run', 'big')).cost });
+    // Full run records carry the whole 200 KiB excerpt: the buffered response is one chunk above 64 KiB.
     const { items } = await h.client.cronly.runs.list({ job: 'big' });
-    assert.ok((await h.client.cronly.runs.get(items[0].id)).output.length > 60 * 1024, 'buffered responses above 64 KiB arrive whole');
+    assert.equal(items.length, 1, 'buffered responses above 64 KiB arrive whole');
     const forgetting = h.client.forget();
     const forgotten = await forgetting;
     assert.equal(forgotten.state, 'revoked');

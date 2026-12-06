@@ -4,15 +4,38 @@ import { readResponse } from '../core/bytes.js';
 
 export const RESPONSE_LIMIT = 4 * 1024 * 1024;
 export const LINE_LIMIT = 64 * 1024;
-export const LINK_PAGES = Object.freeze({ cronly: 'https://cronly.org/', subetha: 'https://subetha.us/' });
+/** Each site's own pages, from its devicebasedauth.org discovery (`link_url`, `deposit_url`). Fixed here, never taken from a response. */
+export const LINK_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=devices', hashbin: 'https://hashbin.org/account#dba' });
+export const DEPOSIT_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=billing', hashbin: 'https://hashbin.org/deposit.html' });
 const HEADERS = ['Accept', 'Content-Type', 'Idempotency-Key', 'If-None-Match', 'Last-Event-ID', 'X-Dry-Run'];
-const LABELS = { cronly: 'cronly', subetha: 'subetha' };
-const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited' };
+const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin' };
+const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited', 503: 'unavailable' };
 const MESSAGES = {
   unauthorized: 'was not authorized. Connect again.', payment_required: 'needs more account balance.', forbidden: 'refused this request for this app.',
   not_found: 'has no such item.', conflict: 'reported a conflicting change. Refresh and try again.', too_large: 'refused an oversized request.',
-  rate_limited: 'is rate limiting requests. Try again shortly.', http: 'request failed.',
+  rate_limited: 'is rate limiting requests. Try again shortly.', unavailable: 'is temporarily unavailable. Try again later.', http: 'request failed.',
 };
+/** Fixed text for the machine codes sites send; anything else falls back to the status text. */
+const DETAILS = {
+  insufficient_balance: 'needs more account balance.', budget_day: "reached this job's daily budget.", budget_month: "reached this job's monthly budget.",
+  key_budget_day: "reached this app's daily spending limit.", key_budget_month: "reached this app's monthly spending limit.", spending_limit_exceeded: "reached this app's monthly spending limit.",
+  job_disabled: 'has this job paused. Resume it first.', overlap: 'is still running this job.', run_rate_limit: 'allows one manual run per minute for each job. Try again shortly.',
+  concurrency_limit: 'is running too many jobs at once. Try again shortly.', job_access_unavailable: "has no active devicebasedauth.org access for this job yet. Approve it first.",
+  job_creator_unknown: 'has no authorizing credential for this job. Save it again from this app.', unknown_action: "does not have this job's action. Save the action first.",
+  idempotency_conflict: 'already used this request for a different change.', resource_scoped_action: 'accepts only plain HTTP actions without variables or secrets from this app.',
+  blocked_destination: 'refused that destination address.', invalid_cron: 'refused that schedule.', cost_brake: 'paused spending for now. Try again later.',
+  online_required: 'needs an online devicebasedauth.org decision it cannot ask for yet.', online_decision_required: 'needs an online devicebasedauth.org decision it cannot ask for yet.',
+  dba_denied: 'was denied on devicebasedauth.org.', gate_pending: 'is waiting for your approval on devicebasedauth.org.', agent_not_allowed: 'refuses this request from an automated browser.',
+  max_cost_exceeded: 'would cost more than the confirmed price. Get a new price.', retention_cap: 'refused that retention period.', alias_taken: 'already has that name in use.',
+  trigger_limit: 'allows at most 100 triggers for each job.',
+};
+/** USD from integer micro-dollars in a response: the J8 `X-Cost-Microdollars` header first, then the named JSON fields. */
+export function costOf(headers, json, fields = ['cost_microdollars']) {
+  const header = usd(headers?.get?.('x-cost-microdollars') ?? undefined);
+  if (header !== null) return header;
+  for (const field of fields) { const value = usd(json?.[field]); if (value !== null) return value; }
+  return null;
+}
 
 const decodeJSON = (bytes, service) => {
   if (!bytes.length) return null;
@@ -20,21 +43,30 @@ const decodeJSON = (bytes, service) => {
   catch { throw new ServiceError('invalid_response', `${LABELS[service]} sent an invalid response.`, { service }); }
 };
 /** Maps an HTTP error to fixed text. Only short machine codes are read from the body. */
-export function httpError(service, status, json) {
+export function httpError(service, status, json, headers) {
   const code = typeof json?.code === 'string' ? json.code : typeof json?.error === 'string' ? json.error : '';
   const label = LABELS[service];
+  // A failed metered request may still be charged; the caller records `cost`.
+  const cost = costOf(headers, json);
   if (code === 'account_not_linked' || json?.reason === 'account_not_linked') {
     const error = new ServiceError('not_linked', `Your devicebasedauth.org account is not linked to ${label}. Link it on ${label}, then try again.`, { service, status });
-    error.linkUrl = LINK_PAGES[service]; return error;
+    error.linkUrl = LINK_PAGES[service]; if (cost !== null) error.cost = cost; return error;
   }
   const kind = STATUS_CODES[status] ?? 'http';
-  const error = new ServiceError(kind, `${label} ${MESSAGES[kind]} (HTTP ${status})`, { service, status });
-  if (/^[a-z_]{1,64}$/.test(code)) error.detail = code;
+  const detail = /^[a-z_]{1,64}$/.test(code) ? code : null;
+  const error = new ServiceError(kind, `${label} ${(detail && DETAILS[detail]) || MESSAGES[kind]} (HTTP ${status})`, { service, status });
+  if (detail) error.detail = detail;
+  if (cost !== null) error.cost = cost;
+  if (status === 402) {
+    error.depositUrl = DEPOSIT_PAGES[service];
+    const required = usd(json?.required_microdollars) ?? usd(json?.needed_microdollars);
+    if (required !== null) error.required = required;
+  }
   return error;
 }
 
 export function createTransport({ frame, timeout = 30000 }) {
-  async function send({ service, method = 'GET', path, query, body, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT }) {
+  async function send({ service, method = 'GET', path, query, body, raw, contentType, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT }) {
     const info = SERVICES[service];
     if (!info || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new ServiceError('config', 'Invalid service request.');
     const url = new URL(path, info.origin);
@@ -47,6 +79,11 @@ export function createTransport({ frame, timeout = 30000 }) {
     for (const [name, value] of Object.entries(headers)) { if (!HEADERS.includes(name)) throw new ServiceError('config', 'Invalid service request header.'); outgoing[name] = String(value); }
     let text;
     if (body !== undefined) { text = JSON.stringify(body); outgoing['Content-Type'] = 'application/json'; }
+    // Raw bytes (HashBin content) with the caller's content type.
+    else if (raw !== undefined) {
+      if (!(raw instanceof Uint8Array) || typeof contentType !== 'string' || !/^[\x21-\x7e][\x20-\x7e]{0,254}$/.test(contentType)) throw new ServiceError('config', 'Invalid service request body.');
+      text = raw; outgoing['Content-Type'] = contentType;
+    }
     const signals = [signal, stream ? null : AbortSignal.timeout(timeout)].filter(Boolean);
     const combined = signals.length ? AbortSignal.any(signals) : undefined;
     const response = await frame.request({ method, url: url.href, headers: outgoing, body: text, stream, signal: combined });
@@ -58,7 +95,7 @@ export function createTransport({ frame, timeout = 30000 }) {
       if (combined?.aborted) throw combined.reason;
       throw new ServiceError('response_too_large', `${LABELS[service]} sent too much data.`, { service });
     }
-    if (!response.ok) { let json = null; try { json = decodeJSON(bytes, service); } catch {} throw httpError(service, response.status, json); }
+    if (!response.ok) { let json = null; try { json = decodeJSON(bytes, service); } catch {} throw httpError(service, response.status, json, response.headers); }
     return { status: response.status, headers: response.headers, json: decodeJSON(bytes, service) };
   }
   return Object.freeze({ send });
@@ -88,7 +125,7 @@ export async function* ndjson(response, { service, maxLine = LINE_LIMIT } = {}) 
 function parseLine(line, service) {
   try { return JSON.parse(line); } catch { throw new ServiceError('invalid_response', `${LABELS[service]} sent an invalid message.`, { service }); }
 }
-/** USD from integer micros: cronly `cost_microdollars`, subetha `x-cost-micros` / `estimate_usd_micros`. */
+/** USD from integer micro-dollars (J8 `*_microdollars`, subetha `x-cost-micros` / `estimate_usd_micros`). */
 export function usd(micros) {
   const value = typeof micros === 'string' && /^\d{1,15}$/.test(micros) ? Number(micros) : micros;
   return Number.isSafeInteger(value) && value >= 0 ? value / 1e6 : null;
