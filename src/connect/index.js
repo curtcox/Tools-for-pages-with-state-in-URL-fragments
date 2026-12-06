@@ -19,12 +19,14 @@ export { ServiceError } from './errors.js';
 export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS, REQUEST_STATES, GATE_STATES } from './dba.js';
 export { PENDING_STATES, PENDING_LIMIT, requestDigest } from './gated.js';
 export { NOTJUSTME_ORIGIN, REQUEST_STATES as NOTJUSTME_STATES } from './notjustme.js';
+export { createP2pmfaHandoffs, P2PMFA_ORIGIN, p2pmfaCID } from './p2pmfa.js';
 export { PUSH_MESSAGES, parseHandover } from './push.js';
 export { createConnectPanel } from './ui/consent.js';
 export { createPendingList } from './ui/pending.js';
 export { createJobsPanel } from './ui/jobs.js';
 export { createMessagesPanel } from './ui/messages.js';
 export { createRequestsPanel } from './ui/requests.js';
+export { createP2pmfaNotice } from './ui/p2pmfa.js';
 
 /** Grants requested from the frame: per-app namespaces, the app's actions, the monthly cap. */
 export function servicesGrants(services) {
