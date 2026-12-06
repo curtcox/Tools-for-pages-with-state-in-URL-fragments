@@ -12,11 +12,14 @@ const REQUEST_HEADERS = ['accept', 'content-type', 'idempotency-key', 'if-none-m
 const RESPONSE_HEADERS = ['content-type', 'content-length', 'etag', 'retry-after'];
 const MONEY = ['x-cost-microdollars', 'x-balance-microdollars'];
 // Each site's CORS `Access-Control-Expose-Headers` for DBA callers.
-const EXPOSED = { 'cronly.org': ['x-next-before', 'x-next-cursor', ...MONEY], 'subetha.us': [...MONEY, 'x-cost-micros', 'x-message-id', 'x-duplicate', 'retry-after'], 'hashbin.org': MONEY };
+const EXPOSED = { 'cronly.org': ['x-next-before', 'x-next-cursor', ...MONEY], 'subetha.us': [...MONEY, 'x-cost-micros', 'x-message-id', 'x-duplicate', 'retry-after'], 'hashbin.org': MONEY, 'notjustme.us': [] };
 // Each site's preflight `Access-Control-Allow-Headers` beyond the frame's own. A header outside it fails the preflight: network_error.
-const PREFLIGHT = { 'cronly.org': ['accept', 'content-type', 'idempotency-key'], 'subetha.us': ['accept', 'content-type', 'idempotency-key', 'x-dry-run'], 'hashbin.org': ['accept', 'content-type'] };
+// notjustme.us: as its STATUS K1 asks; today it answers no preflight at all.
+const PREFLIGHT = { 'cronly.org': ['accept', 'content-type', 'idempotency-key'], 'subetha.us': ['accept', 'content-type', 'idempotency-key', 'x-dry-run'], 'hashbin.org': ['accept', 'content-type'], 'notjustme.us': ['accept', 'content-type', 'idempotency-key'] };
 const MESSAGES = { gate_not_ready: 'Gate not ready.', gate_mismatch: 'Gate mismatch.', gate_unknown: 'Unknown gate request.', unknown_type: 'Unknown message type.', limit_exceeded: 'Limit exceeded.', not_connected: 'Not connected.', forbidden_destination: 'Forbidden destination.', forbidden_header: 'Forbidden header.', forbidden_action: 'Forbidden action.', invalid_manifest: 'Invalid manifest.', consent_declined: 'Consent declined.', network_error: 'Network error.', response_too_large: 'Response too large.', aborted: 'Aborted.' };
-export const AUDIENCE_ORIGINS = { 'cronly.org': 'https://cronly.org', 'subetha.us': 'https://subetha.us', 'hashbin.org': 'https://hashbin.org' };
+export const AUDIENCE_ORIGINS = { 'cronly.org': 'https://cronly.org', 'subetha.us': 'https://subetha.us', 'hashbin.org': 'https://hashbin.org', 'notjustme.us': 'https://notjustme.us' };
+/** App manifests (frame 1.1+) name only devicebasedauth.org's first-party siblings (spec/app-manifest.md); plain grants may name any registered audience. */
+const SIBLINGS = ['cronly.org', 'subetha.us', 'hashbin.org'];
 const SHARED = ['github.io', 'gitlab.io', 'codeberg.page', 'bitbucket.io', 'srht.site', 'sharepoint.com', 'googleusercontent.com'];
 const shared = hostname => SHARED.some(base => hostname === base || hostname.endsWith('.' + base));
 const plainText = (value, max) => typeof value === 'string' && value.trim() && value.length <= max && !/[\p{Cc}\p{Cf}]/u.test(value);
@@ -56,7 +59,7 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     if (candidate && (data.grants !== undefined || candidate.dba_app !== 1 || !candidate.origins?.includes(embedder) || !Array.isArray(candidate.grants) || !candidate.grants.length || candidate.grants.length > 3
       || !micro(candidate.budget_usd_per_month) || !plainText(candidate.name, 100) || !plainText(candidate.purpose, 1000) || new TextEncoder().encode(JSON.stringify(candidate)).length > 8192
       || Object.keys(candidate).some(k => !['dba_app', 'name', 'origins', 'purpose', 'grants', 'budget_usd_per_month'].includes(k))
-      || candidate.grants.some(g => !AUDIENCE_ORIGINS[g?.aud] || !micro(g.budget_usd_per_month) || Object.keys(g).some(k => !['aud', 'actions', 'resources', 'budget_usd_per_month'].includes(k))))) return fail('invalid_manifest');
+      || candidate.grants.some(g => !SIBLINGS.includes(g?.aud) || !micro(g.budget_usd_per_month) || Object.keys(g).some(k => !['aud', 'actions', 'resources', 'budget_usd_per_month'].includes(k))))) return fail('invalid_manifest');
     const requested = candidate ? candidate.grants.map(g => ({ audience: g.aud, actions: g.actions, ...(g.resources ? { resources: g.resources } : {}), limits: { spend_usd_per_month: g.budget_usd_per_month } })) : data.grants;
     if (!Array.isArray(requested) || !requested.length || requested.length > 16) return fail('limit_exceeded');
     for (const g of requested) {
@@ -70,7 +73,9 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     // Declining: the frame hides its panel (in decide), then reports the error, then the status.
     if (!await decide('consent')) { state = credential ? 'active' : 'none'; fail('consent_declined'); return status(); }
     // The owner may approve fewer sites than requested (tests set `approveOnly`).
-    const approved = core.approveOnly ? requested.filter(g => core.approveOnly.includes(g.audience)) : requested;
+    // …and narrow a grant to chosen resources (tests set `narrow`, e.g. { 'notjustme.us': ['secret:sec_…'] }).
+    const approved = (core.approveOnly ? requested.filter(g => core.approveOnly.includes(g.audience)) : requested)
+      .map(g => core.narrow?.[g.audience] ? { ...g, resources: [...core.narrow[g.audience]] } : g);
     activeManifest = structuredClone(candidate); credential = `fake-dba-credential-${randomId()}`; grants = structuredClone(approved); expires = Math.floor(Date.now() / 1000) + 30 * 86400; state = 'active';
     connected();
   }

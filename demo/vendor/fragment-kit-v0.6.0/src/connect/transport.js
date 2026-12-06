@@ -9,7 +9,7 @@ export const LINE_LIMIT = 64 * 1024;
 export const LINK_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=devices', hashbin: 'https://hashbin.org/account#dba' });
 export const DEPOSIT_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=billing', hashbin: 'https://hashbin.org/deposit.html' });
 const HEADERS = ['Accept', 'Content-Type', 'Idempotency-Key', 'If-None-Match', 'Last-Event-ID', 'X-Dry-Run'];
-const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin' };
+const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
 const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited', 503: 'unavailable' };
 const MESSAGES = {
   unauthorized: 'was not authorized. Connect again.', payment_required: 'needs more account balance.', forbidden: 'refused this request for this app.',

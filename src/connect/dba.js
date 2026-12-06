@@ -234,6 +234,12 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     get storage() { return session?.storage ?? null; },
     /** Audiences the current credential names; null before any status. The owner may grant fewer than asked. */
     get audiences() { return REQUEST_STATES.includes(status?.state) ? [...status.audiences] : null; },
+    /** The resources the approved grant for `audience` names; null before any status, [] for the whole account. */
+    resources(audience) {
+      if (!REQUEST_STATES.includes(status?.state)) return null;
+      const grant = status.grants.find(g => g.audience === audience);
+      return grant ? [...grant.resources] : null;
+    },
     /** Never creates a frame: without a session the state is `none`. */
     async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
     connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
