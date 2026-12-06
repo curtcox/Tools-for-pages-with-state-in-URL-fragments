@@ -24,6 +24,12 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
   const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '_', full: TOPIC_NAME });
   const can = action => { if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for subetha ${action} access.`, { service: SERVICE }); };
   let handle = null;
+  // Live subscriptions waiting for a topic to exist; this app's own send to it wakes them at once.
+  const waiting = new Map();
+  function watch(list, wake) {
+    for (const one of list) { if (!waiting.has(one)) waiting.set(one, new Set()); waiting.get(one).add(wake); }
+    return () => { for (const one of list) { waiting.get(one)?.delete(wake); if (!waiting.get(one)?.size) waiting.delete(one); } };
+  }
   const cost = result => costOf(result.headers, null) ?? usd(result.headers.get('x-cost-micros'));
   async function call(request) {
     try { const result = await transport.send({ service: SERVICE, ...request }); paid.record(cost(result)); return result; }
@@ -129,17 +135,18 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     async send(name, value, { confirmedCost, signal } = {}) {
       can('publish'); const body = content(value);
       const reservation = paid.reserve('subetha.send', [name, value], confirmedCost);
-      let response;
+      let response, target;
       // One idempotency key per confirmed send: a retried request is answered as a duplicate, not charged again.
-      try { response = await transport.send({ service: SERVICE, method: 'POST', path: '/', body: { topic: await topic(name, signal), ...body }, headers: { 'Idempotency-Key': crypto.randomUUID() }, signal }); }
+      try { target = await topic(name, signal); response = await transport.send({ service: SERVICE, method: 'POST', path: '/', body: { topic: target, ...body }, headers: { 'Idempotency-Key': crypto.randomUUID() }, signal }); }
       catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
       reservation.settle(cost(response));
+      for (const wake of [...(waiting.get(target) ?? [])]) wake();
       const id = response.headers.get('x-message-id') ?? response.json?.id;
       return Object.freeze({ id: typeof id === 'string' && MESSAGE_ID.test(id) ? id : null, duplicate: response.headers.get('x-duplicate') === '1' });
     },
     /**
      * Catches up each topic from its last seen message, then streams new ones (NDJSON over fetch through the frame).
-     * Topics subetha has not seen yet are checked again every minute and joined once they exist.
+     * Topics subetha has not seen yet are checked again every minute, or as soon as this app sends to one, and joined once they exist.
      * Resolves when `signal` aborts or the stream ends.
      */
     async subscribe(list, { since: from, signal, onMessage, ...filter } = {}) {
@@ -151,10 +158,14 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
         const { present } = await catchUp(full, { since: start, signal, query, onMessage });
         start = undefined;
         if (signal?.aborted) return;
-        if (!present.length) { await sleep(retryMs, signal); continue; }
         const controller = new AbortController();
         const stop = () => controller.abort();
         signal?.addEventListener('abort', stop, { once: true });
+        const unwatch = watch(full.filter(one => !present.includes(one)), stop);
+        if (!present.length) {
+          try { await sleep(retryMs, controller.signal); } finally { unwatch(); signal?.removeEventListener('abort', stop); }
+          continue;
+        }
         // While some topics are still unknown, restart the stream after a while so they can join.
         const timer = present.length < full.length ? setTimeout(stop, retryMs) : null;
         try {
@@ -164,7 +175,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
         } catch (error) {
           if (signal?.aborted) return;
           if (!controller.signal.aborted && !missing(error)) throw error;
-        } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop); }
+        } finally { clearTimeout(timer); unwatch(); signal?.removeEventListener('abort', stop); }
       }
     },
     async poll(list, { since: from, signal, ...filter } = {}) {

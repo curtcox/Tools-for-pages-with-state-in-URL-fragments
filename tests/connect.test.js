@@ -264,6 +264,22 @@ test('subetha topics that do not exist yet: polls are empty and the live stream 
   } finally { h.close(); }
 });
 
+test('the app\'s own first send to a missing topic wakes a waiting live subscription at once', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const received = [], controller = new AbortController();
+    // Nothing exists yet: the subscription would otherwise wait the full minute before checking again.
+    const listening = h.client.subetha.subscribe(['inbox'], { signal: controller.signal, onMessage: m => received.push(m.message) });
+    await new Promise(r => setTimeout(r, 20));
+    const value = { message: 'first' };
+    await h.client.subetha.send('inbox', value, { confirmedCost: (await h.client.quote('subetha.send', 'inbox', value)).cost });
+    await new Promise(r => setTimeout(r, 40));
+    controller.abort(); await listening;
+    assert.deepEqual(received, ['first']);
+  } finally { h.close(); }
+});
+
 test('unlinked accounts and HTTP errors give typed, fixed-text errors', async () => {
   const h = await harness();
   try {
