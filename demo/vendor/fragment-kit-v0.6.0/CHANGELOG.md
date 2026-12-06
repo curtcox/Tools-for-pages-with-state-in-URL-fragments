@@ -2,6 +2,31 @@
 
 ## 0.6.0 — unreleased
 
+- Services follow devicebasedauth.org frame release 1.2 (`/frame/v1.2/`, now the default;
+  v1.1 stays accepted): its shared-host list, exact micro-dollar budgets, credential-form
+  grants, epoch-second expiry, one-chunk buffered bodies up to 4 MiB, requests while a gate
+  is pending, and `revoked` on forget. Per-site `budget.month` shares. A site the owner did
+  not approve fails before sending (`not_granted`).
+- cronly follows cronly main: `items` job lists with runtime state, the documented run
+  `result`, cursor paging, `actions.get`, integer µ$ budgets, idempotent paid calls and
+  stricter action checks. New `triggers.list/create/revoke` (URL and secret shown once).
+- subetha follows subetha main: priority and tags on send and as subscription filters,
+  read by `?id=`, `ack` with `via`, encrypted messages shown without text, topics that do
+  not exist yet joined once they do, and one-request Web Push registration. Push quotes
+  read the public price table.
+- **Contract change:** `sw-push.js` now acknowledges a delivered notification on click with
+  one credential-free `no-cors` POST, only to subetha's exact
+  `https://subetha.us/v1/hooks/webpush/ack` URL for that topic and id.
+- Balances: `services.balances()` (free, last reported) and `services.balance(service)`
+  (metered DBA account summary, needs `account:read`, which needs `wholeAccount`). A 402
+  is `payment_required` with each site's fixed deposit page.
+- HashBin through devicebasedauth.org (`services.hashbin`): uploads up to 1 MiB quoted from
+  HashBin's calculator and capped by `max_cost_cents`, with the CID verified locally, and
+  personal aliases (list, resolve, create, repoint). HashBin grants are account-wide.
+- `HashBinStore` loads the vendored HashBin SDK v0.6.0 by default (v0.4.0 stays vendored).
+  `@name` and `https://256t.us/@name` links resolve to a CID that is then loaded, verified
+  and linked; new `alias(input)`.
+
 - Modern service connections use DBA frame v1.1 composite app manifests with exact origins,
   per-site budgets and one combined monthly limit. The owner selects paid daily/hourly checks
   on DBA. Explicit legacy frame v1 URLs keep their grants-only behavior without fallback.

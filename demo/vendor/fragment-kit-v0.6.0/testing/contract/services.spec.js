@@ -124,8 +124,8 @@ test('a subetha account without a handle shows a link to choose one', async ({ p
   const popup = context.waitForEvent('page');
   await status.getByRole('button', { name: 'Open subetha.us to choose a handle' }).click();
   await popup;
-  // The click opens subetha.us itself (intercepted here, so nothing leaves the machine).
-  await expect.poll(() => probe.live).toEqual(['https://subetha.us/']);
+  // The click opens subetha's own console (intercepted here, so nothing leaves the machine).
+  await expect.poll(() => probe.live).toEqual(['https://subetha.us/console/']);
   await fakeFrame(page).evaluate(() => { window.fakeServices['subetha.us'].account.handle = 'alice'; });
   await messages.getByRole('button', { name: 'Catch up' }).click();
   await expect(status).toHaveText('0 new messages.');

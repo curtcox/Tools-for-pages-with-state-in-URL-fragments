@@ -55,7 +55,8 @@ and inline bytes (up to 64 bytes) or SHA-512 digest.
 
 ## HashBin
 
-Construct `new HashBinStore({config,type})`. `init()` loads the vendored SDK;
+Construct `new HashBinStore({config,type})`. `init()` loads the vendored SDK
+(v0.6.0 by default; v0.4.0 stays vendored for an explicit `loadSDK`);
 an empty client ID disables saving with “HashBin saving needs a registered client
 ID.” Never invent a client ID. Transactions use app-prefixed session storage;
 credential persistence is disabled. Token APIs are not part of the kit contract.
@@ -73,6 +74,14 @@ return the snapshot on cancellation as well as success. Original transaction byt
 `getSnapshot`, `getFingerprint`, `onLoad`, `onSaved`, `container`. Call
 `cancelLoad()` on edits/navigation. Explicit loads must never ask to replace a
 draft. `published(hash)` handles the redirect restoration.
+
+HashBin names (`@name`, `https://256t.us/@name`, `https://256t.us/a/@name`; `alias(input)`
+returns the lowercase name or null) are mutable. `store.resolve(input)` returns the CID for a
+CID, saved link or name; a name is resolved anonymously at
+`https://hashbin.org/api/aliases/<name>/resolve` (credentials omitted, response bounded to
+4 KiB), so only global names resolve there. The panel then loads, verifies and links the
+document by that CID, never by the name. Expired (410), suspended (451) and unknown names fail
+visibly.
 
 ## QR and sharing
 
@@ -293,31 +302,44 @@ CI. Live evidence names browsers actually run and records spend separately.
 ## Services (opt-in, unreleased)
 
 The plan is `todo/services_plan.md` (Slice A); the frame protocol is
-devicebasedauth.org's `spec/frame.md` (v1). Live use needs that frame (A1),
-cronly's job-scoped lists and run reads (A2) and subetha's namespace resources
-and `subetha:notify` (A3); the kit is tested against fakes.
+devicebasedauth.org's `spec/frame.md` (protocol v1, release 1.2). The kit follows the
+main branches of cronly, subetha and hashbin.org and is tested against fakes of them;
+a site that has not deployed its main branch yet may refuse the newer requests.
 
 Import `src/connect/index.js` explicitly; the ordinary kit entry never imports it.
 Without `config.services`, no services controls, frame, popup, notification prompt,
 push subscription or request are created. Loading a link never contacts
-devicebasedauth.org (DBA), cronly or subetha, and never schedules, runs, sends or
-subscribes. A document may carry a job definition or message draft; only an
+devicebasedauth.org (DBA), cronly, subetha or hashbin.org, and never schedules, runs,
+sends, uploads or subscribes. A document may carry a job definition or message draft; only an
 explicit user action applies it (`jobsPanel.load(definition)` fills the editor only).
 
 `config.services` is validated by `validateServicesConfig`; invalid configuration
 throws `ServiceError` code `config`. `dba.frame` must be exactly
-`https://devicebasedauth.org/frame/v1.1/` (or an HTTP loopback URL for development).
+`https://devicebasedauth.org/frame/v1.2/` (the default), `/frame/v1.1/` (same protocol),
+or an HTTP loopback URL for development.
 An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
 it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),
-`namespaces`, `wholeAccount` and `actions`. cronly actions are a subset of `read`,
-`run`, `change`; `prose` and `secrets:write` are refused. subetha actions are a
-subset of `publish`, `subscribe`, `notify`; `notify` needs `subscribe` and
-`subetha.push` (`{notification:'generic'|'text'}`, default `generic`).
+`namespaces`, `wholeAccount`, `actions` and an optional `budget:{month}` share (at most
+`services.budget.month`). cronly actions are a subset of `read`, `run`, `change`,
+`account:read`; `prose` and `secrets:write` are refused. subetha actions are a
+subset of `publish`, `subscribe`, `notify`, `account:read`; `notify` needs `subscribe` and
+`subetha.push` (`{notification:'generic'|'text'}`, default `generic`). DBA applies a
+grant's resources to every action in it and a manifest holds one grant per site, so
+`account:read` needs `wholeAccount:true`; a whole-account subetha grant that holds it
+names no resources and reaches every topic the account can.
+`hashbin` takes `routes`, `actions` (a subset of `content:write`, `aliases:read`,
+`aliases:write`, `aliases:purchase`, `account:read`; `aliases:purchase` needs
+`aliases:read`), `retentionMonths` (1–120, default 1) and `budget`. HashBin ignores grant
+resources, so its grant always covers the whole HashBin account and it takes no
+namespaces; the consent dialog says so. At least one of the three services is required.
 `deployments` maps exact HTTPS deployment bases to `{dba?:boolean}` with the same
 longest-match rule as AI; unmatched deployments get no services. `dba` defaults to
-`false` on shared hosts (`*.github.io`) and `true` elsewhere. `budget` takes `day`
-and `month` USD caps; the month cap is also each grant's `spend_usd_per_month`.
+`false` on the frame's shared hosts (`SHARED_HOSTS`: github.io, gitlab.io, codeberg.page,
+bitbucket.io, srht.site, sharepoint.com, googleusercontent.com and their subdomains) and
+`true` elsewhere. `budget` takes `day` and `month` USD caps with at most six decimals
+(DBA budgets are exact micro-dollars); a site's share, else the month cap, is its grant's
+`spend_usd_per_month`.
 `services.purpose` optionally supplies 1–1,000 plain-text characters for composite consent.
 Modern connections send one `dba_app:1` manifest: the app name, actual deployment origin, purpose,
 the declared per-site grants and monthly shares, and `budget.month` as the combined limit.
@@ -328,8 +350,8 @@ The combined limit can lag by 24 hours with daily checks or during upstream fail
 per-site caps and the kit's local day/month guard still apply independently. Monitoring costs
 are separate: DBA charges its published check price plus each site's normal read fee.
 DBA shows link status/balances and these costs at approval; joined sharing must be enabled first.
-`describe().manifest` is the exact manifest that will be sent; creation and description stay
-network-free. `servicesManifest` exports the same pure conversion for tooling.
+`describe().manifest` is the exact manifest that will be sent (at most 8 KiB, else code
+`config`); creation and description stay network-free. `servicesManifest` exports the same pure conversion for tooling.
 There is no fallback between routes; a failed route shows its error.
 
 Namespaces default to `[config.slug]` and match
@@ -350,11 +372,16 @@ Separators that never occur inside a namespace keep `pages` from matching
 
 `await createServices({config,type,href?,budget?,storage?})` exposes `available`,
 `reason`, `describe`, `status`, `connect`, `disconnect`, `forget`, `quote`,
-`budget`, `cronly`, `subetha`, `push`, `destroy`. Creation does no network work
+`balances`, `balance`, `budget`, `cronly`, `subetha`, `hashbin`, `push`, `destroy`.
+`status().connected` is true while the frame reports `active` or `gate_pending` (it accepts
+requests while DBA waits for a gate decision); `forget()` resolves with state `revoked`.
+The owner may approve fewer sites than asked; a request to a site the credential does not
+name fails before sending with code `not_granted`. Creation does no network work
 and creates no frame; `status()` never creates one. The frame is created on the
 first `connect({consented:true})`, which must follow the consent dialog from a
 user action. `describe()` gives what that dialog lists: exact service origins,
-the namespaces, the actions, the budget and that requests go through DBA.
+the namespaces, the actions, the budget, which balances may be read and that requests go
+through DBA.
 Recovery deployments show why services are unavailable; an app that enables DBA
 there gets the shared-origin warning. `createConnectPanel`, `createJobsPanel` and
 `createMessagesPanel` (with `src/connect/ui/connect.css`) are the text-only UI.
@@ -373,47 +400,86 @@ ledger); the client caches the handle after the first success. `{handle:null}`
 yields a typed `no_handle` error with `linkUrl`, and the UI opens subetha.us
 from a click so the user can choose one; null is not cached.
 
-`services.cronly` exposes `jobs.list()` (`GET /api/jobs?prefix=<ns>--`),
-`jobs.get(name)`, `jobs.save(name,definition,{confirmedCost})`,
-`jobs.pause(name,{confirmedCost})`, `jobs.resume(name,{confirmedCost})`,
-`jobs.remove(name,{confirmedCost})`, `actions.save(name,httpAction,{confirmedCost})`,
-`run(name,input,{confirmedCost})`, `runs.list({job?,before?,status?})`,
-`runs.get(id)` and `explainCron(text,{timezone?})`. A job definition is cronly's
-(`action`, `cron`, `timezone`, `overlap`, `missed`, `retries`, `enabled`,
-`budget`) and names a namespaced action; actions are HTTPS `http` actions only.
-`services.subetha` exposes `send(name,{title?,message},{confirmedCost})`,
-`subscribe(names,{since?,signal,onMessage})` (NDJSON over fetch through the
-frame), `poll(names,{since?})`, `get(name,id)` (a poll of that topic, since
-devices have no read-by-id) and `ack(name,id)`. The last seen message id per
-topic is kept in prefixed localStorage so opening the app catches up.
+`services.cronly` exposes `jobs.list()` (`GET /api/jobs?prefix=<ns>--`, items with
+`runtime {nextFire, paused, lastOutcome}`), `jobs.get(name)`,
+`jobs.save(name,definition,{confirmedCost})`, `jobs.pause|resume|remove(name,{confirmedCost})`,
+`actions.get(name)`, `actions.save(name,httpAction,{confirmedCost})`,
+`run(name,input,{confirmedCost})`, `runs.list({job?,status?,cursor?})` (→
+`{items, nextCursor, summary}`), `runs.get(id)` (cronly's documented `result`: output type,
+text, content type, truncation, console, error), `triggers.list(name)`,
+`triggers.create(name,{rate?,verify?},{confirmedCost})`, `triggers.revoke(name,id,{confirmedCost})`
+and `explainCron(text,{timezone?})`. A job definition is cronly's (`action`, `cron`,
+`timezone`, `overlap`, `missed`, `retries`, `enabled`, `budget` in USD, sent as integer
+micro-dollars) and names a namespaced action; actions are HTTPS `http` actions only, with
+cronly's body, header and status-range limits checked first; `{{var.}}`/`{{secret.}}`
+need whole-account access. Scheduled runs are bound to the credential that saved the job.
+A new trigger's URL and verification secret are returned once, shown once, never stored.
+`services.subetha` exposes `send(name,{title?,message,priority?,tags?},{confirmedCost})`
+(→ `{id, duplicate}`), `subscribe(names,{since?,tags?,tagsAny?,priority?,signal,onMessage})`
+(NDJSON over fetch through the frame), `poll(names,{since?,…filters})`, `get(name,id)`
+(`?id=`, null when gone) and `ack(name,id,{via?})` (`{acked:false}` when the message has
+expired). Encrypted messages arrive with `encrypted:true` and no text. A topic subetha
+has not seen yet answers 404: polls treat it as empty and a live subscription joins it
+once it exists (checked every minute). The last seen message id per topic is kept in
+prefixed localStorage so opening the app catches up.
 
-Every paid call (cronly saves, pause, resume, remove and run; subetha send;
-turning on push) is quoted first with `services.quote(operation,...args)`, which
-sends the same request as a dry run (cronly `dry_run=1`, subetha
-`X-Dry-Run: 1`). The call needs a `confirmedCost` of at least that quote for the
+`services.hashbin` uploads at most 1 MiB through the frame (larger documents use
+`HashBinStore`): `publish(bytesOrText,{contentType?,retentionMonths?,confirmedCost})` →
+`{cid, size, expiresAt, cost, extended}`. The CID is computed locally first and HashBin's
+answer must match it (else `invalid_response`). Uploading bytes HashBin already holds extends
+their retention and is charged again (`extended:true`). `aliases.list()` (personal aliases,
+`changesLeft`, `monthlyPrice`), `aliases.resolve(name)` (→ `{cid, source}`),
+`aliases.create(name,cid,{months?,confirmedCost})` (12 months by default, with a fresh
+`request_id`) and `aliases.point(name,cid)` (free, but counted toward HashBin's 100 changes
+a day). Alias names follow HashBin's grammar and are refused before sending otherwise.
+
+`services.balances()` returns the last balance each site reported on an ordinary reply
+(`X-Balance-Microdollars` or `balance_microdollars`; free, possibly stale or absent).
+`services.balance(service)` reads that site's DBA account summary (one metered request,
+needs that site's `account:read`) → `{balance, held, spentToday, spentMonth, caps, status, asOf}`.
+
+Every paid call (cronly saves, pause, resume, remove, run and trigger changes; subetha
+send; HashBin publish and alias purchase) is quoted first with
+`services.quote(operation,...args)`. cronly and subetha quote by sending the same request
+as a dry run (cronly `?dry_run=1`, subetha `X-Dry-Run: 1`) and return the J8
+`price_microdollars`, `sufficient` and balance. HashBin has no dry run (a `dry_run` query
+would upload and charge), so its publish quote comes from its public calculator
+(`POST /api/payments/calculate`; 64 bytes or less is inline and free) and every upload
+carries the confirmed price as `max_cost_cents`, which HashBin enforces before charging
+(409 `max_cost_exceeded`); alias quotes come from the alias list's monthly price. Paid cronly
+and subetha requests carry an `Idempotency-Key`; HashBin's preflight allows neither that nor
+`X-Dry-Run`, and neither is sent. Turning on push has no per-call charge; its quote reads
+subetha's public price table and shows the ongoing per-message and per-day prices. The call needs a `confirmedCost` of at least that quote for the
 same operation and arguments (one confirmation per quote, valid ten minutes,
 else code `quote_required`), and reserves it against the kit budget (the
 `src/ai/budget.js` ledger, key `<prefix>:services:budget`) before sending (else
 code `budget`). Reads are not quoted; a cost they report is recorded. The ledger
 is a guard; the DBA grant's `spend_usd_per_month` and the services' own caps
-enforce. Responses are bounded before decoding (4 MiB, 64 KiB per NDJSON line,
-64 KiB of run output). Job results, messages and push payloads are untrusted
+enforce. A 402 (or HashBin's 400 `insufficient_balance`) is code `payment_required` with
+`depositUrl` (each site's fixed deposit page, never taken from a response) and `required`.
+Responses are bounded before decoding (4 MiB, 64 KiB per NDJSON line, 64 KiB of run
+result text). Job results, messages and push payloads are untrusted
 text: rendered as text, never HTML, never run, never navigated to, and applied
 to a document only by explicit action. Errors never echo response bodies.
 
 `services.push` exposes `status()`, `quote(names)` (also
 `services.quote('subetha.push.enable',names)`), `enable({names,confirmedCost})`,
-`disable()` and `onOpen(callback)`. `enable` must be called synchronously in a
+`disable()`, `refresh()` and `onOpen(callback)`. `enable` must be called synchronously in a
 click: it requests notification permission and reserves the budget before any
 await, then reads subetha's VAPID key, subscribes the app's own service worker,
-and registers a device-owned `webpush` endpoint subscribed to those topics
-through the frame (`subetha:notify`). Only the endpoint id and topic names are
-stored, in prefixed localStorage. `disable` unsubscribes and deletes the
-endpoint. Apps import `src/offline/sw-push.js` after `sw-core.js`, optionally
+and registers a `webpush` endpoint and its topics in one `POST /v1/endpoints` through the
+frame (`subetha:notify`); deselected topics are unsubscribed, and an endpoint subetha reused
+is never deleted. Only the endpoint id and topic names are stored, in prefixed localStorage.
+`disable` unsubscribes and deletes the endpoint (404 counts as done); `refresh` reconciles
+the stored topics with subetha's list. Apps import `src/offline/sw-push.js` after `sw-core.js`, optionally
 setting `self.FragmentKitPushConfig = {notification, appName}`. It holds no
 credentials and never contacts the frame. It shows text-only notifications (no
-icon, image, actions or message URLs; `generic` shows only the topic), and on
-click focuses or opens the app at its scope root and hands over only
+icon, image, actions or message URLs; `generic` shows only the topic, as does any
+encrypted message), and on click focuses or opens the app at its scope root. On that click
+it also acknowledges delivery: if the payload's `ack_url` is exactly
+`https://subetha.us/v1/hooks/webpush/ack` with that message's topic and id and a 22-character
+token, the worker sends one credential-free `no-cors` POST to it (no referrer, no cookies,
+`keepalive`); any other URL is ignored. It and hands over only
 `{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
 `onOpen` receives `{name, id}`; the page then fetches and acks the message.
 iOS delivers Web Push only to installed web apps.

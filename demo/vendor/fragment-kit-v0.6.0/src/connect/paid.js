@@ -15,11 +15,12 @@ export function createPaid({ budget, now = () => Date.now() }) {
     catch (error) { throw new ServiceError('budget', 'Services budget reached. Increase the cap or wait for it to reset.', { cause: error }); }
   }
   return Object.freeze({
-    remember(operation, args, cost) {
+    /** `extra` may carry the site's J8 `sufficient` flag and `balance` (USD), shown before confirmation. */
+    remember(operation, args, cost, { sufficient = null, balance = null, ...extra } = {}) {
       if (!Number.isFinite(cost) || cost < 0) throw new ServiceError('invalid_response', 'The service did not return a price.');
       if (quotes.size > 256) quotes.delete(quotes.keys().next().value);
       quotes.set(key(operation, args), { cost, at: now() });
-      return Object.freeze({ operation, cost, currency: 'USD' });
+      return Object.freeze({ operation, cost, currency: 'USD', ...(typeof sufficient === 'boolean' ? { sufficient } : {}), ...(Number.isFinite(balance) ? { balance } : {}), ...extra });
     },
     /** Must be called before any await in the paid method, so the reservation precedes the request. */
     reserve(operation, args, confirmedCost) {

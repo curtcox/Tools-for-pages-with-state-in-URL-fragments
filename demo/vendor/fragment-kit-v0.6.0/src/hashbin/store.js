@@ -1,5 +1,5 @@
 import { bytes, bounded, decode64, readResponse, text } from '../core/bytes.js';
-import { cid, cidLength, isCID, verify } from '../core/cid.js';
+import { alias, cid, cidLength, isCID, verify } from '../core/cid.js';
 import { createDocuments } from '../core/envelope.js';
 import { createStorage } from '../core/storage.js';
 import { redirectUri } from '../core/config.js';
@@ -10,7 +10,7 @@ const DETACHED = Object.freeze(['library', 'revision', 'report']);
 export class HashBinStore {
   constructor({ config, type, clientId = config?.hashbinClientId, redirectUri: redirect,
     storage, transactionStorage, legacyStorage, fetchSource = (...args) => fetch(...args),
-    loadSDK = () => import('../../vendor/hashbin-sdk-v0.4.0.mjs'), timeout = 20000, timers = globalThis }) {
+    loadSDK = () => import('../../vendor/hashbin-sdk-v0.6.0.mjs'), timeout = 20000, timers = globalThis }) {
     Object.assign(this, { config, type, clientId, fetchSource, loadSDK, timeout, timers, legacyStorage });
     this.redirectUri = redirect ?? redirectUri(config);
     this.documents = createDocuments(type, config.maxBytes);
@@ -25,8 +25,27 @@ export class HashBinStore {
     })]); } finally { this.timers.clearTimeout(timer); }
   }
   cid(input) { return cid(input, this.config.allowedHosts); }
+  alias(input) { return alias(input); }
+  /**
+   * The CID for a CID, a saved link, or a HashBin alias (`@name`, `https://256t.us/@name`).
+   * Aliases are resolved anonymously, so only global names resolve; the result is a CID to pin.
+   */
+  async resolve(input) {
+    const direct = this.cid(input);
+    if (direct) return direct;
+    const name = this.alias(input);
+    if (!name) throw new Error('Enter a valid HashBin CID, saved link or @name.');
+    return this.bounded(async signal => {
+      const response = await this.fetchSource(`https://hashbin.org/api/aliases/${name}/resolve`, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+      if (!response.ok) throw new Error({ 404: `HashBin has no name @${name}.`, 410: `The HashBin name @${name} has expired.`, 451: `The HashBin name @${name} is suspended.` }[response.status] ?? `HashBin name lookup failed (HTTP ${response.status}).`);
+      let data;
+      try { data = JSON.parse(text(await readResponse(response, 4096))); } catch { throw new Error('HashBin sent an invalid name lookup.'); }
+      if (!isCID(data?.cid)) throw new Error('HashBin sent an invalid name lookup.');
+      return data.cid;
+    });
+  }
   async load(input) {
-    const value = this.cid(input);
+    const value = this.cid(input) ?? (this.alias(input) ? await this.resolve(input) : null);
     if (!value) throw new Error('Enter a valid HashBin CID or saved link.');
     const length = cidLength(value);
     if (length > this.config.maxBytes) throw new Error('Saved source exceeds the 5 MiB limit.');
@@ -68,6 +87,8 @@ export class HashBinStore {
   message(error) {
     if (error.message === 'access_denied') return 'The save was cancelled on HashBin.';
     if (error.message === 'Publish window closed.') return 'The HashBin window was closed before the save was approved.';
+    if (error.code === 'popup_severed') return 'The HashBin window lost its connection to this page, usually because of the page\'s Cross-Origin-Opener-Policy.';
+    if (error.message === 'Publish approval timed out.') return 'The save was not approved on HashBin in time. Try again.';
     return error.message;
   }
   async published(hash) {

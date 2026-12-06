@@ -1,6 +1,8 @@
 # Services: cronly and subetha through devicebasedauth.org first, then HashBin and direct routes
 
-Status 2026-11-28 (America/Chicago): **A0–A4 implemented and committed locally in each repository; nothing pushed, deployed, tagged or tested live.** Kit 0.6.0 is prepared, not released.
+Status 2026-12-06 (America/Chicago): **the kit's services entry point follows frame release 1.2, cronly main, subetha main and hashbin.org (uploads and personal aliases), tested against fakes only; committed locally on the kit's `main`, not pushed, tagged or tested live.** Kit 0.6.0 is prepared, not released. The sites' own deployment state is in `docs/implementation-status.md` and was not checked live.
+
+Status 2026-11-28 (America/Chicago): A0–A4 implemented and committed locally in each repository; nothing pushed, deployed, tagged or tested live.
 Revised from the 2026-11-22 plan. Remote state below was read on 2026-11-28 from each
 repository's local `main` (`STATUS.md`, README, docs and source). It was not checked
 live, and the services may have moved on since.

@@ -51,14 +51,16 @@ consumer metadata that participates in manifest versions, and generated CommonJS
 manifest support. Local validation passed 272 unit tests and 68 browser checks in
 Chromium, WebKit, Pixel 7 and iPhone 14. Remote rollout remains recorded separately.
 
-## Services (0.6.0 development, 2026-11-28)
+## Services (0.6.0 development, updated 2026-12-06)
 
-`src/connect/` (cronly and subetha through the devicebasedauth.org frame) and
+`src/connect/` (cronly, subetha and HashBin through the devicebasedauth.org frame) and
 `src/offline/sw-push.js` are implemented and tested locally against fakes only:
-a fake frame core, fake cronly and subetha services and a fake push path. No live
-service was called and nothing was spent. Live use waits on devicebasedauth.org's
-frame (services plan A1), cronly's job-scoped lists, run reads and quotes (A2) and
-subetha's namespace resources and `subetha:notify` (A3). subetha's
-`GET /v1/whoami` exists in subetha's local source (commit 9161d0d) but is not
-known to be deployed. 0.6.0
-is not tagged or published.
+a fake frame core that behaves like frame release 1.2, fakes of cronly main, subetha main
+and hashbin.org, and a fake push path. No live service was called and nothing was spent.
+
+Remote state, read on 2026-12-06 from each site's local `main` (in sync with its last
+fetched `origin/main`; not checked live from here): devicebasedauth.org and hashbin.org
+say pushes to `main` deploy. cronly's `STATUS.md` records automatic production deployment
+verified on 2026-12-06 (live `/health` matched `cee0340`). Whether subetha's latest `main`
+(endpoint registration with topics, push `ack_url`, `/v1/prices`, `/v1/dba/summary`) is
+deployed was not confirmed. 0.6.0 is not tagged or published.

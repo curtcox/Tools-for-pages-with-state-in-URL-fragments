@@ -1,15 +1,19 @@
 import { ServiceError } from './errors.js';
 
-export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.1/';
+export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.2/';
+/** Immutable frame releases with composite manifests (same protocol; 1.2 knows more shared hosts). */
+export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/frame/v1.1/', DBA_FRAME]);
 export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /** Exact service origins and DBA audiences. The frame enforces the same list. */
 export const SERVICES = Object.freeze({
-  cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change']) }),
-  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify']) }),
+  cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change', 'account:read']) }),
+  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify', 'account:read']) }),
+  hashbin: Object.freeze({ origin: 'https://hashbin.org', audience: 'hashbin.org', actions: Object.freeze(['content:write', 'aliases:read', 'aliases:write', 'aliases:purchase', 'account:read']) }),
 });
 export const NAMESPACE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
-const SHARED_HOSTS = [/\.github\.io$/i];
+/** The frame's shared-origin hosts (devicebasedauth.org frame 1.2 `origins.js`): the host itself and its subdomains. */
+export const SHARED_HOSTS = Object.freeze(['github.io', 'gitlab.io', 'codeberg.page', 'bitbucket.io', 'srht.site', 'sharepoint.com', 'googleusercontent.com']);
 
 const fail = detail => { throw new ServiceError('config', `Invalid services configuration: ${detail}.`); };
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -25,11 +29,13 @@ function base(value, label) {
   if ((url.protocol !== 'https:' && !loopback) || url.username || url.password || url.search || url.hash || !url.pathname.endsWith('/') || url.href !== value) fail(`${label} must be an exact HTTPS URL ending in / (HTTP only on loopback)`);
   return url;
 }
-export const isSharedHost = hostname => SHARED_HOSTS.some(pattern => pattern.test(hostname));
+export const isSharedHost = hostname => { const host = String(hostname).toLowerCase().replace(/\.$/, ''); return SHARED_HOSTS.some(base => host === base || host.endsWith('.' + base)); };
+/** DBA manifests carry budgets in exact micro-dollars: at most six decimals. */
+export const microBudget = value => Number.isFinite(value) && value >= 0 && value <= 10000 && Math.abs(value * 1e6 - Math.round(value * 1e6)) <= 1e-6;
 
-function service(name, value, slug) {
+function service(name, value, slug, combined) {
   const info = SERVICES[name];
-  only(value, ['routes', 'namespaces', 'wholeAccount', 'actions', ...(name === 'subetha' ? ['push'] : [])], name);
+  only(value, ['routes', 'namespaces', 'wholeAccount', 'actions', 'budget', ...(name === 'subetha' ? ['push'] : [])], name);
   if (!Array.isArray(value.routes) || value.routes.length !== 1 || value.routes[0] !== 'dba') fail(`${name}.routes must be ["dba"]; no other route exists in this version`);
   if (value.wholeAccount !== undefined && typeof value.wholeAccount !== 'boolean') fail(`${name}.wholeAccount must be boolean`);
   let namespaces = value.namespaces;
@@ -44,7 +50,15 @@ function service(name, value, slug) {
   }
   if (value.wholeAccount === true && namespaces[0] !== '*') fail(`${name}.wholeAccount needs namespaces ["*"]`);
   if (!Array.isArray(value.actions) || !value.actions.length || new Set(value.actions).size !== value.actions.length || value.actions.some(a => !info.actions.includes(a))) fail(`${name}.actions must be a subset of ${info.actions.join(', ')}`);
+  // A grant's resources limit every action in it, and a manifest holds one grant per site, so the account summary needs the whole account.
+  if (value.actions.includes('account:read') && value.wholeAccount !== true) fail(`${name} account:read needs wholeAccount: true (devicebasedauth.org resources apply to every action in a site's grant)`);
   const result = { routes: ['dba'], namespaces: [...namespaces], wholeAccount: value.wholeAccount === true, actions: [...value.actions] };
+  // Optional per-site monthly share; DBA monitors the combined limit as well as each share.
+  if (value.budget !== undefined) {
+    only(value.budget, ['month'], `${name}.budget`);
+    if (!microBudget(value.budget.month) || value.budget.month > combined.month) fail(`${name}.budget.month must be 0–services.budget.month USD with at most six decimals`);
+    result.budget = { month: value.budget.month };
+  }
   if (name === 'subetha') {
     if (value.actions.includes('notify') && (!value.actions.includes('subscribe') || value.push === undefined)) fail('subetha notify needs the subscribe action and subetha.push');
     if (value.push !== undefined) {
@@ -58,14 +72,32 @@ function service(name, value, slug) {
   return result;
 }
 
+/** HashBin ignores grant resources, so its grant is always account-wide: no namespaces, nothing to scope. */
+function hashbin(value, combined) {
+  const info = SERVICES.hashbin;
+  only(value, ['routes', 'actions', 'retentionMonths', 'budget'], 'hashbin');
+  if (!Array.isArray(value.routes) || value.routes.length !== 1 || value.routes[0] !== 'dba') fail('hashbin.routes must be ["dba"]; no other route exists in this version');
+  if (!Array.isArray(value.actions) || !value.actions.length || new Set(value.actions).size !== value.actions.length || value.actions.some(a => !info.actions.includes(a))) fail(`hashbin.actions must be a subset of ${info.actions.join(', ')}`);
+  if (value.actions.includes('aliases:purchase') && !value.actions.includes('aliases:read')) fail('hashbin aliases:purchase needs aliases:read (the price comes from the alias list)');
+  const retentionMonths = value.retentionMonths ?? 1;
+  if (!Number.isSafeInteger(retentionMonths) || retentionMonths < 1 || retentionMonths > 120) fail('hashbin.retentionMonths must be an integer from 1 to 120');
+  const result = { routes: ['dba'], wholeAccount: true, actions: [...value.actions], retentionMonths };
+  if (value.budget !== undefined) {
+    only(value.budget, ['month'], 'hashbin.budget');
+    if (!microBudget(value.budget.month) || value.budget.month > combined.month) fail('hashbin.budget.month must be 0–services.budget.month USD with at most six decimals');
+    result.budget = { month: value.budget.month };
+  }
+  return result;
+}
+
 /** Validate `config.services`. Invalid configuration throws; undefined means services are off. */
 export function validateServicesConfig(services, { slug } = {}) {
   if (services === undefined) return undefined;
-  only(services, ['dba', 'cronly', 'subetha', 'deployments', 'budget', 'purpose'], 'services');
+  only(services, ['dba', 'cronly', 'subetha', 'hashbin', 'deployments', 'budget', 'purpose'], 'services');
   only(services.dba, ['frame'], 'services.dba');
   const frame = base(services.dba.frame, 'services.dba.frame');
-  if (frame.protocol === 'https:' && ![DBA_FRAME, LEGACY_DBA_FRAME].includes(frame.href)) fail(`services.dba.frame must be exactly ${DBA_FRAME}`);
-  if (!services.cronly && !services.subetha) fail('enable cronly or subetha');
+  if (frame.protocol === 'https:' && ![...MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME].includes(frame.href)) fail(`services.dba.frame must be exactly ${DBA_FRAME}`);
+  if (!services.cronly && !services.subetha && !services.hashbin) fail('enable cronly, subetha or hashbin');
   only(services.deployments, Object.keys(services.deployments ?? {}), 'services.deployments');
   const deployments = {};
   for (const [href, value] of Object.entries(services.deployments)) {
@@ -77,10 +109,11 @@ export function validateServicesConfig(services, { slug } = {}) {
   }
   if (!Object.keys(deployments).length) fail('list at least one deployment');
   only(services.budget, ['day', 'month'], 'services.budget');
-  for (const period of ['day', 'month']) if (!Number.isFinite(services.budget[period]) || services.budget[period] < 0 || services.budget[period] > 10000) fail(`services.budget.${period} must be 0–10000 USD`);
+  for (const period of ['day', 'month']) if (!microBudget(services.budget[period])) fail(`services.budget.${period} must be 0–10000 USD with at most six decimals`);
   if (services.purpose !== undefined && (typeof services.purpose !== 'string' || !services.purpose.trim() || services.purpose.length > 1000 || /[\p{Cc}\p{Cf}]/u.test(services.purpose))) fail('services.purpose must be 1–1000 plain-text characters');
   const result = { ...(services.purpose ? { purpose: services.purpose } : {}), dba: { frame: frame.href }, deployments, budget: { day: services.budget.day, month: services.budget.month } };
-  for (const name of ['cronly', 'subetha']) if (services[name] !== undefined) result[name] = service(name, services[name], slug);
+  for (const name of ['cronly', 'subetha']) if (services[name] !== undefined) result[name] = service(name, services[name], slug, result.budget);
+  if (services.hashbin !== undefined) result.hashbin = hashbin(services.hashbin, result.budget);
   return deepFreeze(result);
 }
 function deepFreeze(value) { for (const item of Object.values(value)) if (item && typeof item === 'object') deepFreeze(item); return Object.freeze(value); }

@@ -5,7 +5,7 @@ export function installGlobals({ config, type, ...options }, target = globalThis
   const HashBinDocuments = { ...urlState.documents,
     MAX_BYTES: config.maxBytes, bytes: kit.bytes, encode64: kit.encode64, decode64: kit.decode64,
     cidLength: kit.cidLength, isCID: kit.isCID, verify: kit.verify,
-    cid: input => kit.cid(input, config.allowedHosts), link: urlState.link };
+    cid: input => kit.cid(input, config.allowedHosts), alias: kit.alias, link: urlState.link };
   const ShareLinks = {
     build({ url, compress, code, run, view, ...doc }) { return urlState.build({ src: doc.src ?? code, ...doc }, { url, run, view }); },
     parse(input) { const intent = urlState.parse(input); return intent.kind === 'none' ? null : intent.doc ? { ...intent, ...intent.doc } : intent; },
