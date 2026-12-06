@@ -488,8 +488,8 @@ iOS delivers Web Push only to installed web apps.
 
 ## Services, Slice C: P2PMFA and notjustme.us (draft for 0.7.0, not implemented)
 
-**Draft.** Nothing in this section is in any release. Only "Pending operations" is built on
-`main` (unreleased, against fakes); the rest is not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
+**Draft.** Nothing in this section is in any release. "Pending operations" and the drill part of
+`services.notjustme` are built on `main` (unreleased, against fakes); the rest is not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
 Names and limits here may change until 0.7.0 is released; after that, this section is the
 contract. Parts marked *needs* depend on work in another repository that is not done.
 
@@ -515,12 +515,16 @@ Everything in the Services section above still applies. In addition:
 
 - `services.notjustme.actions` is exactly `['request']`; `approve` and `manage` are refused
   (code `config`), because approvals are device-signed on notjustme.us. `routes` is `['dba']`.
-  `reveal` defaults to `false`; `true` needs a deployment whose `dba` is enabled and is refused
-  on shared hosts (`SHARED_HOSTS`). The audience is exactly `https://notjustme.us` (loopback
-  for development); `staging.notjustme.us` only with an explicit development flag.
-- The DBA grant for `notjustme:request` names the secrets the user picks at consent as
-  resources `secret:<id>` (*needs* notjustme.us to honour them). The kit refuses a secret id
-  outside the granted resources before sending (code `not_granted`).
+  `reveal` must be `false` or absent in this version (code `config`); `true` waits for
+  notjustme.us's requester frame (N1, V-5). The audience is exactly `https://notjustme.us`.
+- DBA app manifests name only devicebasedauth.org's sibling sites, so an app that includes
+  `notjustme` connects with plain grants: `describe().manifest` is `null`,
+  `describe().combinedBudget` is `false`, the consent dialog says DBA keeps no combined monthly
+  limit (each site's limit still applies, as does the kit's own day/month budget), and
+  `servicesManifest` refuses such a configuration (code `config`). *Needs* DBA FK4 to change.
+- The DBA grant for `notjustme:request` asks for no resources; the owner may narrow it to chosen
+  secrets (`secret:<id>`) when approving (*needs* notjustme.us to honour them, K3). The kit
+  refuses a secret id outside the granted resources before sending (code `not_granted`).
 - `p2pmfa` is outside `services`: it makes no requests and needs no consent. `check` and
   `signedLinks` default to `false`. The only origin it opens is `https://app.p2pmfa.org`.
 
@@ -586,28 +590,41 @@ HashBin CID), `cost` the confirmed price held, and times are epoch seconds (`cre
 
 ### `services.notjustme`
 
-- `requests.open(secretId, {purpose}, {confirmedCost})` → `{digest, state}`. `purpose` is
-  1–280 plain-text characters; the vault shows it, the requester and the app origin to the
-  approvers (*needs* notjustme.us). Quoted first like every paid call; while the vault
-  publishes no price, the quote is zero and any cost a reply reports is recorded.
-- `requests.get(secretId, digest)` and `requests.list(secretId)` → bounded
-  `{digest, state, openedAt, expiresAt, missing}` items, with `state` one of the vault's
-  `open`, `ready`, `released`, `rehearsed`, `cancelled`, `vetoed`, `denied`, `expired`.
-  Reads are not quoted.
-- `requests.cancel(secretId, digest)`.
-- `requests.watch(secretId, digest, {signal, onState})` polls while the page is visible,
-  at most once a minute, and stops at a final state. There is no push in this version.
-- `handoff.approve(secretId, digest)` opens the request's page on `https://notjustme.us` in a
-  new tab, from a click, with `noopener` and no other data.
-- `reveal(secretId, digest, onValue)` exists only when `reveal:true` (N1) and *needs*
-  notjustme.us's embeddable requester frame (V-5); without it, it fails with code
-  `unavailable`. It must be called from a click. The vault frame, not the kit, makes the
-  ephemeral key, gathers the shares, rebuilds the value and re-keys the secret, and then posts
-  the value once to the exact embedder origin. The kit calls `onValue(string)` once
-  (at most 4 KiB of text) and keeps no reference. The value is never written to storage,
-  URLs, documents, drafts, the library, reports or logs. Before connecting, the consent dialog
-  says that this app's origin will see the value. This is the one exception to "credentials
-  and keys never reach the app origin"; AGENTS.md changes together with the implementation.
+Built on `main` against a fake vault (`testing/fixtures/services/fake-notjustme.js`), except
+`reveal`. `client.notjustme` is `null` unless configured and available.
+
+- `requests.open(secretId, {purpose, kind: 'drill'})` → a request view. Only drills in this
+  version: the procedure's people and witnesses check and sign, and nothing is released.
+  `purpose` is 1–280 plain-text characters (code `invalid` otherwise); the vault shows it to
+  approvers. The kit makes the ephemeral P-256 key the vault requires, sends only its public
+  half and discards the private half at once. Opening is not quoted (the vault charges
+  nothing yet; any cost a reply reports is recorded) and not resumable: the vault does not
+  deduplicate opens, so call it once per click.
+- A request view is frozen and bounded: `{secret, digest, state, final, kind, purpose,
+  matchingNumber, openedAt, expiresAt, missing}`, with `state` one of the vault's `open`,
+  `ready`, `released`, `rehearsed`, `cancelled`, `vetoed`, `denied`, `expired`; `purpose`
+  (≤ 500) and `missing` (≤ 200) are text with control and format characters removed.
+  `matchingNumber` (two digits) lets approvers check they see the same request.
+- `requests.get(secretId, digest)`; `requests.list(secretId)` → at most 100 views, newest
+  first (summaries: no `matchingNumber` or `missing`); `requests.cancel(secretId, digest)`.
+  Secret ids match `^sec_[0-9a-f]{20}$` and digests `^[A-Za-z0-9_-]{43}$` (code `invalid`).
+- `requests.watch(secretId, digest, {signal, onState, interval})` polls while the page is
+  visible, at most once a minute by default (never under 1 s), calls `onState` on each change
+  and resolves at a final state or abort. There is no push in this version.
+- `handoff.approve(secretId, digest)` opens `https://notjustme.us/app/#/s/<id>/r/<digest>` in a
+  new tab with `noopener,noreferrer` and nothing else, and returns that URL.
+- `createRequestsPanel({services, container, secrets})` (from `src/connect/index.js`): pick one
+  of the app's `secrets` (`{id, label}`), give a purpose, start a drill, follow and cancel
+  requests, and open notjustme.us to approve. Text only.
+- `reveal(secretId, digest, onValue)` is **not built**: it needs `reveal:true` (N1) and
+  notjustme.us's embeddable requester frame (V-5). It must be called from a click. The vault
+  frame, not the kit, makes the ephemeral key, gathers the shares, rebuilds the value and
+  re-keys the secret, and then posts the value once to the exact embedder origin. The kit calls
+  `onValue(string)` once (at most 4 KiB of text) and keeps no reference. The value is never
+  written to storage, URLs, documents, drafts, the library, reports or logs. Before
+  connecting, the consent dialog says that this app's origin will see the value. This is the
+  one exception to "credentials and keys never reach the app origin"; AGENTS.md changes
+  together with the implementation.
 
 ### P2PMFA handoffs
 

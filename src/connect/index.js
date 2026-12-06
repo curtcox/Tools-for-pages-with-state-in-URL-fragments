@@ -24,6 +24,7 @@ export { createConnectPanel } from './ui/consent.js';
 export { createPendingList } from './ui/pending.js';
 export { createJobsPanel } from './ui/jobs.js';
 export { createMessagesPanel } from './ui/messages.js';
+export { createRequestsPanel } from './ui/requests.js';
 
 /** Grants requested from the frame: per-app namespaces, the app's actions, the monthly cap. */
 export function servicesGrants(services) {

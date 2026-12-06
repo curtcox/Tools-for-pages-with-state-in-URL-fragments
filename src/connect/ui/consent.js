@@ -21,6 +21,7 @@ export function createConnectPanel({ services, container, document = globalThis.
     element('p', `Requests go through ${info.via}. It keeps this app's device key and credentials; this app only receives service responses.`, {}, document),
     element('p', 'This app will be able to reach:', {}, document), list,
     element('p', `Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. Every paid action shows its price and needs your confirmation.`, {}, document));
+  if (info.combinedBudget === false) dialog.body.append(element('p', 'devicebasedauth.org does not keep a combined monthly limit for this app (notjustme.us cannot join an app manifest yet); each site\'s monthly limit still applies.', {}, document));
   if (info.sharedOrigin) dialog.body.append(element('p', 'Warning: this address is shared by other apps. They can use the same device credential.', { className: 'fk-connect-warning' }, document));
   if (info.push) dialog.body.append(element('p', `Notifications, if you turn them on, show ${info.push === 'generic' ? 'only the topic name' : 'the message title and text'}.`, {}, document));
   const allow = button('Allow and connect', () => {
