@@ -639,20 +639,23 @@ flags). A call whose flag is off throws code `unavailable`. Each opens a new tab
 | Call | Needs | Opens | Tab |
 | --- | --- | --- | --- |
 | `check(cid)` | `check` | `#/check?cid=<CID>` (P2PMFA FK1, built there, not deployed) | `noopener,noreferrer` |
-| `verify(cid, token)` | `signedLinks` | `#/verify-link?cid=<CID>&token=<token>` (*needs* P2PMFA FK2) | `noopener,noreferrer` |
-| `sign(cid)` | `signedLinks` | `#/sign-link?cid=<CID>` (*needs* P2PMFA FK2) | keeps an opener for the reply (N4) |
+| `verify(cid, token)` | `signedLinks` | `#/verify-link?cid=<CID>&token=<token>` (P2PMFA FK2, built there, not deployed) | `noopener,noreferrer` |
+| `sign(cid, {signal})` | `signedLinks` | `#/sign-link?cid=<CID>` (P2PMFA FK2, built there, not deployed) | no `noopener` (N4), but see below |
 
 P2PMFA accepts only a full 94-character CID (a document over 64 bytes); a shorter kit CID,
 which embeds its content, a URL or anything else throws code `invalid` (`p2pmfaCID(value)`
 tells which). Nothing else is ever put in these URLs: no name, code, document text or setting.
 Results stay on app.p2pmfa.org; the kit never receives or shows a verification result.
 
-`sign` resolves with a token when the tab it opened posts
-`{source: 'p2pmfa', type: 'link-token', cid, token}` from exactly `https://app.p2pmfa.org`
-for the same CID with a valid token, or when the user pastes one (`pasteToken`, which trims and
-checks it and returns it). Anything else is ignored. It rejects with code `blocked` if the
-browser refuses the tab, and `aborted` when the tab closes without a token or a newer `sign`
-replaces it. A token is useless until the writer exists (below).
+`sign` resolves when the user pastes the token P2PMFA shows (`pasteToken`, which trims and
+checks it and returns it). app.p2pmfa.org sends `Cross-Origin-Opener-Policy: same-origin`, so
+the tab has no opener and looks closed to the kit at once: N4's `postMessage` return cannot
+happen, and paste is the only path (P2PMFA `spec/link-v1.md`). The kit still accepts
+`{source: 'p2pmfa', type: 'link-token', cid, token}` from exactly that tab and
+`https://app.p2pmfa.org` for the same CID, should P2PMFA ever relax that header; anything else
+is ignored. `sign` rejects with code `blocked` if the browser refuses the tab, and `aborted`
+when `signal` aborts or a newer `sign` replaces it. Tokens are 349 characters. A token is
+useless until the writer exists (below).
 
 `createP2pmfaNotice({handoffs, intent, cid, container})` renders, beside a loaded document,
 "This link carries a P2PMFA signature. This app has not checked it; only P2PMFA can verify it."

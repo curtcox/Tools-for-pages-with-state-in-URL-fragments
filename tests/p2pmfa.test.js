@@ -65,7 +65,7 @@ test('handoffs open fixed P2PMFA routes carrying only a full CID (and a token to
 
 test('sign: only a matching message from the P2PMFA tab, or a paste, completes it', async () => {
   const window = fakeWindow(), cid = await computeCID(long);
-  const handoffs = createP2pmfaHandoffs({ config: createConfig({ ...base, p2pmfa: { signedLinks: true } }), window, closedPoll: 5 });
+  const handoffs = createP2pmfaHandoffs({ config: createConfig({ ...base, p2pmfa: { signedLinks: true } }), window });
   const signing = handoffs.sign(cid);
   const { tab, url, features } = window.opened.at(-1);
   assert.equal(url, `${P2PMFA_ORIGIN}/#/sign-link?cid=${cid}`); assert.equal(features, undefined, 'keeps an opener for the reply');
@@ -83,9 +83,18 @@ test('sign: only a matching message from the P2PMFA tab, or a paste, completes i
   assert.equal(handoffs.pasteToken(`  ${TOKEN}\n`), TOKEN);
   assert.equal(await pasted, TOKEN);
 
-  const closed = handoffs.sign(cid);
+  // COOP severs the opener, so the tab looks closed at once: still waits for a paste.
+  const severed = handoffs.sign(cid);
   window.opened.at(-1).tab.closed = true;
-  await assert.rejects(closed, { code: 'aborted' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  handoffs.pasteToken(TOKEN);
+  assert.equal(await severed, TOKEN);
+  const controller = new AbortController(), cancelled = handoffs.sign(cid, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(cancelled, { code: 'aborted' });
+  const replaced = handoffs.sign(cid), newer = handoffs.sign(cid);
+  await assert.rejects(replaced, { code: 'aborted' });
+  handoffs.pasteToken(TOKEN); assert.equal(await newer, TOKEN);
   window.block = true;
   await assert.rejects(handoffs.sign(cid), { code: 'blocked' });
   assert.equal(window.listeners.size, 0);
