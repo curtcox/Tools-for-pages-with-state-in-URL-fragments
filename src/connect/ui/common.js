@@ -34,7 +34,8 @@ export function paidAction({ label, quote, run, status, document, onDone = () =>
       }, document, { className: 'fk-connect-confirm' });
       const cancel = button('Cancel', () => { confirm.remove(); cancel.remove(); start.hidden = false; status.textContent = 'Cancelled.'; }, document);
       start.hidden = true; wrap.append(confirm, cancel);
-      status.textContent = `${label} costs up to ${money(price.cost)}.${price.sufficient === false ? ' Your balance on that service looks too low for it.' : ''} Confirm to continue.`;
+      const ongoing = Number.isFinite(price.perMessage) ? ` After that, each notification costs ${money(price.perMessage)} and the endpoint ${money(price.perDay)} a day.` : '';
+      status.textContent = `${label} costs up to ${money(price.cost)}.${ongoing}${price.sufficient === false ? ' Your balance on that service looks too low for it.' : ''} Confirm to continue.`;
       confirm.focus();
     } catch (error) { showError(status, error, document); }
     finally { start.disabled = false; }

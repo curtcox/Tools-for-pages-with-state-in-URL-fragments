@@ -6,16 +6,17 @@ import vm from 'node:vm';
 const source = await fs.readFile(new URL('../src/offline/sw-push.js', import.meta.url), 'utf8');
 const SCOPE = 'https://pages.example/app/';
 function worker({ config, windows = [] } = {}) {
-  const listeners = {}, notifications = [], opened = [];
+  const listeners = {}, notifications = [], opened = [], fetched = [];
   const self = {
+    fetch: async (url, options) => { fetched.push([url, options]); return { type: 'opaque' }; },
     FragmentKitPushConfig: config, registration: { scope: SCOPE, showNotification: async (title, options) => { notifications.push({ title, options }); } },
     clients: { matchAll: async () => windows, openWindow: async url => { opened.push(url); return null; } },
     addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); },
   };
-  vm.runInNewContext(source, { self, TextDecoder, JSON, Error, Promise });
+  vm.runInNewContext(source, { self, TextDecoder, JSON, Error, Promise, URL });
   const fire = async (type, event) => { const work = []; event.waitUntil = p => work.push(p); for (const l of listeners[type] ?? []) l(event); await Promise.all(work); };
   const payload = value => ({ arrayBuffer: () => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)).buffer });
-  return { self, notifications, opened, fire, payload };
+  return { self, notifications, opened, fetched, fire, payload };
 }
 const message = { id: '01HZXAMPLE0000000000000001', topic: '@alice/pages_inbox', title: 'Secret‮ title <img src=x onerror=alert(1)>', message: 'Body\nwith https://evil.example/ link', click: 'https://evil.example/', icon: 'https://evil.example/i.png', actions: [{ action: 'view', label: 'Open', url: 'https://evil.example/' }] };
 
@@ -74,4 +75,30 @@ test('an open app window is focused and told the id; invalid data opens the app 
   const fresh = worker();
   await fresh.fire('notificationclick', { notification: { data: { id: '../x', topic: 'javascript:alert(1)' }, close() {} } });
   assert.deepEqual(fresh.opened, [SCOPE]);
+});
+
+const ACK = `https://subetha.us/v1/hooks/webpush/ack?topic=${encodeURIComponent(message.topic)}&id=${message.id}&t=abcdefghijklmnopqrstuv`;
+test('a click acks the message through subetha\'s exact ack link, credential-free; any other link is ignored', async () => {
+  const w = worker();
+  await w.fire('push', { data: w.payload({ ...message, ack_url: ACK }) });
+  const [{ options }] = w.notifications;
+  assert.equal(options.data.ack, ACK);
+  await w.fire('notificationclick', { notification: { data: options.data, close() {} } });
+  assert.deepEqual(w.fetched.map(([url, o]) => [url, o.method, o.mode, o.credentials]), [[ACK, 'POST', 'no-cors', 'omit']]);
+  for (const bad of [ACK.replace('subetha.us', 'evil.example'), ACK.replace('http', 'http').replace('https:', 'http:'), ACK.replace('/ack?', '/ack/x?'), ACK.replace('pages_inbox', 'pages_other'),
+    ACK.replace('t=abcdefghijklmnopqrstuv', 't=short'), ACK + '&extra=1', ACK + '#x', 'javascript:alert(1)']) {
+    const other = worker();
+    await other.fire('push', { data: other.payload({ ...message, ack_url: bad }) });
+    assert.equal(other.notifications[0].options.data.ack, undefined, bad);
+    await other.fire('notificationclick', { notification: { data: { ...other.notifications[0].options.data, ack: bad }, close() {} } });
+    assert.deepEqual(other.fetched, [], bad);
+  }
+});
+
+test('encrypted messages never show their ciphertext, even in text mode', async () => {
+  const w = worker({ config: { notification: 'text' } });
+  await w.fire('push', { data: w.payload({ ...message, title: 'cipher-title', message: 'Q2lwaGVydGV4dA==', enc: { alg: 'xchacha20poly1305', kid: 'k', nonce: 'n' } }) });
+  const [{ title, options }] = w.notifications;
+  assert.equal(title, 'New message in @alice/pages_inbox');
+  assert.equal(options.body, '');
 });

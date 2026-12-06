@@ -63,7 +63,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const available = !reason;
   const cronly = available && services.cronly ? createCronly({ transport, paid, config: services.cronly }) : null;
   const subetha = available && services.subetha ? createSubetha({ transport, paid, config: services.subetha, storage }) : null;
-  const push = subetha && services.subetha.push ? createPush({ transport, paid, subetha, config: services.subetha, storage, navigator, Notification, PushManager }) : null;
+  const push = subetha && services.subetha.push ? createPush({ transport, paid, subetha, config: services.subetha, storage, appName: config.name, navigator, Notification, PushManager }) : null;
   let destroyed = false;
   const live = () => { if (destroyed) throw new ServiceError('closed', 'Services are closed.'); };
   const unavailable = () => new ServiceError('unavailable', reason);

@@ -209,27 +209,56 @@ test('subetha send, live subscribe, catch-up, get and ack', async () => {
   try {
     await h.client.connect({ consented: true });
     const { subetha } = h.client, received = [], controller = new AbortController();
+    const quote = await h.client.quote('subetha.send', 'inbox', { title: 'Hi', message: 'first', priority: 4, tags: ['news'] });
+    assert.equal(quote.cost, 0.0005);
+    assert.equal(h.client.budget.spent().day, 0.0001, 'the dry-run estimate is not recorded as spending');
+    const sent = await subetha.send('inbox', { title: 'Hi', message: 'first', priority: 4, tags: ['news'] }, { confirmedCost: quote.cost });
+    assert.match(h.subetha.requests.at(-1).idempotency, /^[0-9a-f-]{36}$/, 'sends carry an Idempotency-Key');
     const listening = subetha.subscribe(['inbox'], { signal: controller.signal, onMessage: m => received.push(m) });
     await new Promise(r => setTimeout(r, 20));
-    const quote = await h.client.quote('subetha.send', 'inbox', { title: 'Hi', message: 'first' });
-    assert.equal(quote.cost, 0.0005);
-    const sent = await subetha.send('inbox', { title: 'Hi', message: 'first' }, { confirmedCost: quote.cost });
     h.subetha.publish('@alice/pages_inbox', { title: '<b>x</b>', message: '<script>alert(1)</script>', click: 'https://evil.example/' });
     h.subetha.publish('@alice/pages-pro_inbox', { message: 'not ours' });
+    h.subetha.publish('@alice/pages_inbox', { message: 'ciphertext==', enc: { alg: 'xchacha20poly1305', kid: 'k', nonce: 'n' } });
     await new Promise(r => setTimeout(r, 30));
     controller.abort(); await listening;
-    assert.deepEqual(received.map(m => [m.topic, m.message]), [['inbox', 'first'], ['inbox', '<script>alert(1)</script>']]);
+    assert.deepEqual(received.map(m => [m.topic, m.message, m.encrypted]), [['inbox', 'first', false], ['inbox', '<script>alert(1)</script>', false], ['inbox', '', true]]);
     assert.equal(received[0].id, sent.id);
-    assert.deepEqual(Object.keys(received[1]).sort(), ['id', 'message', 'time', 'title', 'topic', 'truncated'], 'no click URL, actions or icons survive');
-    h.subetha.publish('@alice/pages_inbox', { message: 'while closed' });
+    assert.deepEqual([received[0].priority, received[0].tags], [4, ['news']]);
+    assert.deepEqual(Object.keys(received[1]).sort(), ['encrypted', 'id', 'message', 'priority', 'tags', 'time', 'title', 'topic', 'truncated'], 'no click URL, actions or icons survive');
+    h.subetha.publish('@alice/pages_inbox', { message: 'while closed', tags: ['urgent'] });
+    h.subetha.publish('@alice/pages_inbox', { message: 'also closed' });
+    const filtered = await subetha.poll(['inbox'], { tagsAny: ['urgent', 'x'] });
+    assert.deepEqual(filtered.map(m => m.message), ['while closed'], 'tag filters reach subetha');
+    assert.match(h.subetha.requests.at(-1).path, /tags_any=urgent%2Cx/);
     const caught = await subetha.poll(['inbox']);
-    assert.deepEqual(caught.map(m => m.message), ['while closed'], 'catch-up starts after the last seen id');
-    assert.match(h.subetha.requests.at(-1).path, /since=0+2$/);
+    assert.deepEqual(caught.map(m => m.message), ['also closed'], 'catch-up starts after the last seen id');
     assert.ok(h.backing.map.has('pages:services:subetha:seen'));
     const message = await subetha.get('inbox', received[0].id);
     assert.equal(message.message, 'first');
-    await subetha.ack('inbox', message.id);
-    assert.deepEqual(h.subetha.acks, [{ topic: '@alice/pages_inbox', id: message.id }]);
+    assert.match(h.subetha.requests.at(-1).path, /\?id=0+1$/, 'read by id');
+    assert.equal(await subetha.get('inbox', '0'.repeat(25) + '9'), null);
+    assert.deepEqual(await subetha.ack('inbox', message.id, { via: 'webpush' }), { acked: true });
+    assert.deepEqual(h.subetha.acks, [{ topic: '@alice/pages_inbox', id: message.id, via: 'webpush' }]);
+    assert.deepEqual(await subetha.ack('inbox', '0'.repeat(25) + '9'), { acked: false }, 'an expired message is not an error');
+    await assert.rejects(h.client.quote('subetha.send', 'inbox', { message: 'é'.repeat(2049) }), { code: 'invalid' }, 'limits count UTF-8 bytes');
+  } finally { h.close(); }
+});
+
+test('subetha topics that do not exist yet: polls are empty and the live stream joins them once they exist', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    assert.deepEqual(await h.client.subetha.poll(['fresh', 'other']), [], 'a topic subetha has not seen answers 404, which means nothing yet');
+    const received = [], controller = new AbortController();
+    h.subetha.publish('@alice/pages_other', { message: 'old' });
+    const listening = h.client.subetha.subscribe(['fresh', 'other'], { signal: controller.signal, onMessage: m => received.push(m.message) });
+    await new Promise(r => setTimeout(r, 30));
+    h.subetha.publish('@alice/pages_other', { message: 'live' });
+    await new Promise(r => setTimeout(r, 30));
+    controller.abort(); await listening;
+    assert.deepEqual(received, ['old', 'live']);
+    const live = h.subetha.requests.find(r => !r.path.includes('poll=1') && r.path.includes('/json'));
+    assert.match(live.path, /^\/@alice\/pages_other\/json\?since=\d+$/, 'only known topics are streamed, from just before catch-up');
   } finally { h.close(); }
 });
 
@@ -290,7 +319,7 @@ test('Web Push turns on only from an explicit confirmed call and stores only ids
     await h.client.connect({ consented: true });
     assert.equal(h.push.calls.length, 0);
     const quote = await h.client.quote('subetha.push.enable', ['inbox']);
-    assert.equal(quote.cost, 0.003);
+    assert.deepEqual([quote.cost, quote.perMessage, quote.perDay], [0, 0.000006, 0.0000092], 'nothing up front; ongoing prices from the public table');
     const pending = h.client.push.enable({ names: ['inbox'], confirmedCost: quote.cost });
     assert.deepEqual(h.push.calls[0], ['permission'], 'permission is requested synchronously inside the call');
     const status = await pending;
@@ -298,17 +327,28 @@ test('Web Push turns on only from an explicit confirmed call and stores only ids
     assert.deepEqual(h.push.calls[1], ['subscribe', true, 65]);
     assert.deepEqual(JSON.parse(h.backing.map.get('pages:services:push')), { endpointId: 'ep_1', topics: ['inbox'] });
     assert.deepEqual(h.subetha.subscriptions.map(s => s.topic), ['@alice/pages_inbox']);
+    assert.deepEqual(JSON.parse(h.subetha.endpoints.get('ep_1').address), { endpoint: 'https://push.example/abc', keys: { p256dh: 'BPk', auth: 'au' } }, 'only the endpoint and keys');
+    assert.equal(h.subetha.requests.filter(r => r.path === '/v1/endpoints' && r.method === 'POST').length, 1, 'one request registers and subscribes');
     h.subetha.publish('@alice/pages_inbox', { message: 'x'.repeat(5000) });
-    assert.equal(JSON.parse(h.subetha.deliveries[0].payload).truncated, true);
+    const payload = JSON.parse(h.subetha.deliveries[0].payload);
+    assert.equal(payload.truncated, true);
+    assert.match(payload.ack_url, /^https:\/\/subetha\.us\/v1\/hooks\/webpush\/ack\?/);
+    // Choosing other topics re-registers the same endpoint and drops the old topic.
+    const again = await h.client.push.enable({ names: ['alerts'], confirmedCost: (await h.client.quote('subetha.push.enable', ['alerts'])).cost });
+    assert.deepEqual([again.endpointId, again.topics], ['ep_1', ['alerts']]);
+    assert.deepEqual(h.subetha.subscriptions.map(s => s.topic), ['@alice/pages_alerts']);
     const opened = [];
     h.client.push.onOpen(value => opened.push(value));
     h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages_inbox', id: '00000000000000000000000001' });
     h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages-pro_inbox', id: '00000000000000000000000001' });
     h.push.deliver({ type: 'fragment-kit-push-open', topic: '@alice/pages_inbox', id: 'https://evil.example/' });
     assert.deepEqual(opened, [{ name: 'inbox', id: '00000000000000000000000001' }]);
+    // subetha removed the endpoint itself (a gone subscription): refresh notices, disable still succeeds.
+    h.subetha.endpoints.clear();
+    assert.equal((await h.client.push.refresh()).enabled, false);
+    h.backing.map.set('pages:services:push', JSON.stringify({ endpointId: 'ep_9', topics: ['inbox'] }));
     await h.client.push.disable();
-    assert.equal(h.subetha.endpoints.size, 0);
-    assert.equal(h.backing.map.has('pages:services:push'), false);
+    assert.equal(h.backing.map.has('pages:services:push'), false, 'a 404 on disable still turns notifications off');
     await assert.rejects(h.client.push.enable({ names: ['inbox'], confirmedCost: 1 }), { code: 'quote_required' });
   } finally { h.close(); }
 });

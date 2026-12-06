@@ -13,12 +13,18 @@ export function createMessagesPanel({ services, container, document = globalThis
   const topic = field('Topic', { autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Topic', value: 'inbox' }, document);
   const title = field('Title', { autocomplete: 'off', 'aria-label': 'Message title', maxlength: '256' }, document);
   const body = field('Message', { 'aria-label': 'Message text', maxlength: '4096', rows: '3' }, document, 'textarea');
+  const priority = field('Priority', { 'aria-label': 'Message priority' }, document, 'select');
+  for (const [value, label] of [['', 'Default'], ['1', '1 (lowest)'], ['2', '2'], ['4', '4'], ['5', '5 (urgent)']]) priority.input.append(element('option', label, { value }, document));
+  const tags = field('Tags (comma-separated)', { autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Message tags' }, document);
   const inbox = element('ul', null, { className: 'fk-connect-list', 'aria-label': 'Inbox' }, document);
   const names = () => [topic.input.value.trim()];
-  const content = () => ({ ...(title.input.value ? { title: title.input.value } : {}), message: body.input.value });
+  const tagList = () => tags.input.value.split(',').map(t => t.trim()).filter(Boolean);
+  const content = () => ({ ...(title.input.value ? { title: title.input.value } : {}), message: body.input.value, ...(priority.input.value ? { priority: Number(priority.input.value) } : {}), ...(tagList().length ? { tags: tagList() } : {}) });
   function show(message, note = '') {
     const item = element('li', null, { className: 'fk-connect-message' }, document);
-    item.append(element('strong', `${message.topic}${note}`, {}, document), element('span', ` ${message.title}`, {}, document), element('pre', message.message, {}, document));
+    const meta = `${message.priority !== 3 ? ` · priority ${message.priority}` : ''}${message.tags.length ? ` · ${message.tags.join(', ')}` : ''}`;
+    item.append(element('strong', `${message.topic}${note}${meta}`, {}, document), element('span', ` ${message.title}`, {}, document),
+      element('pre', message.encrypted ? '(End-to-end encrypted. This app cannot read it.)' : message.message, {}, document));
     if (message.truncated) item.append(element('span', ' (shortened)', {}, document));
     inbox.prepend(item);
     while (inbox.children.length > INBOX_LIMIT) inbox.lastChild.remove();
@@ -37,7 +43,7 @@ export function createMessagesPanel({ services, container, document = globalThis
   }, document);
   const actions = element('div', null, { className: 'fk-connect-actions' }, document);
   actions.append(paidAction({ label: 'Send', document, status, quote: () => services.quote('subetha.send', topic.input.value.trim(), content()), run: cost => subetha.send(topic.input.value.trim(), content(), { confirmedCost: cost }), onDone: () => { body.input.value = ''; } }), listen, catchUp);
-  section.append(topic.label, title.label, body.label, actions);
+  section.append(topic.label, title.label, body.label, priority.label, tags.label, actions);
   let stopOpen = () => {};
   if (push) {
     const pushStatus = element('p', '', { className: 'fk-connect-status' }, document);
@@ -46,10 +52,13 @@ export function createMessagesPanel({ services, container, document = globalThis
       // Runs inside the confirming click: the permission prompt is requested before any await.
       run: cost => push.enable({ names: names(), confirmedCost: cost }), onDone: describe });
     const off = button('Turn off notifications', () => { push.disable().then(describe, error => showError(status, error, document)); }, document);
-    section.append(element('h3', 'When this app is closed', {}, document), element('p', push.status().note, {}, document), notify, off, pushStatus);
+    // subetha removes endpoints itself (expired browser subscriptions, revoked credentials); this asks it.
+    const check = button('Check notifications', () => { push.refresh().then(describe, error => showError(status, error, document)); }, document);
+    section.append(element('h3', 'When this app is closed', {}, document), element('p', push.status().note, {}, document), notify, off, check, pushStatus);
     describe();
     stopOpen = push.onOpen(async ({ name, id }) => {
-      try { const message = await subetha.get(name, id); if (message) { show(message, ' · from a notification'); await subetha.ack(name, id); } }
+      // The worker already acked on click when subetha sent an ack link; acking again is free and idempotent.
+      try { const message = await subetha.get(name, id); if (message) { show(message, ' · from a notification'); await subetha.ack(name, id, { via: 'webpush' }); } else status.textContent = 'That message has expired.'; }
       catch (error) { showError(status, error, document); }
     });
   }
