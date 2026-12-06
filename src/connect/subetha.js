@@ -132,18 +132,18 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
       const { json } = await transport.send({ service: SERVICE, method: 'POST', path: '/', body, headers: { 'X-Dry-Run': '1' } });
       return paid.remember(operation, [name, value], usd(json?.price_microdollars) ?? usd(json?.estimate_usd_micros));
     },
-    async send(name, value, { confirmedCost, signal } = {}) {
+    send: paid.gated(async (name, value, { confirmedCost, signal, pending } = {}) => {
       can('publish'); const body = content(value);
-      const reservation = paid.reserve('subetha.send', [name, value], confirmedCost);
+      const reservation = paid.reserve('subetha.send', [name, value], confirmedCost, { pending });
       let response, target;
       // One idempotency key per confirmed send: a retried request is answered as a duplicate, not charged again.
-      try { target = await topic(name, signal); response = await transport.send({ service: SERVICE, method: 'POST', path: '/', body: { topic: target, ...body }, headers: { 'Idempotency-Key': crypto.randomUUID() }, signal }); }
+      try { target = await topic(name, signal); response = await transport.send({ service: SERVICE, method: 'POST', path: '/', body: { topic: target, ...body }, headers: { 'Idempotency-Key': reservation.key }, signal, paid: reservation }); }
       catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
       reservation.settle(cost(response));
       for (const wake of [...(waiting.get(target) ?? [])]) wake();
       const id = response.headers.get('x-message-id') ?? response.json?.id;
       return Object.freeze({ id: typeof id === 'string' && MESSAGE_ID.test(id) ? id : null, duplicate: response.headers.get('x-duplicate') === '1' });
-    },
+    }),
     /**
      * Catches up each topic from its last seen message, then streams new ones (NDJSON over fetch through the frame).
      * Topics subetha has not seen yet are checked again every minute, or as soon as this app sends to one, and joined once they exist.

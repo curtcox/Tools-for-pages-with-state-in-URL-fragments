@@ -19,7 +19,6 @@ const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min
 function only(value, keys, what) { if (!plain(value) || Object.keys(value).some(k => !keys.includes(k))) bad(what); return value; }
 /** cronly money is integer micro-dollars; the kit API speaks USD with at most six decimals. */
 const micros = (value, what) => { const n = Math.round(value * 1e6); if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(n) || Math.abs(value * 1e6 - n) > 1e-6) bad(what); return n; };
-const key = () => crypto.randomUUID();
 
 export function createCronly({ transport, paid, config }) {
   const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '--', full: NAME });
@@ -109,11 +108,11 @@ export function createCronly({ transport, paid, config }) {
     const json = await call({ ...request, query: { ...request.query, dry_run: 1 } });
     return paid.remember(operation, args, usd(json.price_microdollars) ?? usd(json.quote_microdollars), { sufficient: typeof json.sufficient === 'boolean' ? json.sufficient : null, balance: usd(json.balance_microdollars) });
   }
-  async function change(operation, args, confirmedCost, request) {
-    const reservation = paid.reserve(operation, args, confirmedCost);
+  async function change(operation, args, { confirmedCost, pending } = {}, request) {
+    const reservation = paid.reserve(operation, args, confirmedCost, { pending });
     let result;
     // One idempotency key per confirmed call: a network retry of this request can never charge twice.
-    try { result = await transport.send({ service: SERVICE, ...request, headers: { 'Idempotency-Key': key() } }); }
+    try { result = await transport.send({ service: SERVICE, ...request, headers: { 'Idempotency-Key': reservation.key }, paid: reservation }); }
     catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
     const json = result.json ?? {};
     // A run is charged later; its reservation is the best known cost.
@@ -144,10 +143,10 @@ export function createCronly({ transport, paid, config }) {
     if (!Object.hasOwn(requests, operation)) throw new ServiceError('invalid', 'Unknown cronly operation.', { service: SERVICE });
     can(permission(operation)); return requests[operation](...args);
   }
-  const paidCall = operation => async (...all) => {
+  const paidCall = operation => paid.gated(async (...all) => {
     const args = all.slice(0, arity(operation)), options = all[arity(operation)] ?? {};
-    return change(operation, args, options.confirmedCost, prepare(operation, args));
-  };
+    return change(operation, args, options, prepare(operation, args));
+  });
   const defaults = { 'cronly.run': {}, 'cronly.triggers.create': {} };
   return Object.freeze({
     names, editable,
@@ -179,12 +178,12 @@ export function createCronly({ transport, paid, config }) {
         return Object.freeze({ name: parsed.name, type, method: text(value.method, 8) ?? 'GET', url: text(value.url, 8192) ?? '', body: text(value.body, 32768) ?? '', timeoutSeconds: integer(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
       },
     }),
-    async run(name, value = {}, options = {}) {
+    run: paid.gated(async (name, value = {}, options = {}) => {
       const args = [name, value];
-      const json = await change('cronly.run', args, options.confirmedCost, prepare('cronly.run', args));
+      const json = await change('cronly.run', args, options, prepare('cronly.run', args));
       if (json.duplicate === true && !json.run) return Object.freeze({ id: typeof json.id === 'string' && RUN_ID.test(json.id) ? json.id : null, job: names.qualify(name).name, status: 'queued', duplicate: true });
       return runView(json.run);
-    },
+    }),
     runs: Object.freeze({
       /** With `job`: up to 100 full records and a `nextCursor`. Without: the latest 20 summaries in this app's namespaces. */
       async list({ job: name, status, cursor, signal } = {}) {
@@ -219,14 +218,14 @@ export function createCronly({ transport, paid, config }) {
         if (!Array.isArray(json.items) || json.items.length > 100) throw new ServiceError('invalid_response', 'cronly sent an invalid trigger list.', { service: SERVICE });
         return json.items.map(triggerView).filter(Boolean);
       },
-      async create(name, value = {}, options = {}) {
+      create: paid.gated(async (name, value = {}, options = {}) => {
         const args = [name, value];
-        const json = await change('cronly.triggers.create', args, options.confirmedCost, prepare('cronly.triggers.create', args));
+        const json = await change('cronly.triggers.create', args, options, prepare('cronly.triggers.create', args));
         const view = triggerView({ id: json.id, rate_per_minute: triggerOptions(value).rate_per_minute });
         let url = null; try { const parsed = new URL(json.url); if (parsed.origin === 'https://cronly.org' && parsed.pathname.startsWith('/hook/')) url = parsed.href; } catch {}
         const secret = text(json.github_secret ?? json.subetha_secret, 256);
         return Object.freeze({ id: view?.id ?? null, rate: view?.rate ?? null, verify: value.verify ?? null, url, ...(secret ? { secret } : {}) });
-      },
+      }),
       revoke: paidCall('cronly.triggers.revoke'),
     }),
     async explainCron(cron, { timezone, signal } = {}) {
