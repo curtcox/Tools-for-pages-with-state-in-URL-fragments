@@ -510,7 +510,7 @@ Everything in the Services section above still applies. In addition:
 
 ```json
 "services": {
-  "notjustme": { "routes": ["dba"], "actions": ["request"], "reveal": false, "budget": { "month": 0.1 } }
+  "notjustme": { "routes": ["dba"], "actions": ["request"], "secrets": ["sec_0123456789abcdef0123"], "reveal": false, "budget": { "month": 0.1 } }
 },
 "p2pmfa": { "check": true, "signedLinks": true }
 ```
@@ -524,9 +524,13 @@ Everything in the Services section above still applies. In addition:
   `describe().combinedBudget` is `false`, the consent dialog says DBA keeps no combined monthly
   limit (each site's limit still applies, as does the kit's own day/month budget), and
   `servicesManifest` refuses such a configuration (code `config`). *Needs* DBA FK4 to change.
-- The DBA grant for `notjustme:request` asks for no resources; the owner may narrow it to chosen
-  secrets (`secret:<id>`) when approving (*needs* notjustme.us to honour them, K3). The kit
-  refuses a secret id outside the granted resources before sending (code `not_granted`).
+- `services.notjustme.secrets` is required: 1–8 distinct secret ids (`^sec_[0-9a-f]{20}$`). The DBA
+  grant for `notjustme:request` always names exactly those as resources `secret:<id>`, because
+  notjustme.us treats a credential without resources as the person's own device (every account
+  route, and reveals); with resources it allows only listing, opening drills, getting and
+  cancelling requests on those secrets (its K3, built, not deployed). The owner may narrow the
+  grant further when approving. The kit refuses a secret id that is not configured, or not in
+  the approved grant, before sending (code `not_granted`).
 - `p2pmfa` is outside `services` and validated by `createConfig` (`validateP2pmfaConfig`): it
   makes no requests and needs no consent. `check` and `signedLinks` are booleans that default to
   `false`; any other field throws. The only origin it opens is `https://app.p2pmfa.org`.
