@@ -31,6 +31,8 @@ all other fields are defaults. Small `run=0` and `view` flags remain in the quer
 `build` returns `{href, plain, qrCandidate, long, fallback}`. `scrub` removes old
 source/example/OAuth parameters and declared settings, preserving unrelated
 query parameters. Passing `{run:false, view, url}` controls presentation/base.
+A draft for 0.7.0 adds an optional P2PMFA signature after CID and `v1.` fragments; see
+"Signed links" under Services, Slice C.
 
 ## DocumentType
 
@@ -483,6 +485,149 @@ token, the worker sends one credential-free `no-cors` POST to it (no referrer, n
 `{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
 `onOpen` receives `{name, id}`; the page then fetches and acks the message.
 iOS delivers Web Push only to installed web apps.
+
+## Services, Slice C: P2PMFA and notjustme.us (draft for 0.7.0, not implemented)
+
+**Draft.** Nothing in this section exists in any release or on `main`'s runtime; 0.6.0 does
+not contain it. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
+Names and limits here may change until 0.7.0 is released; after that, this section is the
+contract. Parts marked *needs* depend on work in another repository that is not done.
+
+Everything in the Services section above still applies. In addition:
+
+- Loading a link never contacts P2PMFA, notjustme.us or DBA, opens no handoff and verifies
+  nothing, including a link that carries a P2PMFA signature.
+- The kit never holds, uses or verifies P2PMFA pair keys or signatures, never approves a vault
+  request, and never shows "verified" for anything it did not verify itself.
+- Gates are enforced by DBA or by the vault. The kit offers no client-side gate for local
+  actions.
+
+### Configuration
+
+`validateServicesConfig` accepts two new members; anything else stays as in 0.6.0.
+
+```json
+"services": {
+  "notjustme": { "routes": ["dba"], "actions": ["request"], "reveal": false, "budget": { "month": 0.1 } }
+},
+"p2pmfa": { "check": true, "signedLinks": true }
+```
+
+- `services.notjustme.actions` is exactly `['request']`; `approve` and `manage` are refused
+  (code `config`), because approvals are device-signed on notjustme.us. `routes` is `['dba']`.
+  `reveal` defaults to `false`; `true` needs a deployment whose `dba` is enabled and is refused
+  on shared hosts (`SHARED_HOSTS`). The audience is exactly `https://notjustme.us` (loopback
+  for development); `staging.notjustme.us` only with an explicit development flag.
+- The DBA grant for `notjustme:request` names the secrets the user picks at consent as
+  resources `secret:<id>` (*needs* notjustme.us to honour them). The kit refuses a secret id
+  outside the granted resources before sending (code `not_granted`).
+- `p2pmfa` is outside `services`: it makes no requests and needs no consent. `check` and
+  `signedLinks` default to `false`. The only origin it opens is `https://app.p2pmfa.org`.
+
+### Pending operations (gated calls)
+
+A paid request through the frame may be held by a DBA gate: a P2PMFA circle (DBA B19) or a
+vault procedure answered through a DBA `webhook` gate (N2). The caller's promise then
+resolves with `{pending: id}` instead of a result; it does not reject.
+
+`services.pending` exposes `list()`, `get(id)`, `resume(id, body)`, `cancel(id)` and
+`onChange(callback)` (returns an unsubscribe function). An item is
+`{id, service, operation, name, digest, state, notBefore, expiresAt, missing, cost}`:
+
+| `state` | Meaning |
+| --- | --- |
+| `waiting` | The gate has not allowed the request yet. `missing` is DBA's plain-text summary (bounded to 200 characters), rendered as text |
+| `ready` | The gate allows it; `resume` may send it |
+| `done` | Sent and answered; the original promise's result is available once from `get` |
+| `denied`, `vetoed`, `expired`, `cancelled` | Finished without sending; the reservation is released |
+| `uncertain` | Sent, but the reply was lost. Only a read-only check is offered; it is never resent |
+
+- `digest` is SHA-256 over the service, method, path and body bytes. The kit stores only
+  `{id, service, operation, name, digest, idempotencyKey, gateRequestId, state, notBefore,
+  expiresAt, cost}` in prefixed localStorage (`<prefix>:services:pending`), at most 20 items,
+  dropping the oldest finished ones first. It never stores a body.
+- `resume(id, body)` must be called from a click. The app supplies the body again (from its
+  document or draft); a body whose digest differs fails with code `digest_mismatch` and sends
+  nothing. Only one tab resumes an item at a time (a storage-event lock); others get code
+  `busy`. The resent request reuses the original idempotency key.
+- The kit-budget reservation made by the original click stays held while the item is
+  `waiting` or `ready` and is released when it finishes without sending. A `done` item records
+  the reported cost.
+- *Needs* DBA frame 1.4 (durable gate requests that can be resumed and cancelled by id).
+  With frame 1.2 or 1.3 the kit keeps today's behaviour: the frame waits five minutes, then the
+  call fails with `gate_timeout`; no item is created.
+- With frame 1.3 or later and a known gate, `services.quote` adds
+  `gate: {quorum, minimumWaitSeconds}` from the capped `dba:circles:read` policy read; that
+  read is itself quoted. Without it, a quote may say only that the account can require others'
+  approval.
+
+### `services.notjustme`
+
+- `requests.open(secretId, {purpose}, {confirmedCost})` → `{digest, state}`. `purpose` is
+  1–280 plain-text characters; the vault shows it, the requester and the app origin to the
+  approvers (*needs* notjustme.us). Quoted first like every paid call; while the vault
+  publishes no price, the quote is zero and any cost a reply reports is recorded.
+- `requests.get(secretId, digest)` and `requests.list(secretId)` → bounded
+  `{digest, state, openedAt, expiresAt, missing}` items, with `state` one of the vault's
+  `open`, `ready`, `released`, `rehearsed`, `cancelled`, `vetoed`, `denied`, `expired`.
+  Reads are not quoted.
+- `requests.cancel(secretId, digest)`.
+- `requests.watch(secretId, digest, {signal, onState})` polls while the page is visible,
+  at most once a minute, and stops at a final state. There is no push in this version.
+- `handoff.approve(secretId, digest)` opens the request's page on `https://notjustme.us` in a
+  new tab, from a click, with `noopener` and no other data.
+- `reveal(secretId, digest, onValue)` exists only when `reveal:true` (N1) and *needs*
+  notjustme.us's embeddable requester frame (V-5); without it, it fails with code
+  `unavailable`. It must be called from a click. The vault frame, not the kit, makes the
+  ephemeral key, gathers the shares, rebuilds the value and re-keys the secret, and then posts
+  the value once to the exact embedder origin. The kit calls `onValue(string)` once
+  (at most 4 KiB of text) and keeps no reference. The value is never written to storage,
+  URLs, documents, drafts, the library, reports or logs. Before connecting, the consent dialog
+  says that this app's origin will see the value. This is the one exception to "credentials
+  and keys never reach the app origin"; AGENTS.md changes together with the implementation.
+
+### P2PMFA handoffs
+
+`createP2pmfaHandoffs({config})` exposes `check(cid)`, `sign(cid)`, `verify(cid, token)` and
+`pasteToken(text)`. Each is a no-op unless its config flag is set, and each opens a new tab
+on `https://app.p2pmfa.org` from a click (*needs* P2PMFA's inbound routes, P-1 and P-2):
+
+| Call | Opens | Carries |
+| --- | --- | --- |
+| `check(cid)` | `#/check` | the CID |
+| `sign(cid)` | `#/sign-link` | the CID; the tab keeps an opener so it can return the token |
+| `verify(cid, token)` | `#/verify-link` | the CID and the token |
+
+Nothing else is ever put in these URLs: no name, code, document text or setting. Results stay
+on app.p2pmfa.org; the kit never receives or shows a verification result.
+
+`sign` resolves with a token when the P2PMFA tab posts
+`{source: 'p2pmfa', type: 'link-token', cid, token}` from exactly `https://app.p2pmfa.org`
+for the same CID, or when the user pastes one (`pasteToken`). Anything else is ignored. The
+promise rejects with code `aborted` when the tab closes without a token.
+
+### Signed links (reader in 0.7.0; writer later)
+
+A link may carry one P2PMFA token after its document part:
+
+```
+#<CID>~P2PMFA-LINK1.<base64url>
+#v1.<payload>~P2PMFA-LINK1.<base64url>
+```
+
+The token matches `^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$` and is checked before anything is
+decoded. `parse` returns the usual intent plus `signature: {scheme: 'p2pmfa-link-1', token}`;
+`~` occurs in neither a CID nor the lz-string URI alphabet, so after those two forms the
+split is unambiguous. There, a `~` followed by anything but one valid token fails visibly (the
+URL identity rule) and the document is not opened. In every other fragment form (legacy
+readers, `src=`, `h1=`, percent-encoded source) `~` stays ordinary text and no signature is
+recognised. The signature never
+changes the document, its CID or its drafts, and `build` drops it unless the caller passes it.
+
+Readers older than 0.7.0 misread these links: a CID followed by `~…` falls through to the
+percent-encoded source branch and opens the wrong document. **No kit writes signed links**
+until every fleet consumer has shipped a 0.7.0 or later reader for at least one minor release
+(see Versions). Until then `build({signature})` throws.
 
 ## Bug reports and feature requests
 
