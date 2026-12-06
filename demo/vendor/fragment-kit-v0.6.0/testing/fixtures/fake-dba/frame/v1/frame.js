@@ -17,7 +17,8 @@ window.addEventListener('message', event => {
   if (event.data?.dba !== 'frame' || event.data.v !== 1 || event.ports.length !== 1 || !validEmbedder(event.origin)) return;
   if (location.ancestorOrigins?.length && location.ancestorOrigins[0] !== event.origin) return;
   bound = true;
-  const core = createFakeFrameCore({ embedder: event.origin, services, panel: {
+  // Durable gates (release 1.4 draft) are on; nothing is held unless a test calls fakeCore.holdNext().
+  const core = createFakeFrameCore({ embedder: event.origin, services, durableGates: true, panel: {
     show(reason, embedder, done) { text.textContent = `${embedder} ${reasons[reason] ?? 'needs your attention.'}`; panel.hidden = false; decide = value => { decide = null; done(value); }; },
     hide() { panel.hidden = true; },
   } });

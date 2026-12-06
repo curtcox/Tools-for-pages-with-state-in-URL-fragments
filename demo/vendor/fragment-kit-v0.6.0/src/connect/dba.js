@@ -2,7 +2,11 @@ import { ServiceError } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 
-/** devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2. */
+/**
+ * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, plus the durable gate
+ * messages proposed for release 1.4 (device-based-auth B20 FK1): `pending`, `gate`, `gate_status`, `resume` and
+ * `cancel_gate`. A frame that never sends `pending` behaves exactly as before.
+ */
 export const FRAME_VERSION = 1;
 // A buffered response arrives as one chunk of up to 4 MiB; streamed chunks are at most 64 KiB.
 export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 512 * 1024, chunk: 64 * 1024, buffered: 4 * 1024 * 1024, body: 1024 * 1024, requests: 16, streams: 4, label: 60 });
@@ -28,7 +32,13 @@ const FRAME_ERRORS = {
   network_error: 'The service could not be reached.',
   response_too_large: 'The service response was too large.',
   aborted: 'The request was cancelled.',
+  gate_not_ready: 'That request is still waiting for approval.',
+  gate_mismatch: 'That request does not match the one that was approved.',
+  gate_unknown: 'devicebasedauth.org has no such waiting request.',
 };
+/** Gate request states the frame reports (release 1.4 draft). */
+export const GATE_STATES = Object.freeze(['waiting', 'ready', 'denied', 'vetoed', 'expired', 'cancelled', 'used']);
+const GATE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export const frameError = code => new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { service: 'dba' });
 
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -51,6 +61,13 @@ function expiry(value) {
   if (Number.isFinite(value)) return value;
   const parsed = typeof value === 'string' && value.length <= 40 ? Date.parse(value) : NaN;
   return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
+}
+const cleanText = (value, max) => typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '';
+/** A gate request as the frame describes it; never anything that could authorize a request. */
+export function cleanGate(data) {
+  if (!plain(data) || typeof data.gate_request !== 'string' || !GATE_ID.test(data.gate_request)) return null;
+  return Object.freeze({ gateRequest: data.gate_request, state: GATE_STATES.includes(data.state) ? data.state : 'waiting',
+    notBefore: expiry(data.not_before), expiresAt: expiry(data.expires_at), missing: cleanText(data.missing, 200) });
 }
 function cleanStatus(data, previous) {
   return Object.freeze({ state: STATES.includes(data.state) ? data.state : 'none', audiences: strings(data.audiences), grants: cleanGrants(data.grants),
@@ -132,6 +149,17 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
         return;
       }
       case 'end': if (open.get(data.id)?.head) finishRequest(data.id); return;
+      // Release 1.4: the request is held by a gate on devicebasedauth.org and can be resumed later by its gate request id.
+      case 'pending': {
+        const entry = open.get(data.id);
+        if (!entry || entry.head) return;
+        const gate = cleanGate({ ...data, state: 'waiting' });
+        const error = gate ? new ServiceError('gate_pending', 'This request is waiting for approval on devicebasedauth.org.', { service: 'dba' }) : frameError('frame');
+        if (gate) error.gate = gate;
+        finishRequest(data.id, error);
+        return;
+      }
+      case 'gate': { const gate = cleanGate(data); if (gate) settle('gate', gate); return; }
       case 'error': {
         const error = frameError(data.code);
         if (data.id !== undefined) finishRequest(data.id, error);
@@ -170,6 +198,31 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     };
     const result = chain.then(run, run); chain = result.catch(() => {}); return result;
   }
+  function gateControl(type, gateRequest) {
+    if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(frameError('gate_unknown'));
+    if (!session || !REQUEST_STATES.includes(status?.state)) return Promise.reject(frameError('not_connected'));
+    return control({ type, gate_request: gateRequest }, ['gate'], value => value.gateRequest === gateRequest);
+  }
+  async function send(kind, { method, url, headers = {}, body, stream = false, signal }, gateRequest) {
+    signal?.throwIfAborted();
+    if (!session || !REQUEST_STATES.includes(status?.state)) throw frameError('not_connected');
+    if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw frameError('limit_exceeded');
+    // Strings, or bytes for raw uploads (HashBin content); the frame accepts at most 1 MiB.
+    if (body instanceof ArrayBuffer) body = new Uint8Array(body);
+    const length = typeof body === 'string' ? new TextEncoder().encode(body).length : body instanceof Uint8Array ? body.byteLength : body === undefined ? 0 : Infinity;
+    if (length > FRAME_LIMITS.body || (body !== undefined && method === 'GET')) throw frameError('limit_exceeded');
+    let id; do id = randomId(); while (open.has(id) || !ID.test(id));
+    const port = session.port;
+    const request = { method, url, headers, ...(body !== undefined ? { body } : {}) };
+    return new Promise((resolve, reject) => {
+      const entry = { resolve, reject, stream, signal, head: false, received: 0 };
+      entry.body = new ReadableStream({ start(controller) { entry.controller = controller; }, cancel() { if (open.has(id)) { port.postMessage({ type: 'abort', id }); finishRequest(id); } } });
+      entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? frameError('aborted')); };
+      open.set(id, entry); if (stream) streams++;
+      signal?.addEventListener('abort', entry.onAbort, { once: true });
+      port.postMessage(kind === 'resume' ? { type: 'resume', id, gate_request: gateRequest, request } : { type: 'request', id, ...request, ...(stream ? { stream: true } : {}) });
+    });
+  }
   function destroy() {
     fail(new ServiceError('aborted', 'The connection was closed.', { service: 'dba' }));
     try { session?.port.close(); } catch {}
@@ -185,25 +238,16 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
     connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
     connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, FRAME_LIMITS.label) } : {}) }, ['connected']); },
-    async request({ method, url, headers = {}, body, stream = false, signal }) {
-      signal?.throwIfAborted();
-      if (!session || !REQUEST_STATES.includes(status?.state)) throw frameError('not_connected');
-      if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw frameError('limit_exceeded');
-      // Strings, or bytes for raw uploads (HashBin content); the frame accepts at most 1 MiB.
-      if (body instanceof ArrayBuffer) body = new Uint8Array(body);
-      const length = typeof body === 'string' ? new TextEncoder().encode(body).length : body instanceof Uint8Array ? body.byteLength : body === undefined ? 0 : Infinity;
-      if (length > FRAME_LIMITS.body || (body !== undefined && method === 'GET')) throw frameError('limit_exceeded');
-      let id; do id = randomId(); while (open.has(id) || !ID.test(id));
-      const port = session.port;
-      return new Promise((resolve, reject) => {
-        const entry = { resolve, reject, stream, signal, head: false, received: 0 };
-        entry.body = new ReadableStream({ start(controller) { entry.controller = controller; }, cancel() { if (open.has(id)) { port.postMessage({ type: 'abort', id }); finishRequest(id); } } });
-        entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? frameError('aborted')); };
-        open.set(id, entry); if (stream) streams++;
-        signal?.addEventListener('abort', entry.onAbort, { once: true });
-        port.postMessage({ type: 'request', id, method, url, headers, ...(body !== undefined ? { body } : {}), ...(stream ? { stream: true } : {}) });
-      });
+    request(options) { return send('request', options); },
+    /** Release 1.4: re-sends a request a gate held, once the gate allows it. The frame checks it is the same request. */
+    resume({ gateRequest, ...options }) {
+      if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(frameError('gate_unknown'));
+      return send('resume', { ...options, stream: false }, gateRequest);
     },
+    /** Release 1.4: the current state of a gate request this app made. */
+    async gateStatus(gateRequest) { return gateControl('gate_status', gateRequest); },
+    /** Release 1.4: withdraws a gate request this app made; resolves with its final state. */
+    async cancelGate(gateRequest) { return gateControl('cancel_gate', gateRequest); },
     disconnect() {
       if (!session) return;
       session.port.postMessage({ type: 'disconnect' });

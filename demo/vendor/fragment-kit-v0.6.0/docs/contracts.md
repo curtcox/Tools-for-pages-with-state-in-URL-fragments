@@ -488,8 +488,8 @@ iOS delivers Web Push only to installed web apps.
 
 ## Services, Slice C: P2PMFA and notjustme.us (draft for 0.7.0, not implemented)
 
-**Draft.** Nothing in this section exists in any release or on `main`'s runtime; 0.6.0 does
-not contain it. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
+**Draft.** Nothing in this section is in any release. Only "Pending operations" is built on
+`main` (unreleased, against fakes); the rest is not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
 Names and limits here may change until 0.7.0 is released; after that, this section is the
 contract. Parts marked *needs* depend on work in another repository that is not done.
 
@@ -526,36 +526,59 @@ Everything in the Services section above still applies. In addition:
 
 ### Pending operations (gated calls)
 
-A paid request through the frame may be held by a DBA gate: a P2PMFA circle (DBA B19) or a
-vault procedure answered through a DBA `webhook` gate (N2). The caller's promise then
-resolves with `{pending: id}` instead of a result; it does not reject.
+**Built on `main` (C2), unreleased, tested against a fake frame only.** A paid request through
+the frame may be held by a DBA gate: a P2PMFA circle (DBA B19) or a vault procedure answered
+through a DBA `webhook` gate (N2). With a frame that sends the release 1.4 draft's `pending`
+message (DBA B20 FK1), the caller's promise then resolves with `{pending: id}` instead of a
+result; it does not reject. This applies to every quoted call: cronly saves, pause, resume,
+remove, run and trigger changes, subetha send, HashBin publish and alias purchase.
 
-`services.pending` exposes `list()`, `get(id)`, `resume(id, body)`, `cancel(id)` and
-`onChange(callback)` (returns an unsubscribe function). An item is
-`{id, service, operation, name, digest, state, notBefore, expiresAt, missing, cost}`:
+`services.pending` (null when services are unavailable) exposes `list()`, `get(id)`,
+`refresh()`, `resume(id, ...originalArguments)`, `cancel(id)` and `onChange(callback)` (returns
+an unsubscribe function; also called when another tab changes the list). An item is
+`{id, service, operation, name, digest, state, notBefore, expiresAt, missing, cost, created}`,
+where `name` is the call's first argument after quoting (a short job or topic name, or the
+HashBin CID), `cost` the confirmed price held, and times are epoch seconds (`created` is ms):
 
 | `state` | Meaning |
 | --- | --- |
-| `waiting` | The gate has not allowed the request yet. `missing` is DBA's plain-text summary (bounded to 200 characters), rendered as text |
+| `waiting` | The gate has not allowed the request yet. `missing` is DBA's plain-text summary (control characters removed, at most 200 characters), rendered as text |
 | `ready` | The gate allows it; `resume` may send it |
-| `done` | Sent and answered; the original promise's result is available once from `get` |
+| `done` | Sent and answered; `resume` returned the original method's result |
 | `denied`, `vetoed`, `expired`, `cancelled` | Finished without sending; the reservation is released |
-| `uncertain` | Sent, but the reply was lost. Only a read-only check is offered; it is never resent |
+| `uncertain` | Sent, but the reply was lost (or devicebasedauth.org reports it used without a local result). It is never resent and its reservation stays held |
 
-- `digest` is SHA-256 over the service, method, path and body bytes. The kit stores only
-  `{id, service, operation, name, digest, idempotencyKey, gateRequestId, state, notBefore,
-  expiresAt, cost}` in prefixed localStorage (`<prefix>:services:pending`), at most 20 items,
-  dropping the oldest finished ones first. It never stores a body.
-- `resume(id, body)` must be called from a click. The app supplies the body again (from its
-  document or draft); a body whose digest differs fails with code `digest_mismatch` and sends
-  nothing. Only one tab resumes an item at a time (a storage-event lock); others get code
-  `busy`. The resent request reuses the original idempotency key.
-- The kit-budget reservation made by the original click stays held while the item is
-  `waiting` or `ready` and is released when it finishes without sending. A `done` item records
-  the reported cost.
-- *Needs* DBA frame 1.4 (durable gate requests that can be resumed and cancelled by id).
-  With frame 1.2 or 1.3 the kit keeps today's behaviour: the frame waits five minutes, then the
-  call fails with `gate_timeout`; no item is created.
+- `refresh()` asks the frame for each open item's state (`gate_status`); a gate request the frame
+  no longer knows is `expired`. `cancel(id)` withdraws it (`cancel_gate`) and releases the
+  reservation. Both need a connected frame.
+- `resume(id, ...originalArguments)` must be called from a click. The app passes the original
+  call's arguments again (for example `resume(id, documentText, {contentType})`); a
+  `confirmedCost` among them is ignored, because the originally confirmed price is reused
+  (HashBin's `max_cost_cents` included). The kit rebuilds the request and compares its digest,
+  SHA-256 over the method, full URL, content type and body bytes, with the stored one; a
+  difference fails with code `digest_mismatch` and sends nothing. A different first argument
+  fails with code `invalid`, as does an item that is not `waiting` or `ready`. The frame
+  refuses a request that is still waiting (`gate_not_ready`) or does not match
+  (`gate_mismatch`); those leave the item open. The resent request reuses the original
+  idempotency key (and, for an alias purchase, the original request id).
+- One tab resumes an item at a time: a 60-second lease in the stored item; another tab gets code
+  `busy` until it ends.
+- The kit stores only `{id, service, operation, name, digest, key, gateRequest, budgetId, cost,
+  state, notBefore, expiresAt, missing, created, lease}` in prefixed localStorage
+  (`<prefix>:services:pending`, at most 64 KiB), at most 20 items, dropping the oldest finished
+  ones first; a list of 20 open items refuses another (code `limit_exceeded`, and the new gate
+  request is withdrawn). It never stores a body, message text, credential or proof. A damaged
+  list reads as empty.
+- The kit-budget reservation made by the original click stays held while the item is open and
+  is released when it finishes without sending. Paid reservations now carry a ledger id
+  (`budget.reserve(cost, {id:true})`), so a later page load can settle or release them with
+  `budget.adjust(id, cost)`; older ledgers without ids still load.
+- *Needs* DBA frame 1.4. A frame that never sends `pending` (1.2, 1.3) keeps today's behaviour:
+  it waits five minutes, then the call fails with `gate_timeout`, and no item is created. No
+  frame URL for 1.4 is accepted yet; the kit adds it once devicebasedauth.org publishes it.
+- UI: `createConnectPanel` shows a "Waiting for approval" list (`createPendingList`) with
+  Check approvals and Cancel. It offers Send now for a `ready` item only when the app passes
+  `onResume(item)`, since only the app can supply the original arguments.
 - With frame 1.3 or later and a known gate, `services.quote` adds
   `gate: {quorum, minimumWaitSeconds}` from the capped `dba:circles:read` policy read; that
   read is itself quoted. Without it, a quote may say only that the account can require others'

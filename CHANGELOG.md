@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (planned 0.7.0)
+
+Slice C (`todo/p2pmfa_notjustme_plan.md`). These commits come after the prepared 0.6.0, which
+should be cut from `536d063`, the last commit before them.
+
+- Services: paid calls a devicebasedauth.org gate holds (a P2PMFA circle or a vault procedure)
+  become pending operations when the frame speaks the durable gate messages proposed for
+  release 1.4 (`pending`, `gate_status`, `resume`, `cancel_gate`). `services.pending` lists,
+  refreshes, resumes (from a click, with the original arguments, checked against a stored
+  digest, sent once with the original idempotency key) and cancels them. Only ids and digests
+  are stored; the confirmed price stays reserved until it is sent or released. Older frames
+  behave as before. The connect panel shows "Waiting for approval".
+- Budget ledger: `reserve(cost, {id:true})` and `adjust(id, cost)`; ledgers without ids load.
+
 ## 0.6.0 — unreleased
 
 - Services follow devicebasedauth.org frame release 1.2 (`/frame/v1.2/`, now the default;

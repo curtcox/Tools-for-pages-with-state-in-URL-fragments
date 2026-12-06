@@ -9,14 +9,17 @@ import { createSubetha } from './subetha.js';
 import { createPush } from './push.js';
 import { createHashbin } from './hashbin.js';
 import { createBalances } from './balance.js';
+import { createPending } from './gated.js';
 import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
 
 export { validateServicesConfig, servicesDeployment, DBA_FRAME, MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME, SERVICES, SHARED_HOSTS, isSharedHost } from './config.js';
 export { ServiceError } from './errors.js';
-export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS, REQUEST_STATES } from './dba.js';
+export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS, REQUEST_STATES, GATE_STATES } from './dba.js';
+export { PENDING_STATES, PENDING_LIMIT, requestDigest } from './gated.js';
 export { PUSH_MESSAGES, parseHandover } from './push.js';
 export { createConnectPanel } from './ui/consent.js';
+export { createPendingList } from './ui/pending.js';
 export { createJobsPanel } from './ui/jobs.js';
 export { createMessagesPanel } from './ui/messages.js';
 
@@ -65,19 +68,50 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const manifest = () => servicesManifest(services, { name: config.name, purpose: services.purpose ?? config.description, origin: location?.origin ?? new URL(href ?? deployment.base).origin });
   const frame = createDbaFrame({ frameUrl: services.dba.frame, document, location, attach, timeout: frameTimeout });
   let balances = null;
-  const transport = createTransport({ frame, onBalance: (service, value) => balances?.observe(service, value) });
-  const paid = createPaid({ budget, ...(now ? { now } : {}) });
-  balances = createBalances({ transport, paid, allowed: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) });
   const available = !reason;
+  // Calls a gate holds (frame release 1.4) are kept as pending operations: ids and digests only.
+  const pending = available ? createPending({ storage, budget, frame, ...(now ? { now } : {}) }) : null;
+  const transport = createTransport({ frame, pending, onBalance: (service, value) => balances?.observe(service, value) });
+  const paid = createPaid({ budget, pending, ...(now ? { now } : {}) });
+  balances = createBalances({ transport, paid, allowed: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) });
   const cronly = available && services.cronly ? createCronly({ transport, paid, config: services.cronly }) : null;
   const subetha = available && services.subetha ? createSubetha({ transport, paid, config: services.subetha, storage }) : null;
   const hashbin = available && services.hashbin ? createHashbin({ transport, paid, config: services.hashbin }) : null;
   const push = subetha && services.subetha.push ? createPush({ transport, paid, subetha, config: services.subetha, storage, appName: config.name, navigator, Notification, PushManager }) : null;
+  // Each paid operation, the method that resumes it, and how many arguments come before its options.
+  const resumable = {
+    ...(cronly ? { 'cronly.jobs.save': [cronly.jobs.save, 2], 'cronly.jobs.pause': [cronly.jobs.pause, 1], 'cronly.jobs.resume': [cronly.jobs.resume, 1], 'cronly.jobs.remove': [cronly.jobs.remove, 1],
+      'cronly.actions.save': [cronly.actions.save, 2], 'cronly.run': [cronly.run, 2], 'cronly.triggers.create': [cronly.triggers.create, 2], 'cronly.triggers.revoke': [cronly.triggers.revoke, 2] } : {}),
+    ...(subetha ? { 'subetha.send': [subetha.send, 2] } : {}),
+    ...(hashbin ? { 'hashbin.publish': [hashbin.publish, 1], 'hashbin.aliases.create': [hashbin.aliases.create, 2] } : {}),
+  };
+  const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+  const pendingApi = pending ? Object.freeze({
+    list: () => pending.list(),
+    get: id => pending.get(id),
+    refresh: () => pending.refresh(),
+    cancel: id => pending.cancel(id),
+    onChange: listener => pending.onChange(listener),
+    /**
+     * From a click: sends a held call once its gate allows it. Pass the original call's arguments again (the document,
+     * message or definition); the kit rebuilds the request and refuses one whose digest differs. Resolves with the
+     * original method's result.
+     */
+    resume(id, ...args) {
+      const item = pending.get(id);
+      if (!item) return Promise.reject(new ServiceError('not_found', 'There is no such waiting request.'));
+      const entry = resumable[item.operation];
+      if (!entry) return Promise.reject(new ServiceError('unavailable', 'This app cannot resume that request.'));
+      const [method, arity] = entry, options = plainObject(args[arity]) ? args[arity] : {};
+      const { confirmedCost: _ignored, ...rest } = options;
+      return method(...Array.from({ length: arity }, (_, i) => args[i]), { ...rest, pending: id });
+    },
+  }) : null;
   let destroyed = false;
   const live = () => { if (destroyed) throw new ServiceError('closed', 'Services are closed.'); };
   const unavailable = () => new ServiceError('unavailable', reason);
   const client = {
-    available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, hashbin, push,
+    available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, hashbin, push, pending: pendingApi,
     /** What the consent dialog shows before anything is sent. */
     describe() {
       const destinations = [];
@@ -118,7 +152,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (typeof operation === 'string' && operation.startsWith('hashbin.') && hashbin) return hashbin.quote(operation, ...args);
       return Promise.reject(new ServiceError('invalid', 'Unknown or disabled paid operation.'));
     },
-    destroy() { destroyed = true; frame.destroy(); },
+    destroy() { destroyed = true; pending?.destroy(); frame.destroy(); },
   };
   return Object.freeze(client);
 }

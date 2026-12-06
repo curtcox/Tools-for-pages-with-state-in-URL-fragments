@@ -3,6 +3,9 @@
  * Test fixture only. It enforces the spec's request policy and limits, keeps a
  * fake credential to itself, and forwards signed requests to in-process fake
  * services instead of the network. Approval happens in its own panel, not a popup.
+ * With `durableGates` it also speaks the durable gate messages proposed for release 1.4
+ * (device-based-auth B20 FK1): a held request answers `pending`, and `gate_status`,
+ * `resume` and `cancel_gate` act on its gate request.
  */
 const LIMITS = { message: 1024 * 1024, requests: 16, streams: 4, body: 1024 * 1024, response: 4 * 1024 * 1024, chunk: 64 * 1024 };
 const REQUEST_HEADERS = ['accept', 'content-type', 'idempotency-key', 'if-none-match', 'last-event-id', 'x-dry-run'];
@@ -12,7 +15,7 @@ const MONEY = ['x-cost-microdollars', 'x-balance-microdollars'];
 const EXPOSED = { 'cronly.org': ['x-next-before', 'x-next-cursor', ...MONEY], 'subetha.us': [...MONEY, 'x-cost-micros', 'x-message-id', 'x-duplicate', 'retry-after'], 'hashbin.org': MONEY };
 // Each site's preflight `Access-Control-Allow-Headers` beyond the frame's own. A header outside it fails the preflight: network_error.
 const PREFLIGHT = { 'cronly.org': ['accept', 'content-type', 'idempotency-key'], 'subetha.us': ['accept', 'content-type', 'idempotency-key', 'x-dry-run'], 'hashbin.org': ['accept', 'content-type'] };
-const MESSAGES = { unknown_type: 'Unknown message type.', limit_exceeded: 'Limit exceeded.', not_connected: 'Not connected.', forbidden_destination: 'Forbidden destination.', forbidden_header: 'Forbidden header.', forbidden_action: 'Forbidden action.', invalid_manifest: 'Invalid manifest.', consent_declined: 'Consent declined.', network_error: 'Network error.', response_too_large: 'Response too large.', aborted: 'Aborted.' };
+const MESSAGES = { gate_not_ready: 'Gate not ready.', gate_mismatch: 'Gate mismatch.', gate_unknown: 'Unknown gate request.', unknown_type: 'Unknown message type.', limit_exceeded: 'Limit exceeded.', not_connected: 'Not connected.', forbidden_destination: 'Forbidden destination.', forbidden_header: 'Forbidden header.', forbidden_action: 'Forbidden action.', invalid_manifest: 'Invalid manifest.', consent_declined: 'Consent declined.', network_error: 'Network error.', response_too_large: 'Response too large.', aborted: 'Aborted.' };
 export const AUDIENCE_ORIGINS = { 'cronly.org': 'https://cronly.org', 'subetha.us': 'https://subetha.us', 'hashbin.org': 'https://hashbin.org' };
 const SHARED = ['github.io', 'gitlab.io', 'codeberg.page', 'bitbucket.io', 'srht.site', 'sharepoint.com', 'googleusercontent.com'];
 const shared = hostname => SHARED.some(base => hostname === base || hostname.endsWith('.' + base));
@@ -26,9 +29,16 @@ export function validEmbedder(origin) {
   try { const url = new URL(origin); return url.origin === origin && (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))); } catch { return false; }
 }
 
-export function createFakeFrameCore({ embedder, services, panel, randomId = () => crypto.randomUUID() }) {
+async function requestDigest(method, url, body) {
+  const head = new TextEncoder().encode(`${method}\n${url}\n`);
+  const data = typeof body === 'string' ? new TextEncoder().encode(body) : body ?? new Uint8Array();
+  const all = new Uint8Array(head.length + data.length); all.set(head); all.set(data, head.length);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', all)), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function createFakeFrameCore({ embedder, services, panel, randomId = () => crypto.randomUUID(), durableGates = false }) {
   let port = null, state = 'none', credential = null, grants = [], expires = null, pendingDecision = null, activeManifest = null;
-  const open = new Map(), sent = [];
+  const open = new Map(), sent = [], gates = new Map(), holds = [];
   const send = message => { sent.push(message); port?.postMessage(message); };
   const fail = (code, id) => send({ type: 'error', ...(id !== undefined ? { id } : {}), code, message: MESSAGES[code] ?? 'Error.' });
   const status = () => send({ type: 'status', state, audiences: grants.map(g => g.audience), grants: credentialGrants(grants), expires_at: expires, shared_origin: shared(new URL(embedder).hostname) });
@@ -80,11 +90,39 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     if (length > LIMITS.body || (body !== undefined && data.method === 'GET')) return fail('limit_exceeded', id);
     // The browser's CORS preflight to the site refuses headers it does not allow.
     if ([...headers.keys()].some(name => !PREFLIGHT[audience].includes(name))) return fail('network_error', id);
+    if (durableGates && holds.length && !data.stream) {
+      const hold = holds.shift(), gateRequest = `gr_${randomId().replaceAll('-', '')}`;
+      gates.set(gateRequest, { method: data.method, url: url.href, audience, digest: await requestDigest(data.method, url.href, body), idempotency: headers.get('idempotency-key'), state: 'waiting', missing: hold.missing ?? '2 of 3 approvals', not_before: hold.notBefore ?? null, expires_at: hold.expiresAt ?? null });
+      const gate = gates.get(gateRequest);
+      return send({ type: 'pending', id, gate_request: gateRequest, not_before: gate.not_before, expires_at: gate.expires_at, missing: gate.missing });
+    }
+    return forward(id, audience, url, data.method, headers, body, Boolean(data.stream));
+  }
+  const gateMessage = (gateRequest, gate) => send({ type: 'gate', gate_request: gateRequest, state: gate.state, not_before: gate.not_before, expires_at: gate.expires_at, missing: gate.missing });
+  async function resume(data) {
+    const { id } = data;
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || open.has(id)) return fail('limit_exceeded', typeof id === 'string' ? id : undefined);
+    if (!['active', 'gate_pending'].includes(state)) return fail('not_connected', id);
+    const gate = gates.get(data.gate_request), request = data.request ?? {};
+    if (!gate) return fail('gate_unknown', id);
+    if (gate.state !== 'ready') return fail('gate_not_ready', id);
+    const body = request.body instanceof ArrayBuffer ? new Uint8Array(request.body) : request.body;
+    if (request.method !== gate.method || request.url !== gate.url || await requestDigest(request.method, request.url, body) !== gate.digest) return fail('gate_mismatch', id);
+    gate.state = 'used';
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers ?? {})) { if (!REQUEST_HEADERS.includes(name.toLowerCase())) return fail('forbidden_header', id); headers.set(name, value); }
+    // The original idempotency key, whatever the resumed request carries.
+    if (gate.idempotency) headers.set('idempotency-key', gate.idempotency); else headers.delete('idempotency-key');
+    core.resumed.push({ gateRequest: data.gate_request, idempotency: gate.idempotency });
+    return forward(id, gate.audience, new URL(gate.url), gate.method, headers, body, false);
+  }
+  async function forward(id, audience, url, method, headers, body, stream) {
+    const data = { stream };
     headers.set('authorization', `DBA ${credential}`); headers.set('dpop', `fake-dpop-proof-${randomId()}`);
     const controller = new AbortController(); open.set(id, { controller, stream: Boolean(data.stream) });
     try {
       if (!services[audience]) throw new Error('no fake service');
-      const response = await services[audience].handle(new Request(url, { method: data.method, headers, body, signal: controller.signal }), { credential, grants });
+      const response = await services[audience].handle(new Request(url, { method, headers, body, signal: controller.signal }), { credential, grants });
       const passed = {};
       for (const name of [...RESPONSE_HEADERS, ...EXPOSED[audience]]) { const value = response.headers.get(name); if (value !== null) passed[name] = value; }
       if (!open.has(id)) return;
@@ -117,10 +155,18 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     let size; try { size = JSON.stringify(data, (k, v) => v instanceof Uint8Array ? v.length : v).length; } catch { size = Infinity; }
     if (size > LIMITS.message) return fail('limit_exceeded');
     switch (data?.type) {
-      case 'hello': return send({ type: 'ready', v: 1, release: 'fake-1.2', embedder, storage: 'session' });
+      case 'hello': return send({ type: 'ready', v: 1, release: durableGates ? 'fake-1.4' : 'fake-1.2', embedder, storage: 'session' });
       case 'status': return status();
       case 'connect': return void connect(data);
       case 'request': return void request(data);
+      case 'resume': if (!durableGates) return fail('unknown_type'); return void resume(data);
+      case 'gate_status': case 'cancel_gate': {
+        if (!durableGates) return fail('unknown_type');
+        const gate = gates.get(data.gate_request);
+        if (!gate) return fail('gate_unknown');
+        if (data.type === 'cancel_gate' && ['waiting', 'ready'].includes(gate.state)) gate.state = 'cancelled';
+        return gateMessage(data.gate_request, gate);
+      }
       case 'abort': return abort(data.id);
       case 'disconnect': for (const id of [...open.keys()]) abort(id); state = 'none'; return status();
       case 'forget': return void (async () => {
@@ -131,7 +177,12 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     }
   }
   const core = {
-    approveOnly: null,
+    approveOnly: null, resumed: [],
+    /** Release 1.4 fake: the next non-streaming request is held by a gate instead of being sent. */
+    holdNext(info = {}) { holds.push(info); },
+    /** Release 1.4 fake: sets a gate request's state, as approvers, vetoes or time would. */
+    decideGate(gateRequest, next) { const gate = gates.get(gateRequest); if (gate) gate.state = next; },
+    get gates() { return [...gates.keys()]; },
     /** Simulates a per-request gate wait on devicebasedauth.org; other requests continue. */
     gate(waiting) { state = waiting ? 'gate_pending' : 'active'; status(); },
     sent, get manifest() { return structuredClone(activeManifest); }, get state() { return state; }, get credential() { return credential; },
