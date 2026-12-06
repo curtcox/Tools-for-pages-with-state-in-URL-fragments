@@ -92,13 +92,19 @@ function hashbin(value, combined) {
   return result;
 }
 
-/** notjustme.us: `request` only. Revealing into the app (N1) waits for the vault's requester frame. */
+/**
+ * notjustme.us: `request` only, on the secrets the app lists. The grant always names them (`secret:<id>`), because
+ * the vault treats an unscoped credential as the person's own device (its STATUS K3). Revealing into the app (N1)
+ * waits for the vault's requester frame.
+ */
 function notjustme(value, combined) {
-  only(value, ['routes', 'actions', 'reveal', 'budget'], 'notjustme');
+  only(value, ['routes', 'actions', 'secrets', 'reveal', 'budget'], 'notjustme');
   if (!Array.isArray(value.routes) || value.routes.length !== 1 || value.routes[0] !== 'dba') fail('notjustme.routes must be ["dba"]; no other route exists in this version');
   if (!Array.isArray(value.actions) || value.actions.length !== 1 || value.actions[0] !== 'request') fail('notjustme.actions must be ["request"]; approving and managing happen on notjustme.us');
   if (value.reveal !== undefined && value.reveal !== false) fail('notjustme.reveal is not available yet: it needs the notjustme.us requester frame');
-  const result = { routes: ['dba'], wholeAccount: true, actions: ['request'], reveal: false };
+  const secrets = value.secrets;
+  if (!Array.isArray(secrets) || !secrets.length || secrets.length > 8 || new Set(secrets).size !== secrets.length || secrets.some(id => typeof id !== 'string' || !/^sec_[0-9a-f]{20}$/.test(id))) fail('notjustme.secrets must list 1–8 distinct secret ids (sec_ and 20 hex digits)');
+  const result = { routes: ['dba'], wholeAccount: false, actions: ['request'], secrets: [...secrets], reveal: false };
   if (value.budget !== undefined) {
     only(value.budget, ['month'], 'notjustme.budget');
     if (!microBudget(value.budget.month) || value.budget.month > combined.month) fail('notjustme.budget.month must be 0–services.budget.month USD with at most six decimals');

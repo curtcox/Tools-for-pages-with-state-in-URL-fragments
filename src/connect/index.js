@@ -43,8 +43,8 @@ export function servicesGrants(services) {
   }
   // HashBin ignores resources; its grant always covers the whole HashBin account.
   if (services.hashbin) grants.push({ audience: SERVICES.hashbin.audience, actions: services.hashbin.actions.map(a => `hashbin:${a}`), limits: cap('hashbin') });
-  // No resources are asked for: the owner narrows the grant to chosen secrets (`secret:<id>`) on the approval page.
-  if (services.notjustme) grants.push({ audience: SERVICES.notjustme.audience, actions: ['notjustme:request'], limits: cap('notjustme') });
+  // Always the listed secrets: the vault treats a credential without resources as the person's own device.
+  if (services.notjustme) grants.push({ audience: SERVICES.notjustme.audience, actions: ['notjustme:request'], resources: services.notjustme.secrets.map(id => `secret:${id}`), limits: cap('notjustme') });
   return grants;
 }
 
@@ -132,7 +132,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (services.hashbin) destinations.push({ service: 'hashbin', origin: SERVICES.hashbin.origin, namespaces: [], actions: [...services.hashbin.actions],
         names: 'your whole HashBin account (HashBin access cannot be limited to names)' + (services.hashbin.actions.includes('account:read') ? ', and the account balance' : '') });
       if (services.notjustme) destinations.push({ service: 'notjustme', origin: SERVICES.notjustme.origin, namespaces: [], actions: ['request'],
-        names: 'drills under the secrets you choose when you approve (every secret you can request, if you choose none); approving and revealing stay on notjustme.us' });
+        names: `drills on ${services.notjustme.secrets.length === 1 ? 'one secret' : `${services.notjustme.secrets.length} secrets`} (${services.notjustme.secrets.join(', ')}), and nothing else on your account; approving and revealing stay on notjustme.us` });
       // Plain grants (no app manifest) when notjustme.us is included: devicebasedauth.org then monitors no combined budget.
       return { available, reason, manifest: available && !services.notjustme ? manifest() : null, combinedBudget: !services.notjustme, via: new URL(services.dba.frame).origin, destinations, budget: { ...services.budget }, sharedOrigin: Boolean(deployment?.shared), push: push ? services.subetha.push.notification : null,
         balances: Object.keys(SERVICES).filter(name => services[name]?.actions.includes('account:read')) };

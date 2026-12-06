@@ -12,7 +12,8 @@ should be cut from `536d063`, the last commit before them.
   digest, sent once with the original idempotency key) and cancels them. Only ids and digests
   are stored; the confirmed price stays reserved until it is sent or released. Older frames
   behave as before. The connect panel shows "Waiting for approval".
-- Services: `services.notjustme` (actions `['request']` only; `reveal` refused). Apps open
+- Services: `services.notjustme` (actions `['request']` only; `reveal` refused; `secrets`, 1–8 ids,
+  required: the DBA grant always names them as `secret:<id>` resources). Apps open
   drills under a secret's procedure (nothing is released; the kit sends only the public half of
   a fresh P-256 key), get, list, cancel and watch requests, and open notjustme.us to approve.
   Such apps connect with plain DBA grants (manifests name only DBA's sibling sites), so DBA

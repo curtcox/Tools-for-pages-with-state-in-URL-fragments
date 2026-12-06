@@ -3,7 +3,7 @@ import { createServices, createConnectPanel, createRequestsPanel } from '../../.
 
 const config = { slug: 'nj-fixture', name: 'notjustme fixture', storagePrefix: 'nj-fixture', services: {
   dba: { frame: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/' },
-  notjustme: { routes: ['dba'], actions: ['request'] },
+  notjustme: { routes: ['dba'], actions: ['request'], secrets: ['sec_00000000000000000001'] },
   deployments: { 'http://127.0.0.1:8000/testing/fixtures/notjustme-app/': {} },
   budget: { day: 0.25, month: 2 },
 } };
