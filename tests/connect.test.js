@@ -398,7 +398,7 @@ test('modern frame connections use one exact-origin composite manifest; explicit
 
 test('frame 1.2: releases, shared hosts, exact budgets, credential grants, gates and forget', async () => {
   assert.equal(DBA_FRAME, 'https://devicebasedauth.org/frame/v1.2/');
-  for (const frame of ['https://devicebasedauth.org/frame/v1.1/', 'https://devicebasedauth.org/frame/v1.2/', 'https://devicebasedauth.org/frame/v1/']) assert.equal(validateServicesConfig(services({ dba: { frame } }), { slug: 'pages' }).dba.frame, frame);
+  for (const frame of ['https://devicebasedauth.org/frame/v1.1/', 'https://devicebasedauth.org/frame/v1.2/', 'https://devicebasedauth.org/frame/v1.4/', 'https://devicebasedauth.org/frame/v1/']) assert.equal(validateServicesConfig(services({ dba: { frame } }), { slug: 'pages' }).dba.frame, frame);
   for (const host of ['https://team.gitlab.io/app/', 'https://x.codeberg.page/', 'https://contoso.sharepoint.com/sites/a/', 'https://abc.googleusercontent.com/']) assert.equal(validateServicesConfig(services({ deployments: { [host]: {} } }), { slug: 'pages' }).deployments[host].dba, false, host);
   assert.equal(validateServicesConfig(services({ deployments: { 'https://notgithub.io.example/': {} } }), { slug: 'pages' }).deployments['https://notgithub.io.example/'].dba, true);
   assert.throws(() => validateServicesConfig(services({ budget: { day: 1, month: 0.1234567 } }), { slug: 'pages' }), { code: 'config' });

@@ -155,14 +155,17 @@ test('a paid call a gate holds waits under "Waiting for approval", with no messa
     await expect(status).toHaveText('Waiting for approval on devicebasedauth.org. See "Waiting for approval".');
   };
   await sendHeld('secret plans for the party');
-  await expect(waiting.getByRole('listitem')).toHaveText(/^subetha send — inbox — waiting for approval — 2 of 3 approvals — up to \$0\.000500 held Cancel$/);
-  await fakeFrame(page).evaluate(() => window.fakeCore.decideGate(window.fakeCore.gates[0], 'vetoed'));
+  // Frame 1.4 sends the summary of what is missing only with gate_status.
+  await expect(waiting.getByRole('listitem')).toHaveText(/^subetha send — inbox — waiting for approval — up to \$0\.000500 held Cancel$/);
   await waiting.getByRole('button', { name: 'Check approvals' }).click();
-  await expect(waiting.getByRole('listitem')).toHaveText('subetha send — inbox — vetoed');
+  await expect(waiting.getByRole('listitem')).toHaveText(/^subetha send — inbox — waiting for approval — 2 of 3 approvals — up to \$0\.000500 held Cancel$/);
+  await fakeFrame(page).evaluate(() => window.fakeCore.decideGate(window.fakeCore.gates[0], 'denied'));
+  await waiting.getByRole('button', { name: 'Check approvals' }).click();
+  await expect(waiting.getByRole('listitem')).toHaveText('subetha send — inbox — denied');
   await sendHeld('second note');
   await waiting.getByRole('button', { name: 'Cancel subetha send' }).click();
   await expect(waiting.getByRole('status')).toHaveText('Cancelled; its reserved amount is released.');
-  await expect(waiting.getByRole('listitem')).toHaveText(['subetha send — inbox — cancelled', 'subetha send — inbox — vetoed']);
+  await expect(waiting.getByRole('listitem')).toHaveText(['subetha send — inbox — cancelled', 'subetha send — inbox — denied']);
   expect(await fakeFrame(page).evaluate(() => window.fakeServices['subetha.us'].messages.length)).toBe(0);
   const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(storage).not.toContain('secret plans');

@@ -318,7 +318,9 @@ explicit user action applies it (`jobsPanel.load(definition)` fills the editor o
 `config.services` is validated by `validateServicesConfig`; invalid configuration
 throws `ServiceError` code `config`. `dba.frame` must be exactly
 `https://devicebasedauth.org/frame/v1.2/` (the default), `/frame/v1.1/` (same protocol),
-or an HTTP loopback URL for development.
+`/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests; built in DBA, not yet
+deployed, so it fails visibly to load until DBA deploys it), or an HTTP loopback URL for
+development.
 An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
 it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),
@@ -539,10 +541,13 @@ Everything in the Services section above still applies. In addition:
 
 **Built on `main` (C2), unreleased, tested against a fake frame only.** A paid request through
 the frame may be held by a DBA gate: a P2PMFA circle (DBA B19) or a vault procedure answered
-through a DBA `webhook` gate (N2). With a frame that sends the release 1.4 draft's `pending`
-message (DBA B20 FK1), the caller's promise then resolves with `{pending: id}` instead of a
+through a DBA `webhook` gate (N2). With frame release 1.4 or later (DBA B20 FK1, built in DBA
+but not deployed), the kit sends paid, buffered calls with `durable: true`; a gate that holds one
+answers `pending`, and the caller's promise then resolves with `{pending: id}` instead of a
 result; it does not reject. This applies to every quoted call: cronly saves, pause, resume,
-remove, run and trigger changes, subetha send, HashBin publish and alias purchase.
+remove, run and trigger changes, subetha send, HashBin publish and alias purchase. The frame
+keeps at most 8 such requests per app origin: with 8 open, the next call is sent without
+`durable` and waits up to five minutes as with release 1.2. Older frames behave as before.
 
 `services.pending` (null when services are unavailable) exposes `list()`, `get(id)`,
 `refresh()`, `resume(id, ...originalArguments)`, `cancel(id)` and `onChange(callback)` (returns
@@ -556,12 +561,16 @@ HashBin CID), `cost` the confirmed price held, and times are epoch seconds (`cre
 | `waiting` | The gate has not allowed the request yet. `missing` is DBA's plain-text summary (control characters removed, at most 200 characters), rendered as text |
 | `ready` | The gate allows it; `resume` may send it |
 | `done` | Sent and answered; `resume` returned the original method's result |
-| `denied`, `vetoed`, `expired`, `cancelled` | Finished without sending; the reservation is released |
-| `uncertain` | Sent, but the reply was lost (or devicebasedauth.org reports it used without a local result). It is never resent and its reservation stays held |
+| `denied`, `expired`, `cancelled` | Finished without sending; the reservation is released |
+| `uncertain` | Sent, but the reply was lost. It is never resent and its reservation stays held |
 
-- `refresh()` asks the frame for each open item's state (`gate_status`); a gate request the frame
-  no longer knows is `expired`. `cancel(id)` withdraws it (`cancel_gate`) and releases the
-  reservation. Both need a connected frame.
+- `refresh()` asks the frame for each open item's state (`gate_status`, one metered DBA read
+  each, at most every 2 seconds per request); the frame's `pending`, `allowed`, `denied` and
+  `expired` become `waiting`, `ready`, `denied` and `expired`, and a gate request the frame no
+  longer knows is `expired`. `missing` is empty until the first `refresh()`. `cancel(id)`
+  withdraws it (`cancel_gate`) and releases the reservation: `cancelled`, or `expired` when DBA
+  had already decided (an approval is then given up, not sent). Both need a connected frame.
+  DBA keeps an approval only five minutes, so resume soon after an item turns `ready`.
 - `resume(id, ...originalArguments)` must be called from a click. The app passes the original
   call's arguments again (for example `resume(id, documentText, {contentType})`); a
   `confirmedCost` among them is ignored, because the originally confirmed price is reused
@@ -569,8 +578,9 @@ HashBin CID), `cost` the confirmed price held, and times are epoch seconds (`cre
   SHA-256 over the method, full URL, content type and body bytes, with the stored one; a
   difference fails with code `digest_mismatch` and sends nothing. A different first argument
   fails with code `invalid`, as does an item that is not `waiting` or `ready`. The frame
-  refuses a request that is still waiting (`gate_not_ready`) or does not match
-  (`gate_mismatch`); those leave the item open. The resent request reuses the original
+  refuses a request that does not match (`gate_mismatch`); one the gate has not allowed yet
+  comes back `gate_pending` without being carried out. Both leave the item open. A resume
+  the gate denies fails with `gate_denied` and the item becomes `denied`. The resent request reuses the original
   idempotency key (and, for an alias purchase, the original request id).
 - One tab resumes an item at a time: a 60-second lease in the stored item; another tab gets code
   `busy` until it ends.

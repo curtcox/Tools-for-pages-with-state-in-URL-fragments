@@ -3,17 +3,18 @@ import { ServiceError } from './errors.js';
 /** Paid calls a gate holds on devicebasedauth.org (a P2PMFA circle, or a vault procedure through a `webhook` gate). */
 export const PENDING_KEY = 'services:pending';
 export const PENDING_LIMIT = 20;
-export const PENDING_STATES = Object.freeze(['waiting', 'ready', 'done', 'denied', 'vetoed', 'expired', 'cancelled', 'uncertain']);
+export const PENDING_STATES = Object.freeze(['waiting', 'ready', 'done', 'denied', 'expired', 'cancelled', 'uncertain']);
 const OPEN = ['waiting', 'ready'];
-const RELEASED = ['denied', 'vetoed', 'expired', 'cancelled'];
+const RELEASED = ['denied', 'expired', 'cancelled'];
 const LEASE = 60 * 1000;
 const ID = /^[a-z0-9]{8,40}$/;
 const TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const OPERATION = /^[a-z]+(\.[a-z]+){1,3}$/;
 const HEX = /^[0-9a-f]{64}$/;
 const SERVICES = ['cronly', 'subetha', 'hashbin', 'notjustme'];
-// Errors that mean the resumed request never left the frame; anything else after sending is uncertain.
-const NOT_SENT = ['gate_not_ready', 'gate_mismatch', 'not_connected', 'limit_exceeded', 'forbidden_header', 'digest_mismatch'];
+// Errors that mean the resumed request was not carried out; anything else after sending is uncertain. A resume the gate
+// has not allowed yet reaches the site, which asks DBA and refuses it, so it comes back `gate_pending`.
+const NOT_SENT = ['gate_pending', 'gate_mismatch', 'not_connected', 'limit_exceeded', 'forbidden_header', 'digest_mismatch'];
 
 /**
  * SHA-256 over the method, the full URL, the content type and the body bytes. The kit checks a resumed request
@@ -56,12 +57,12 @@ export function createPending({ storage, budget, frame, now = () => Date.now(), 
   // Another tab's change: the same list, read again.
   const onStorage = event => { if (event?.key === storage.prefix + PENDING_KEY) for (const listener of [...listeners]) { try { listener(read().map(view)); } catch {} } };
   events?.addEventListener?.('storage', onStorage);
-  /** Applies a state the frame reported. Released reservations go back to the budget; `used` without a local result is uncertain. */
+  /** Applies a state the frame reported. Released reservations go back to the budget. */
   function apply(id, gate) {
     return update(id, item => {
       if (!OPEN.includes(item.state)) return;
-      const next = gate.state === 'used' ? 'uncertain' : gate.state;
-      item.state = next; item.missing = gate.missing ?? item.missing; item.notBefore = gate.notBefore ?? item.notBefore; item.expiresAt = gate.expiresAt ?? item.expiresAt; item.lease = null;
+      const next = gate.state;
+      item.state = next; item.missing = gate.missing || (RELEASED.includes(next) ? '' : item.missing); item.notBefore = gate.notBefore ?? item.notBefore; item.expiresAt = gate.expiresAt ?? item.expiresAt; item.lease = null;
       if (RELEASED.includes(next)) { try { budget.adjust(item.budgetId, 0); } catch {} }
     });
   }
@@ -100,6 +101,8 @@ export function createPending({ storage, budget, frame, now = () => Date.now(), 
         /** The resumed request failed; before sending it stays open, after sending it is uncertain. */
         failed(error) {
           if (error?.code === 'gate_unknown') return apply(id, { state: 'expired' });
+          if (error?.code === 'gate_denied') return apply(id, { state: 'denied' });
+          if (error?.code === 'gate_pending' && error.gate) { release(); return apply(id, { ...error.gate, state: 'waiting' }); }
           if (NOT_SENT.includes(error?.code)) return release();
           return update(id, entry => { entry.state = 'uncertain'; entry.lease = null; });
         },
@@ -107,6 +110,8 @@ export function createPending({ storage, budget, frame, now = () => Date.now(), 
       });
     },
     list() { return read().map(view); },
+    /** Items still waiting or ready (the frame keeps at most FRAME_LIMITS.gateRequests of them). */
+    openCount() { return read().filter(item => OPEN.includes(item.state)).length; },
     get(id) { const item = read().find(entry => entry.id === id); return item ? view(item) : null; },
     /** Asks the frame for each open item's state. Items the frame no longer knows have expired. */
     async refresh() {

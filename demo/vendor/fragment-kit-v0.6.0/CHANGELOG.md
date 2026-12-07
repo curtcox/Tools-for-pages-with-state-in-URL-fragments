@@ -6,8 +6,13 @@ Slice C (`todo/p2pmfa_notjustme_plan.md`). These commits come after the prepared
 should be cut from `536d063`, the last commit before them.
 
 - Services: paid calls a devicebasedauth.org gate holds (a P2PMFA circle or a vault procedure)
-  become pending operations when the frame speaks the durable gate messages proposed for
-  release 1.4 (`pending`, `gate_status`, `resume`, `cancel_gate`). `services.pending` lists,
+  become pending operations with frame release 1.4 (DBA B20 FK1: `durable: true` requests,
+  `pending`, `gate_status`, `resume`, `cancel_gate`; at most 8 per origin, then calls wait as
+  before). Pending states are `waiting`, `ready`, `done`, `denied`, `expired`, `cancelled` and
+  `uncertain` (the draft's `vetoed` and the frame state `used` are gone); a resume the gate
+  has not allowed fails `gate_pending` and stays open (`gate_not_ready` is gone).
+  `services.dba.frame` may be `DURABLE_DBA_FRAME` (`/frame/v1.4/`), opt-in until DBA deploys it;
+  the default stays `/frame/v1.2/`. `services.pending` lists,
   refreshes, resumes (from a click, with the original arguments, checked against a stored
   digest, sent once with the original idempotency key) and cancels them. Only ids and digests
   are stored; the confirmed price stays reserved until it is sent or released. Older frames

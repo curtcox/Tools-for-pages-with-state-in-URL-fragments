@@ -2,7 +2,7 @@ import { element } from '../../ui/dialog.js';
 import { button, money, showError } from './common.js';
 
 const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
-const STATE_TEXT = { waiting: 'waiting for approval', ready: 'approved — ready to send', done: 'sent', denied: 'denied', vetoed: 'vetoed',
+const STATE_TEXT = { waiting: 'waiting for approval', ready: 'approved — ready to send', done: 'sent', denied: 'denied',
   expired: 'expired', cancelled: 'cancelled', uncertain: 'sent, but the reply was lost — check on the service before trying again' };
 const when = (seconds, document) => {
   if (!Number.isSafeInteger(seconds)) return '';

@@ -1,8 +1,10 @@
 import { ServiceError } from './errors.js';
 
 export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.2/';
+/** Release 1.4: 1.2 plus durable gate requests (DBA B20 FK1). Opt-in until DBA deploys it; then it becomes the default. */
+export const DURABLE_DBA_FRAME = 'https://devicebasedauth.org/frame/v1.4/';
 /** Immutable frame releases with composite manifests (same protocol; 1.2 knows more shared hosts). */
-export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/frame/v1.1/', DBA_FRAME]);
+export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/frame/v1.1/', DBA_FRAME, DURABLE_DBA_FRAME]);
 export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /** Exact service origins and DBA audiences. The frame enforces the same list. */
 export const SERVICES = Object.freeze({
