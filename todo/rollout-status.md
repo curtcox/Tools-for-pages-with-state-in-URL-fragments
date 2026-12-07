@@ -4,6 +4,8 @@ Latest remote verification: **2026-11-20 (America/Chicago)**. Kit **v0.5.0** is 
 
 ## Published kit and workflows
 
+- [v0.7.0](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.7.0) is published (2026-12-07) at `a93c591`; [release run 47943240076](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/actions/runs/47943240076) passed unit, Chromium, Firefox and WebKit, then published-demo verification. The downloaded archive matched SHA256SUMS, the published manifest and the demo pin. Tag `v0.6.0` (`536d063`) exists but was never published: [its release run](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/actions/runs/47939868797) failed two Firefox services contracts. Client rollout to v0.7.0 is recorded below.
+
 - [v0.3.5](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.3.5) is published at `767849e068e3106593053b5f0eb9b1e9947d7b66`; the [release workflow](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/actions/runs/42446729005) passed all three browsers and independent published-demo verification. Current fleet receipts are recorded at the end of this file.
 
 - [v0.3.3](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.3.3) is published at `aa970dee6a55e072557fa5bb2851dc12d4273676`, with tarball, manifest and SHA-256 sums. Earlier release tags remain unchanged.

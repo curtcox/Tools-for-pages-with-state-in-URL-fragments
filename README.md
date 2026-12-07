@@ -41,7 +41,7 @@ and [the master plan](todo/master_plan.md).
 See [client reuse through 256t links](CLIENT-REUSE.md) for the compatibility
 matrix and proposed shared mechanisms for cross-repo reuse and embedding.
 
-[v0.5.0 is published](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.5.0),
+[v0.7.0 is published](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.7.0),
 with verified release artifacts and the checked-in demo pin. The
 [demo and docs are live](https://curtcox.github.io/Tools-for-pages-with-state-in-URL-fragments/).
 See [current rollout status](todo/rollout-status.md) for consumer migrations and deployment evidence.
@@ -77,6 +77,13 @@ downloaded archive was hash-checked. It adds a local library of named
 documents with explicit-save history, kept in the browser's IndexedDB, plus
 file and HashBin export/import of the whole library as a CID-verified catalog.
 Consumers remain on their exact runtime pins until they explicitly upgrade.
+
+Runtime v0.7.0 is published at `a93c591b` (release run 47943240076: unit,
+Chromium, Firefox and WebKit gates, then published-demo verification). The
+downloaded archive matched SHA256SUMS, the published manifest and the demo pin.
+It adds the opt-in services entry point (`src/connect/`) and `sw-push.js`.
+Tag v0.6.0 (`536d063`) exists but was never published: its release workflow
+failed two Firefox services contracts. 0.7.0 contains everything listed for 0.6.0.
 
 **[v0.3.5 is published](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.3.5)**:
 compact controls, readable light/dark buttons, visible dialog dismissal and
