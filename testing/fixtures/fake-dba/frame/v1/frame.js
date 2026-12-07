@@ -19,7 +19,10 @@ let bound = false;
 window.addEventListener('message', event => {
   if (bound || event.source !== window.parent || event.source === window) return;
   if (event.data?.dba !== 'frame' || event.data.v !== 1 || event.ports.length !== 1 || !validEmbedder(event.origin)) return;
-  if (location.ancestorOrigins?.length && location.ancestorOrigins[0] !== event.origin) return;
+  // The kit embeds with referrerpolicy="no-referrer", so browsers that mask ancestorOrigins
+  // (Firefox 157+) report "null" here; only a concrete, different parent origin is refused.
+  const parentOrigin = location.ancestorOrigins?.[0];
+  if (parentOrigin && parentOrigin !== 'null' && parentOrigin !== event.origin) return;
   bound = true;
   // Durable gates (release 1.4 draft) are on; nothing is held unless a test calls fakeCore.holdNext().
   const core = createFakeFrameCore({ embedder: event.origin, services, durableGates: true, panel: {
