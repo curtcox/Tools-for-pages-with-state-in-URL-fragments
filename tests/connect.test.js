@@ -170,6 +170,53 @@ test('cronly triggers, action rules, refusals and error costs', async () => {
   } finally { h.close(); }
 });
 
+test('cronly one-time runs: quoted with their execution price, scheduled with the reviewed definition, listed and cancelled', async () => {
+  const h = await harness();
+  try {
+    await h.client.connect({ consented: true });
+    const { cronly } = h.client;
+    const ping = { url: 'https://example.com/ping', method: 'POST' };
+    await cronly.actions.save('ping', ping, { confirmedCost: (await h.client.quote('cronly.actions.save', 'ping', ping)).cost });
+    const job = { action: 'ping', cron: null };
+    await cronly.jobs.save('ping', job, { confirmedCost: (await h.client.quote('cronly.jobs.save', 'ping', job)).cost });
+    const at = new Date(Date.now() + 3600e3), value = { at, input: { case: 'x1' } };
+    await assert.rejects(cronly.once.schedule('ping', value, { confirmedCost: 0.0001 }), { code: 'quote_required' }, 'a one-time run needs its quote first');
+    for (const bad of [{ at: '2026-12-12T09:00:00' }, { at: 'soon' }, { at, extra: 1 }, { at, input: { n: 1 } }]) await assert.rejects(h.client.quote('cronly.once.schedule', 'ping', bad), { code: 'invalid' }, JSON.stringify(bad));
+    const quote = await h.client.quote('cronly.once.schedule', 'ping', value);
+    assert.deepEqual([quote.cost, quote.executionCost], [0.0001, 0.002]);
+    const once = await cronly.once.schedule('ping', value, { confirmedCost: quote.cost });
+    assert.deepEqual([once.state, once.at, once.executionLimit], ['scheduled', at.toISOString(), 0.002]);
+    const sent = h.cronly.requests.find(r => r.method === 'POST' && r.path === '/api/jobs/pages--ping/once');
+    assert.ok(sent.idempotency, 'scheduling carries an Idempotency-Key');
+    assert.deepEqual((await cronly.once.list('ping')).map(r => [r.id, r.state]), [[once.id, 'scheduled']]);
+    assert.equal((await cronly.once.get('ping', once.id)).state, 'scheduled');
+    const cancelled = await cronly.once.cancel('ping', once.id, { confirmedCost: (await h.client.quote('cronly.once.cancel', 'ping', once.id)).cost });
+    assert.equal(cancelled.state, 'cancelled');
+    h.cronly.once.get('pages--ping').get(once.id).state = 'dispatched';
+    await assert.rejects(h.client.quote('cronly.once.cancel', 'ping', once.id), { status: 409 });
+    await assert.rejects(cronly.once.get('ping', 'short'), { code: 'invalid' });
+  } finally { h.close(); }
+});
+
+test('subetha topics:setup: an app reads and sets the public-channel part of its own topics\' policy', async () => {
+  const h = await harness({ config: appConfig({ subetha: { routes: ['dba'], actions: ['publish', 'subscribe', 'topics:setup'] } }) });
+  try {
+    await h.client.connect({ consented: true });
+    const { subetha } = h.client;
+    assert.equal(await subetha.policy('p-w1'), null, 'a topic that does not exist yet has no policy');
+    const set = await subetha.setPolicy('p-w1', { publicRead: true, retentionSeconds: 2592000, dailyCap: 0.1, monthlyCap: 1 });
+    assert.deepEqual(set, { publicRead: true, retentionSeconds: 2592000, dailyCap: 0.1, monthlyCap: 1, maxCostPerMessage: null, ratePerMinute: null, burst: null });
+    assert.deepEqual(h.subetha.policies.get('@alice/pages_p-w1'), { public_read: true, retention_s: 2592000, daily_cap_micros: 100000, monthly_cap_micros: 1000000 });
+    assert.equal((await subetha.policy('p-w1')).publicRead, true);
+    for (const bad of [{ allowedPublishers: [] }, { publicRead: 'yes' }, { dailyCap: -1 }, { burst: 0 }, { retentionSeconds: 1.5 }]) await assert.rejects(subetha.setPolicy('p-w1', bad), { code: 'invalid' }, JSON.stringify(bad));
+  } finally { h.close(); }
+  const without = await harness();
+  try {
+    await without.client.connect({ consented: true });
+    await assert.rejects(without.client.subetha.setPolicy('p-w1', { publicRead: true }), { code: 'forbidden_action' });
+  } finally { without.close(); }
+});
+
 test('names outside the namespaces are refused before any request', async () => {
   const h = await harness();
   try {

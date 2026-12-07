@@ -327,7 +327,7 @@ it has no combined budget monitor. There is no silent fallback between frame rel
 `namespaces`, `wholeAccount`, `actions` and an optional `budget:{month}` share (at most
 `services.budget.month`). cronly actions are a subset of `read`, `run`, `change`,
 `account:read`; `prose` and `secrets:write` are refused. subetha actions are a
-subset of `publish`, `subscribe`, `notify`, `account:read`; `notify` needs `subscribe` and
+subset of `publish`, `subscribe`, `notify`, `account:read`, `topics:setup`; `notify` needs `subscribe` and
 `subetha.push` (`{notification:'generic'|'text'}`, default `generic`). DBA applies a
 grant's resources to every action in it and a manifest holds one grant per site, so
 `account:read` needs `wholeAccount:true`; a whole-account subetha grant that holds it
@@ -414,7 +414,14 @@ from a click so the user can choose one; null is not cached.
 `{items, nextCursor, summary}`), `runs.get(id)` (cronly's documented `result`: output type,
 text, content type, truncation, console, error), `triggers.list(name)`,
 `triggers.create(name,{rate?,verify?},{confirmedCost})`, `triggers.revoke(name,id,{confirmedCost})`
-and `explainCron(text,{timezone?})`. A job definition is cronly's (`action`, `cron`,
+and `explainCron(text,{timezone?})`. `once.schedule(name,{at,input?},{confirmedCost})` runs a saved
+job once at a UTC instant up to 30 days ahead (`at`: a Date, epoch milliseconds or an ISO
+timestamp ending in Z): quote `cronly.once.schedule` first, whose `cost` is the scheduling price
+and `executionCost` the most the run may cost; scheduling sends the quote's definition hash and
+that execution limit, so a changed job or a higher price is refused. `once.list(name)`,
+`once.get(name,id)` and `once.cancel(name,id,{confirmedCost})` (409 `already_dispatched` once it
+may run) complete it; states are `scheduled`, `dispatching`, `dispatched`, `cancelled`, `refused`
+and `needs_attention`. A job definition is cronly's (`action`, `cron`,
 `timezone`, `overlap`, `missed`, `retries`, `enabled`, `budget` in USD, sent as integer
 micro-dollars) and names a namespaced action; actions are HTTPS `http` actions only, with
 cronly's body, header and status-range limits checked first; `{{var.}}`/`{{secret.}}`
@@ -427,7 +434,11 @@ A new trigger's URL and verification secret are returned once, shown once, never
 expired). Encrypted messages arrive with `encrypted:true` and no text. A topic subetha
 has not seen yet answers 404: polls treat it as empty and a live subscription joins it
 once it exists (checked every minute). The last seen message id per topic is kept in
-prefixed localStorage so opening the app catches up.
+prefixed localStorage so opening the app catches up. `policy(name)` (needs `subscribe`; free)
+reads a topic's `{publicRead, retentionSeconds, dailyCap, monthlyCap, maxCostPerMessage,
+ratePerMinute, burst}` (money in USD), or null before the topic exists; `setPolicy(name,fields)`
+(needs `topics:setup`; free) creates the topic or sets those fields, and subetha keeps the rest
+of the policy as the account set it.
 
 `services.hashbin` uploads at most 1 MiB through the frame (larger documents use
 `HashBinStore`): `publish(bytesOrText,{contentType?,retentionMonths?,confirmedCost})` →

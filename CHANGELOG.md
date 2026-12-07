@@ -5,6 +5,14 @@
 Slice C (`todo/p2pmfa_notjustme_plan.md`). These commits come after the prepared 0.6.0, which
 should be cut from `536d063`, the last commit before them.
 
+- Services: cronly one-time runs (`cronly.once.schedule|list|get|cancel`), live on cronly since
+  2026-12-06. The quote carries `executionCost`; scheduling sends the quote's definition hash and
+  execution limit with an idempotency key. The fake cronly serves them.
+- Services: subetha `topics:setup` (`subetha.policy(name)`, `subetha.setPolicy(name, fields)`) lets an
+  app create its topics and set public reading, retention, caps and rate limits without a console
+  step. Needs subetha branch `claude/dba-topic-policy` deployed and `subetha:topics:setup` in
+  devicebasedauth.org's catalog; neither is live yet. The fake subetha serves it.
+
 - Services: approving on devicebasedauth.org no longer reads as "Connection was declined" in
   Firefox. The frame's own `hide` closed the kit dialog, and Firefox delivered the queued
   `close` event before the frame's `connected`; only a close the person makes now declines.

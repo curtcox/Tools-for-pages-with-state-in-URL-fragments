@@ -7,6 +7,11 @@ const NAME = /^[a-z0-9-]{1,64}$/;
 // Manual ids are `<account>:<job>:manual:<crd_…>:<key>`; webhook ids add `:se:<id>` or `:gh:<delivery>`.
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,512}$/;
 const TRIGGER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ONCE_ID = /^[A-Za-z0-9_-]{16,64}$/;
+/** One-time runs' states (cronly docs/one-shot-runs.md). `dispatched` means handed to a run, not that it succeeded. */
+export const ONCE_STATES = Object.freeze(['scheduled', 'dispatching', 'dispatched', 'cancelled', 'refused', 'needs_attention']);
+/** cronly takes one-time runs at most this far ahead. */
+export const ONCE_HORIZON_MS = 30 * 86400 * 1000;
 const CURSOR = /^[A-Za-z0-9_.:=+/-]{1,512}$/;
 export const RUN_STATUSES = Object.freeze(['queued', 'running', 'success', 'failure', 'expired', 'paused']);
 const STATUS_TEXT = /^[a-z_]{1,32}$/;
@@ -104,9 +109,33 @@ export function createCronly({ transport, paid, config }) {
     if (!plain(value) || typeof value.id !== 'string' || !TRIGGER_ID.test(value.id)) return null;
     return Object.freeze({ id: value.id, rate: integer(value.rate_per_minute, 1, 60) ? value.rate_per_minute : null, revoked: value.revoked === true, verify: ['github', 'subetha'].includes(value.verify) ? value.verify : null });
   }
+  // A one-time run is applied with the definition hash and execution price its quote reviewed.
+  const reviews = new Map();
+  const reviewKey = (name, body) => JSON.stringify([names.qualify(name).full, body.at, body.input]);
   async function quote(operation, args, request) {
     const json = await call({ ...request, query: { ...request.query, dry_run: 1 } });
-    return paid.remember(operation, args, usd(json.price_microdollars) ?? usd(json.quote_microdollars), { sufficient: typeof json.sufficient === 'boolean' ? json.sufficient : null, balance: usd(json.balance_microdollars) });
+    let extra = {};
+    if (operation === 'cronly.once.schedule') {
+      const limit = json.execution_quote_microdollars;
+      if (typeof json.definition_hash !== 'string' || !/^[A-Za-z0-9_:.-]{1,128}$/.test(json.definition_hash) || !Number.isSafeInteger(limit) || limit < 0) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run quote.', { service: SERVICE });
+      if (reviews.size > 64) reviews.delete(reviews.keys().next().value);
+      reviews.set(reviewKey(args[0], request.body), { hash: json.definition_hash, limit });
+      extra = { executionCost: usd(limit) };
+    }
+    return paid.remember(operation, args, usd(json.price_microdollars) ?? usd(json.quote_microdollars), { sufficient: typeof json.sufficient === 'boolean' ? json.sufficient : null, balance: usd(json.balance_microdollars), ...extra });
+  }
+  /** `at` as cronly takes it: an explicit UTC instant ending in Z. */
+  function onceAt(at) {
+    const ms = at instanceof Date ? at.getTime() : typeof at === 'number' ? at : typeof at === 'string' && /Z$/.test(at) ? Date.parse(at) : NaN;
+    if (!Number.isSafeInteger(ms)) bad('one-time run time (a Date, epoch milliseconds or a UTC timestamp ending in Z)');
+    return new Date(ms).toISOString();
+  }
+  function onceValue(value) { only(value, ['at', 'input'], 'one-time run'); return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) }; }
+  const onceId = id => { if (typeof id !== 'string' || !ONCE_ID.test(id)) bad('one-time run id'); return id; };
+  function onceView(row) {
+    if (!plain(row) || typeof row.id !== 'string' || !ONCE_ID.test(row.id)) return null;
+    return Object.freeze({ id: row.id, at: time(row.at), state: ONCE_STATES.includes(row.state) ? row.state : 'unknown', runId: typeof row.run_id === 'string' && RUN_ID.test(row.run_id) ? row.run_id : null,
+      createdAt: time(row.created_at), finishedAt: time(row.finished_at), reason: text(row.reason, 512), executionLimit: usd(row.execution_limit_microdollars) });
   }
   async function change(operation, args, { confirmedCost, pending } = {}, request) {
     const reservation = paid.reserve(operation, args, confirmedCost, { pending });
@@ -128,6 +157,8 @@ export function createCronly({ transport, paid, config }) {
     'cronly.actions.save': (name, value) => ({ method: 'PUT', path: `/api/actions/${job(name)}`, body: action(value) }),
     'cronly.run': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/run`, body: { input: input(value) } }),
     'cronly.triggers.create': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/triggers`, body: triggerOptions(value) }),
+    'cronly.once.schedule': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/once`, body: onceValue(value) }),
+    'cronly.once.cancel': (name, id) => ({ method: 'DELETE', path: `/api/jobs/${job(name)}/once/${onceId(id)}` }),
     'cronly.triggers.revoke': (name, id) => { if (typeof id !== 'string' || !TRIGGER_ID.test(id)) bad('trigger id'); return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` }; },
   };
   function triggerOptions(value = {}) {
@@ -137,8 +168,8 @@ export function createCronly({ transport, paid, config }) {
     if (value.verify !== undefined && !['github', 'subetha'].includes(value.verify)) bad('trigger verification');
     return { rate_per_minute: rate, ...(value.verify ? { verify: { [value.verify]: true } } : {}) };
   }
-  const permission = operation => operation === 'cronly.run' ? 'run' : 'change';
-  const arity = operation => operation.endsWith('.save') || ['cronly.run', 'cronly.triggers.create', 'cronly.triggers.revoke'].includes(operation) ? 2 : 1;
+  const permission = operation => operation === 'cronly.run' || operation.startsWith('cronly.once.') ? 'run' : 'change';
+  const arity = operation => operation.endsWith('.save') || ['cronly.run', 'cronly.triggers.create', 'cronly.triggers.revoke', 'cronly.once.schedule', 'cronly.once.cancel'].includes(operation) ? 2 : 1;
   function prepare(operation, args) {
     if (!Object.hasOwn(requests, operation)) throw new ServiceError('invalid', 'Unknown cronly operation.', { service: SERVICE });
     can(permission(operation)); return requests[operation](...args);
@@ -227,6 +258,38 @@ export function createCronly({ transport, paid, config }) {
         return Object.freeze({ id: view?.id ?? null, rate: view?.rate ?? null, verify: value.verify ?? null, url, ...(secret ? { secret } : {}) });
       }),
       revoke: paidCall('cronly.triggers.revoke'),
+    }),
+    /**
+     * One-time runs of a saved job at a future UTC instant, up to 30 days ahead (cronly docs/one-shot-runs.md).
+     * Quote `cronly.once.schedule` first: the quote's `cost` is the scheduling price and `executionCost` the
+     * most the run itself may cost, which cronly holds when it runs and refuses to exceed.
+     */
+    once: Object.freeze({
+      schedule: paid.gated(async (name, value, options = {}) => {
+        const args = [name, value], request = prepare('cronly.once.schedule', args);
+        const reviewed = reviews.get(reviewKey(name, request.body));
+        if (!reviewed) throw new ServiceError('quote_required', 'Get a quote for this one-time run first.', { service: SERVICE });
+        const json = await change('cronly.once.schedule', args, options, { ...request, body: { ...request.body, definition_hash: reviewed.hash, execution_limit_microdollars: reviewed.limit } });
+        const view = onceView(json.once);
+        if (!view) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run.', { service: SERVICE });
+        return view;
+      }),
+      /** Cancels a run not yet started; `already_dispatched` (409) means it may run. Cancelling twice is free. */
+      cancel: paid.gated(async (name, id, options = {}) => {
+        const json = await change('cronly.once.cancel', [name, id], options, prepare('cronly.once.cancel', [name, id]));
+        return onceView(json.once) ?? Object.freeze({ id, state: 'cancelled' });
+      }),
+      async list(name, { signal } = {}) {
+        can('read'); const json = await call({ path: `/api/jobs/${job(name)}/once`, signal });
+        if (!Array.isArray(json.items) || json.items.length > 1000) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run list.', { service: SERVICE });
+        return json.items.map(onceView).filter(Boolean);
+      },
+      async get(name, id, { signal } = {}) {
+        can('read'); const json = await call({ path: `/api/jobs/${job(name)}/once/${onceId(id)}`, signal });
+        const view = onceView(json.once);
+        if (!view) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run.', { service: SERVICE });
+        return view;
+      },
     }),
     async explainCron(cron, { timezone, signal } = {}) {
       if (typeof cron !== 'string' || !cron.trim() || cron.length > 256) bad('cron expression');

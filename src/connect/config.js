@@ -9,7 +9,7 @@ export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /** Exact service origins and DBA audiences. The frame enforces the same list. */
 export const SERVICES = Object.freeze({
   cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change', 'account:read']) }),
-  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify', 'account:read']) }),
+  subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify', 'account:read', 'topics:setup']) }),
   hashbin: Object.freeze({ origin: 'https://hashbin.org', audience: 'hashbin.org', actions: Object.freeze(['content:write', 'aliases:read', 'aliases:write', 'aliases:purchase', 'account:read']) }),
   // The vault. A kit app may only ask to use a secret; approving and managing stay on notjustme.us (device-signed statements).
   notjustme: Object.freeze({ origin: 'https://notjustme.us', audience: 'notjustme.us', actions: Object.freeze(['request']) }),
