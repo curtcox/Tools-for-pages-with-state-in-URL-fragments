@@ -94,7 +94,10 @@ function iframeAttachment({ frameUrl, document, timeout }) {
     // mark lasts until it arrives: Firefox runs it before the frame's next message (`connected`).
     let dialog = createDialog('devicebasedauth.org', { document, id: 'fk-dba-frame', onClose: () => { if (handlers.hiding) handlers.hiding = false; else handlers.onClose?.(); } });
     const note = element('p', 'Approvals, keys and credentials stay on devicebasedauth.org. This app only receives service responses.', { className: 'fk-connect-note' }, document);
-    const iframe = element('iframe', null, { title: 'devicebasedauth.org', src: frameUrl, referrerpolicy: 'no-referrer', className: 'fk-dba-frame' }, document);
+    // `origin`, not `no-referrer`: the frame learns only the origin it already gets from the
+    // handshake, and browsers that honour no-referrer here (Firefox 157+) mask
+    // location.ancestorOrigins to "null", which the frame must refuse (DBA spec/frame.md §2).
+    const iframe = element('iframe', null, { title: 'devicebasedauth.org', src: frameUrl, referrerpolicy: 'origin', className: 'fk-dba-frame' }, document);
     iframe.style.height = '0px';
     const handlers = {};
     dialog.body.append(note, iframe);

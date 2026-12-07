@@ -383,7 +383,9 @@ The owner may approve fewer sites than asked; a request to a site the credential
 name fails before sending with code `not_granted`. Creation does no network work
 and creates no frame; `status()` never creates one. The frame is created on the
 first `connect({consented:true})`, which must follow the consent dialog from a
-user action. `describe()` gives what that dialog lists: exact service origins,
+user action. The frame is embedded with `referrerpolicy="origin"`: it sees the app's origin,
+never its path, and `location.ancestorOrigins` keeps the real origin the frame must check.
+`describe()` gives what that dialog lists: exact service origins,
 the namespaces, the actions, the budget, which balances may be read and that requests go
 through DBA.
 Recovery deployments show why services are unavailable; an app that enables DBA
