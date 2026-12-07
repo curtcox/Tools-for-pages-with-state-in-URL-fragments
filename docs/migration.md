@@ -34,7 +34,7 @@ exercise codecs; they do not substitute for production consumer validators.
 Run `npm run corpus:harvest` only when deliberately refreshing baselines from
 the adjacent checkouts. Review changed snapshots before committing.
 
-## Optional services (0.6.0, unreleased)
+## Optional services (0.7.0)
 
 Adopting cronly or subetha is separate from the fleet migration and needs live
 devicebasedauth.org frame and service support first (services plan A1–A3).

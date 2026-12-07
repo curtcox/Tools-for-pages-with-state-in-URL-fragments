@@ -51,7 +51,7 @@ consumer metadata that participates in manifest versions, and generated CommonJS
 manifest support. Local validation passed 272 unit tests and 68 browser checks in
 Chromium, WebKit, Pixel 7 and iPhone 14. Remote rollout remains recorded separately.
 
-## Services (0.6.0 development, updated 2026-12-06)
+## Services (0.6.0 development, released in 0.7.0)
 
 `src/connect/` (cronly, subetha and HashBin through the devicebasedauth.org frame) and
 `src/offline/sw-push.js` are implemented and tested locally against fakes only:
@@ -63,4 +63,5 @@ fetched `origin/main`; not checked live from here): devicebasedauth.org and hash
 say pushes to `main` deploy. cronly's `STATUS.md` records automatic production deployment
 verified on 2026-12-06 (live `/health` matched `cee0340`). Whether subetha's latest `main`
 (endpoint registration with topics, push `ack_url`, `/v1/prices`, `/v1/dba/summary`) is
-deployed was not confirmed. 0.6.0 is not tagged or published.
+deployed was not confirmed. Tag v0.6.0 exists but was never published (its release CI
+failed in Firefox); the services entry point ships in 0.7.0.

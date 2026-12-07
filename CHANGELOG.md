@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased (planned 0.7.0)
+## 0.7.0 — 2026-12-07
 
-Slice C (`todo/p2pmfa_notjustme_plan.md`). These commits come after the prepared 0.6.0, which
-should be cut from `536d063`, the last commit before them.
+0.7.0 is the first published release after 0.5.0 and includes everything listed under 0.6.0
+below, plus Slice C (`todo/p2pmfa_notjustme_plan.md`) and the Firefox services fixes.
 
 - Services: cronly one-time runs (`cronly.once.schedule|list|get|cancel`), live on cronly since
   2026-12-06. The quote carries `executionCost`; scheduling sends the quote's definition hash and
@@ -48,7 +48,11 @@ should be cut from `536d063`, the last commit before them.
   kit verifies nothing. `#/check` exists in P2PMFA (FK1, not deployed); the link routes need FK2.
 - Budget ledger: `reserve(cost, {id:true})` and `adjust(id, cost)`; ledgers without ids load.
 
-## 0.6.0 — unreleased
+## 0.6.0 — tagged, never published
+
+Tag `v0.6.0` (`536d063`) exists, but its release workflow failed: two Firefox services
+contracts failed in CI, so no release assets were published. Use 0.7.0, which contains it.
+
 
 - Services follow devicebasedauth.org frame release 1.2 (`/frame/v1.2/`, now the default;
   v1.1 stays accepted): its shared-host list, exact micro-dollar budgets, credential-form
