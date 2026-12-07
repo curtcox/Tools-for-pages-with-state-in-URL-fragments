@@ -90,7 +90,9 @@ function cleanStatus(data, previous) {
 function iframeAttachment({ frameUrl, document, timeout }) {
   const origin = new URL(frameUrl).origin;
   return () => new Promise((resolve, reject) => {
-    let dialog = createDialog('devicebasedauth.org', { document, id: 'fk-dba-frame', onClose: () => handlers.onClose?.() });
+    // A `close` the frame asked for (hide) is not the person cancelling. The event is queued, so the
+    // mark lasts until it arrives: Firefox runs it before the frame's next message (`connected`).
+    let dialog = createDialog('devicebasedauth.org', { document, id: 'fk-dba-frame', onClose: () => { if (handlers.hiding) handlers.hiding = false; else handlers.onClose?.(); } });
     const note = element('p', 'Approvals, keys and credentials stay on devicebasedauth.org. This app only receives service responses.', { className: 'fk-connect-note' }, document);
     const iframe = element('iframe', null, { title: 'devicebasedauth.org', src: frameUrl, referrerpolicy: 'no-referrer', className: 'fk-dba-frame' }, document);
     iframe.style.height = '0px';
@@ -106,7 +108,7 @@ function iframeAttachment({ frameUrl, document, timeout }) {
       resolve({ port: channel.port1, handlers,
         // Inline display keeps the frame visible under the kit's empty-element rule.
         show(height) { iframe.style.display = 'block'; iframe.style.width = '100%'; iframe.style.height = `${Math.max(160, Math.min(900, Number(height) || 0))}px`; dialog?.open(); },
-        hide() { if (dialog?.dialog.open) { handlers.hiding = true; dialog.dialog.close(); handlers.hiding = false; } },
+        hide() { if (dialog?.dialog.open) { handlers.hiding = true; dialog.dialog.close(); } },
         remove });
     }, { once: true });
   });
@@ -191,7 +193,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
       const attached = await attachFrame();
       const current = { ...attached };
       session = current;
-      attached.handlers && (attached.handlers.onClose = () => { if (!attached.handlers.hiding && waiter?.types.includes('connected')) { waiter.reject(frameError('consent_declined')); waiter = null; } });
+      attached.handlers && (attached.handlers.onClose = () => { if (waiter?.types.includes('connected')) { waiter.reject(frameError('consent_declined')); waiter = null; } });
       current.port.onmessage = receive;
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new ServiceError('unavailable', 'devicebasedauth.org did not answer. Check your connection and try again.', { service: 'dba' })), timeout);

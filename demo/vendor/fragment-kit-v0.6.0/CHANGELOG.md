@@ -5,6 +5,9 @@
 Slice C (`todo/p2pmfa_notjustme_plan.md`). These commits come after the prepared 0.6.0, which
 should be cut from `536d063`, the last commit before them.
 
+- Services: approving on devicebasedauth.org no longer reads as "Connection was declined" in
+  Firefox. The frame's own `hide` closed the kit dialog, and Firefox delivered the queued
+  `close` event before the frame's `connected`; only a close the person makes now declines.
 - Services: paid calls a devicebasedauth.org gate holds (a P2PMFA circle or a vault procedure)
   become pending operations with frame release 1.4 (DBA B20 FK1: `durable: true` requests,
   `pending`, `gate_status`, `resume`, `cancel_gate`; at most 8 per origin, then calls wait as

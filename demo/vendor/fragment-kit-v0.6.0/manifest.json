@@ -49,7 +49,7 @@
     "src/connect/balance.js": "f4a181db311a954d2ac58ea989429034f9c56f39d59c8baff52359183edd5ae4",
     "src/connect/config.js": "7b41e88e53399b64a9ab5598def826f6ac29f8ce9767ce7976a6ca4b84bca670",
     "src/connect/cronly.js": "e935ac0988733942036d8b474a741cb086a41199fd9d1b39c5a0bad2ec2b7299",
-    "src/connect/dba.js": "0c4a651e4a9231b6c895d113bff1ebfd214354b1413de14c74663e26a2162a46",
+    "src/connect/dba.js": "03e3c9cab74142d52aa78276a345a5c7eec3869715dbb3e79422e3ad5abb3b6f",
     "src/connect/errors.js": "54d36409a6bf1cf470870110972ab8693e4e84e628a44305441c8eaa1f6053e5",
     "src/connect/gated.js": "08a4d316cc7f4c649db8778823d142e0c37186aecc1b6235962fc9ebc848fcb9",
     "src/connect/hashbin.js": "81252c6c6d5ca22e38842c49c1162809e5426cfb9ea6a545ee19813cbc46a6cb",
@@ -196,7 +196,7 @@
     "docs/tooling.md": "caa4307a041756ba0dede02e5005bdbafa85398eb76dc779a8beba614e0058ca",
     "package.json": "b04ca83f2d2ab7b586f325bf0f7ec5a136e10ac193b3087809eeda812a615383",
     "LICENSE": "4b98ca359e198179443e1cd7c604f6cc579e7879122583352fbaa1bddb11ae53",
-    "CHANGELOG.md": "2628854985009deed9910c2ed59ed5c6a3d6c887218eabea10883741e35e7008"
+    "CHANGELOG.md": "b01c3376d9eae9ab61984217fc1ffce9d5676b05e51301182978884cd3001f60"
   },
   "optionalFiles": [
     "vendor/wllama-3.8.1/compat.js",
