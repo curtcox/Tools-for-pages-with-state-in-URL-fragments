@@ -3,13 +3,20 @@ import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 
 /**
- * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, plus the durable gate
- * messages proposed for release 1.4 (device-based-auth B20 FK1): `pending`, `gate`, `gate_status`, `resume` and
- * `cancel_gate`. A frame that never sends `pending` behaves exactly as before.
+ * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, and release 1.4's
+ * durable gate requests (device-based-auth B20 FK1, "Protocol v1.4 extension"): a request sent with `durable: true`
+ * that a gate holds is answered `pending`; `gate_status`, `resume` and `cancel_gate` act on it later. The kit asks
+ * for durable requests only from a frame that reports release 1.4 or later; older frames behave exactly as before.
  */
 export const FRAME_VERSION = 1;
-// A buffered response arrives as one chunk of up to 4 MiB; streamed chunks are at most 64 KiB.
-export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 512 * 1024, chunk: 64 * 1024, buffered: 4 * 1024 * 1024, body: 1024 * 1024, requests: 16, streams: 4, label: 60 });
+// A buffered response arrives as one chunk of up to 4 MiB; streamed chunks are at most 64 KiB. The frame keeps at
+// most 8 durable gate requests per app origin.
+export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 512 * 1024, chunk: 64 * 1024, buffered: 4 * 1024 * 1024, body: 1024 * 1024, requests: 16, streams: 4, label: 60, gateRequests: 8 });
+/** Does a frame's `ready.release` (e.g. "1.4") support durable gate requests? */
+export function durableRelease(release) {
+  const match = /(\d+)\.(\d+)$/.exec(String(release ?? ''));
+  return Boolean(match) && (Number(match[1]) > 1 || Number(match[2]) >= 4);
+}
 const STATES = ['none', 'pending', 'active', 'gate_pending', 'revoked'];
 /** States in which the frame accepts requests: a pending gate holds one request, not the session. */
 export const REQUEST_STATES = Object.freeze(['active', 'gate_pending']);
@@ -32,14 +39,19 @@ const FRAME_ERRORS = {
   network_error: 'The service could not be reached.',
   response_too_large: 'The service response was too large.',
   aborted: 'The request was cancelled.',
-  gate_not_ready: 'That request is still waiting for approval.',
   gate_mismatch: 'That request does not match the one that was approved.',
   gate_unknown: 'devicebasedauth.org has no such waiting request.',
 };
-/** Gate request states the frame reports (release 1.4 draft). */
-export const GATE_STATES = Object.freeze(['waiting', 'ready', 'denied', 'vetoed', 'expired', 'cancelled', 'used']);
+// Frame codes the kit reports under its own name.
+const FRAME_CODES = { gate_not_found: 'gate_unknown' };
+/** Gate request states as the kit names them. The frame's `pending`, `allowed`, `denied` and `expired` map onto them. */
+export const GATE_STATES = Object.freeze(['waiting', 'ready', 'denied', 'expired', 'cancelled']);
+const FROM_FRAME = { pending: 'waiting', allowed: 'ready', denied: 'denied', expired: 'expired' };
 const GATE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-export const frameError = code => new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { service: 'dba' });
+export const frameError = frameCode => {
+  const code = FRAME_CODES[frameCode] ?? frameCode;
+  return new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { service: 'dba' });
+};
 
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -159,7 +171,9 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
         finishRequest(data.id, error);
         return;
       }
-      case 'gate': { const gate = cleanGate(data); if (gate) settle('gate', gate); return; }
+      // Release 1.4 replies to gate_status and cancel_gate.
+      case 'gate_status': { const gate = cleanGate({ ...data, state: FROM_FRAME[data.status] ?? 'expired' }); if (gate) settle('gate', gate); return; }
+      case 'gate_cancelled': { const gate = cleanGate({ ...data, state: data.withdrawn === true ? 'cancelled' : 'expired' }); if (gate) settle('gate', gate); return; }
       case 'error': {
         const error = frameError(data.code);
         if (data.id !== undefined) finishRequest(data.id, error);
@@ -203,7 +217,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     if (!session || !REQUEST_STATES.includes(status?.state)) return Promise.reject(frameError('not_connected'));
     return control({ type, gate_request: gateRequest }, ['gate'], value => value.gateRequest === gateRequest);
   }
-  async function send(kind, { method, url, headers = {}, body, stream = false, signal }, gateRequest) {
+  async function send(kind, { method, url, headers = {}, body, stream = false, durable = false, signal }, gateRequest) {
     signal?.throwIfAborted();
     if (!session || !REQUEST_STATES.includes(status?.state)) throw frameError('not_connected');
     if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw frameError('limit_exceeded');
@@ -220,7 +234,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
       entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? frameError('aborted')); };
       open.set(id, entry); if (stream) streams++;
       signal?.addEventListener('abort', entry.onAbort, { once: true });
-      port.postMessage(kind === 'resume' ? { type: 'resume', id, gate_request: gateRequest, request } : { type: 'request', id, ...request, ...(stream ? { stream: true } : {}) });
+      port.postMessage(kind === 'resume' ? { type: 'resume', id, gate_request: gateRequest, request } : { type: 'request', id, ...request, ...(stream ? { stream: true } : {}), ...(durable && !stream && durableRelease(session.release) ? { durable: true } : {}) });
     });
   }
   function destroy() {
@@ -232,6 +246,8 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     get created() { return Boolean(session || starting); },
     get release() { return session?.release ?? null; },
     get storage() { return session?.storage ?? null; },
+    /** True once a frame that keeps durable gate requests (release 1.4+) is attached. */
+    get durable() { return durableRelease(session?.release); },
     /** Audiences the current credential names; null before any status. The owner may grant fewer than asked. */
     get audiences() { return REQUEST_STATES.includes(status?.state) ? [...status.audiences] : null; },
     /** The resources the approved grant for `audience` names; null before any status, [] for the whole account. */
@@ -244,15 +260,19 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
     connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
     connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, FRAME_LIMITS.label) } : {}) }, ['connected']); },
+    /** `durable: true` (release 1.4+, ignored before): a gate that holds the request answers `pending` instead of waiting. */
     request(options) { return send('request', options); },
-    /** Release 1.4: re-sends a request a gate held, once the gate allows it. The frame checks it is the same request. */
+    /**
+     * Release 1.4: re-sends a request a gate held. The frame checks it is the same request; still undecided, it rejects
+     * with `gate_pending` (and `error.gate`) without sending, and once spent the frame no longer knows it.
+     */
     resume({ gateRequest, ...options }) {
       if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(frameError('gate_unknown'));
       return send('resume', { ...options, stream: false }, gateRequest);
     },
     /** Release 1.4: the current state of a gate request this app made. */
     async gateStatus(gateRequest) { return gateControl('gate_status', gateRequest); },
-    /** Release 1.4: withdraws a gate request this app made; resolves with its final state. */
+    /** Release 1.4: withdraws a gate request this app made; `cancelled`, or `expired` if it had already settled or ended. */
     async cancelGate(gateRequest) { return gateControl('cancel_gate', gateRequest); },
     disconnect() {
       if (!session) return;

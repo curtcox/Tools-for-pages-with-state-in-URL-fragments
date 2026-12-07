@@ -3,9 +3,10 @@
  * Test fixture only. It enforces the spec's request policy and limits, keeps a
  * fake credential to itself, and forwards signed requests to in-process fake
  * services instead of the network. Approval happens in its own panel, not a popup.
- * With `durableGates` it also speaks the durable gate messages proposed for release 1.4
- * (device-based-auth B20 FK1): a held request answers `pending`, and `gate_status`,
- * `resume` and `cancel_gate` act on its gate request.
+ * With `durableGates` it is release 1.4 (device-based-auth B20 FK1, spec/frame.md "Protocol v1.4
+ * extension"): a `durable: true` request a gate holds answers `pending`, and `gate_status`,
+ * `resume` and `cancel_gate` act on its gate request, with DBA's states (pending, allowed,
+ * denied, expired) and at most 8 per origin.
  */
 const LIMITS = { message: 1024 * 1024, requests: 16, streams: 4, body: 1024 * 1024, response: 4 * 1024 * 1024, chunk: 64 * 1024 };
 const REQUEST_HEADERS = ['accept', 'content-type', 'idempotency-key', 'if-none-match', 'last-event-id', 'x-dry-run'];
@@ -16,7 +17,7 @@ const EXPOSED = { 'cronly.org': ['x-next-before', 'x-next-cursor', ...MONEY], 's
 // Each site's preflight `Access-Control-Allow-Headers` beyond the frame's own. A header outside it fails the preflight: network_error.
 // notjustme.us: as its STATUS K1 asks; today it answers no preflight at all.
 const PREFLIGHT = { 'cronly.org': ['accept', 'content-type', 'idempotency-key'], 'subetha.us': ['accept', 'content-type', 'idempotency-key', 'x-dry-run'], 'hashbin.org': ['accept', 'content-type'], 'notjustme.us': ['accept', 'content-type', 'idempotency-key'] };
-const MESSAGES = { gate_not_ready: 'Gate not ready.', gate_mismatch: 'Gate mismatch.', gate_unknown: 'Unknown gate request.', unknown_type: 'Unknown message type.', limit_exceeded: 'Limit exceeded.', not_connected: 'Not connected.', forbidden_destination: 'Forbidden destination.', forbidden_header: 'Forbidden header.', forbidden_action: 'Forbidden action.', invalid_manifest: 'Invalid manifest.', consent_declined: 'Consent declined.', network_error: 'Network error.', response_too_large: 'Response too large.', aborted: 'Aborted.' };
+const MESSAGES = { gate_denied: 'Gate denied.', gate_mismatch: 'Gate mismatch.', gate_not_found: 'No such gate request.', unknown_type: 'Unknown message type.', limit_exceeded: 'Limit exceeded.', not_connected: 'Not connected.', forbidden_destination: 'Forbidden destination.', forbidden_header: 'Forbidden header.', forbidden_action: 'Forbidden action.', invalid_manifest: 'Invalid manifest.', consent_declined: 'Consent declined.', network_error: 'Network error.', response_too_large: 'Response too large.', aborted: 'Aborted.' };
 export const AUDIENCE_ORIGINS = { 'cronly.org': 'https://cronly.org', 'subetha.us': 'https://subetha.us', 'hashbin.org': 'https://hashbin.org', 'notjustme.us': 'https://notjustme.us' };
 /** App manifests (frame 1.1+) name only devicebasedauth.org's first-party siblings (spec/app-manifest.md); plain grants may name any registered audience. */
 const SIBLINGS = ['cronly.org', 'subetha.us', 'hashbin.org'];
@@ -95,25 +96,31 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     if (length > LIMITS.body || (body !== undefined && data.method === 'GET')) return fail('limit_exceeded', id);
     // The browser's CORS preflight to the site refuses headers it does not allow.
     if ([...headers.keys()].some(name => !PREFLIGHT[audience].includes(name))) return fail('network_error', id);
-    if (durableGates && holds.length && !data.stream) {
-      const hold = holds.shift(), gateRequest = `gr_${randomId().replaceAll('-', '')}`;
-      gates.set(gateRequest, { method: data.method, url: url.href, audience, digest: await requestDigest(data.method, url.href, body), idempotency: headers.get('idempotency-key'), state: 'waiting', missing: hold.missing ?? '2 of 3 approvals', not_before: hold.notBefore ?? null, expires_at: hold.expiresAt ?? null });
-      const gate = gates.get(gateRequest);
-      return send({ type: 'pending', id, gate_request: gateRequest, not_before: gate.not_before, expires_at: gate.expires_at, missing: gate.missing });
+    if (durableGates && data.durable === true && !data.stream) {
+      if (gates.size >= 8) return fail('limit_exceeded', id);
+      if (holds.length) {
+        const hold = holds.shift(), gateRequest = `gtr_${randomId().replaceAll('-', '').slice(0, 16).toUpperCase()}`;
+        gates.set(gateRequest, { method: data.method, url: url.href, audience, digest: await requestDigest(data.method, url.href, body), idempotency: headers.get('idempotency-key'), state: 'pending', missing: hold.missing ?? '1 of 1 gate entry waiting', not_before: hold.notBefore ?? null, expires_at: hold.expiresAt ?? null });
+        const gate = gates.get(gateRequest);
+        // As DBA's frame: `missing` comes only with gate_status.
+        return send({ type: 'pending', id, gate_request: gateRequest, not_before: gate.not_before, expires_at: gate.expires_at, missing: null });
+      }
     }
     return forward(id, audience, url, data.method, headers, body, Boolean(data.stream));
   }
-  const gateMessage = (gateRequest, gate) => send({ type: 'gate', gate_request: gateRequest, state: gate.state, not_before: gate.not_before, expires_at: gate.expires_at, missing: gate.missing });
+  const gateStatus = (gateRequest, gate) => send({ type: 'gate_status', gate_request: gateRequest, status: gate.state, expires_at: gate.expires_at, missing: gate.state === 'pending' ? gate.missing : '' });
   async function resume(data) {
     const { id } = data;
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id) || open.has(id)) return fail('limit_exceeded', typeof id === 'string' ? id : undefined);
     if (!['active', 'gate_pending'].includes(state)) return fail('not_connected', id);
     const gate = gates.get(data.gate_request), request = data.request ?? {};
-    if (!gate) return fail('gate_unknown', id);
-    if (gate.state !== 'ready') return fail('gate_not_ready', id);
+    if (!gate) return fail('gate_not_found', id);
     const body = request.body instanceof ArrayBuffer ? new Uint8Array(request.body) : request.body;
     if (request.method !== gate.method || request.url !== gate.url || await requestDigest(request.method, request.url, body) !== gate.digest) return fail('gate_mismatch', id);
-    gate.state = 'used';
+    // The site asks DBA again: still undecided answers pending for the same gate request; denied ends it.
+    if (gate.state === 'pending') return send({ type: 'pending', id, gate_request: data.gate_request, not_before: gate.not_before, expires_at: gate.expires_at, missing: null });
+    gates.delete(data.gate_request);
+    if (gate.state !== 'allowed') return fail('gate_denied', id);
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers ?? {})) { if (!REQUEST_HEADERS.includes(name.toLowerCase())) return fail('forbidden_header', id); headers.set(name, value); }
     // The original idempotency key, whatever the resumed request carries.
@@ -168,9 +175,10 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
       case 'gate_status': case 'cancel_gate': {
         if (!durableGates) return fail('unknown_type');
         const gate = gates.get(data.gate_request);
-        if (!gate) return fail('gate_unknown');
-        if (data.type === 'cancel_gate' && ['waiting', 'ready'].includes(gate.state)) gate.state = 'cancelled';
-        return gateMessage(data.gate_request, gate);
+        if (!gate) return fail('gate_not_found');
+        if (data.type === 'cancel_gate') { gates.delete(data.gate_request); return send({ type: 'gate_cancelled', gate_request: data.gate_request, withdrawn: gate.state === 'pending' }); }
+        if (gate.state === 'denied' || gate.state === 'expired') gates.delete(data.gate_request);
+        return gateStatus(data.gate_request, gate);
       }
       case 'abort': return abort(data.id);
       case 'disconnect': for (const id of [...open.keys()]) abort(id); state = 'none'; return status();
@@ -183,9 +191,9 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
   }
   const core = {
     approveOnly: null, resumed: [],
-    /** Release 1.4 fake: the next non-streaming request is held by a gate instead of being sent. */
+    /** Release 1.4 fake: the next durable request is held by a gate instead of being sent. */
     holdNext(info = {}) { holds.push(info); },
-    /** Release 1.4 fake: sets a gate request's state, as approvers, vetoes or time would. */
+    /** Release 1.4 fake: sets a gate request's state (`allowed`, `denied`, `expired`), as approvers or time would. */
     decideGate(gateRequest, next) { const gate = gates.get(gateRequest); if (gate) gate.state = next; },
     get gates() { return [...gates.keys()]; },
     /** Simulates a per-request gate wait on devicebasedauth.org; other requests continue. */

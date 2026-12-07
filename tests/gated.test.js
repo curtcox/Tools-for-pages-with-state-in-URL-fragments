@@ -17,7 +17,7 @@ const config = {
 };
 function memory() { const map = new Map(); return { map, getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k) }; }
 
-/** One fake devicebasedauth.org (release 1.4 draft) and its services; `open()` is one page load of the app. */
+/** One fake devicebasedauth.org (release 1.4) and its services; `open()` is one page load of the app. */
 function world({ durableGates = true } = {}) {
   const hashbin = createFakeHashbin(), subetha = createFakeSubetha(), backing = memory();
   const flaky = { failNext: false, handle(request, context) { if (flaky.failNext) { flaky.failNext = false; throw new Error('connection reset'); } return hashbin.handle(request, context); } };
@@ -49,7 +49,9 @@ test('a held paid call resolves with {pending}, keeps its reservation and stores
     assert.equal(typeof result.pending, 'string');
     assert.equal(uploads(w).length, 0, 'nothing reached HashBin');
     const [item] = client.pending.list();
-    assert.deepEqual([item.state, item.service, item.operation, item.name, item.missing, item.notBefore, item.cost], ['waiting', 'hashbin', 'hashbin.publish', await computeCID(doc), '2 of 3 approvals', 2000000000, quote.cost]);
+    assert.deepEqual([item.state, item.service, item.operation, item.name, item.missing, item.notBefore, item.cost], ['waiting', 'hashbin', 'hashbin.publish', await computeCID(doc), '', 2000000000, quote.cost]);
+    assert.equal(w.core.sent.find(m => m.type === 'pending').missing, null, 'pending carries no summary; gate_status does');
+    assert.equal((await client.pending.refresh())[0].missing, '2 of 3 approvals');
     assert.ok(Math.abs(client.budget.spent().day - quote.cost) < 1e-9, 'the confirmed price stays reserved while waiting');
     const stored = w.backing.map.get('pages:' + PENDING_KEY);
     assert.ok(!stored.includes('xxxx'), 'the document is never stored');
@@ -62,9 +64,10 @@ test('resuming: refused while waiting, refused with other bytes, sent once when 
   try {
     const client = await w.open();
     const { quote, result } = await publishHeld(w, client);
-    await assert.rejects(client.pending.resume(result.pending, doc, { contentType: 'text/plain' }), { code: 'gate_not_ready' });
-    assert.equal(client.pending.get(result.pending).state, 'waiting', 'a refusal before sending leaves it waiting');
-    w.core.decideGate(w.core.gates[0], 'ready');
+    await assert.rejects(client.pending.resume(result.pending, doc, { contentType: 'text/plain' }), { code: 'gate_pending' });
+    assert.equal(client.pending.get(result.pending).state, 'waiting', 'a resume the gate has not allowed leaves it waiting');
+    assert.equal(uploads(w).length, 0);
+    w.core.decideGate(w.core.gates[0], 'allowed');
     assert.equal((await client.pending.refresh())[0].state, 'ready');
     await assert.rejects(client.pending.resume(result.pending, 'y'.repeat(1000), { contentType: 'text/plain' }), { code: 'invalid' }, 'different bytes have a different CID');
     await assert.rejects(client.pending.resume(result.pending, doc, { contentType: 'application/octet-stream' }), { code: 'digest_mismatch' });
@@ -84,9 +87,9 @@ test('denied and cancelled requests release their reservation', async () => {
   try {
     const client = await w.open();
     const first = (await publishHeld(w, client)).result.pending;
-    w.core.decideGate(w.core.gates[0], 'vetoed');
+    w.core.decideGate(w.core.gates[0], 'denied');
     await client.pending.refresh();
-    assert.equal(client.pending.get(first).state, 'vetoed');
+    assert.equal(client.pending.get(first).state, 'denied');
     assert.equal(client.budget.spent().day, 0);
     const second = (await publishHeld(w, client)).result.pending;
     assert.equal((await client.pending.cancel(second)).state, 'cancelled');
@@ -108,7 +111,7 @@ test('a pending operation survives a reload and resumes with the original idempo
     client.destroy();
     client = await w.open();
     assert.equal(client.pending.get(pending).state, 'waiting');
-    w.core.decideGate(w.core.gates[0], 'ready');
+    w.core.decideGate(w.core.gates[0], 'allowed');
     const sent = await client.pending.resume(pending, 'inbox', { message: 'hello' });
     assert.equal(typeof sent.id, 'string');
     assert.equal(w.subetha.messages.length, 1, 'sent once');
@@ -126,15 +129,49 @@ test('a lost reply after resuming is uncertain and never resent', async () => {
   try {
     const client = await w.open();
     const { quote, result } = await publishHeld(w, client);
-    w.core.decideGate(w.core.gates[0], 'ready');
+    w.core.decideGate(w.core.gates[0], 'allowed');
     w.flaky.failNext = true;
     await assert.rejects(client.pending.resume(result.pending, doc, { contentType: 'text/plain' }), { code: 'network_error' });
     assert.equal(client.pending.get(result.pending).state, 'uncertain');
     assert.ok(Math.abs(client.budget.spent().day - quote.cost) < 1e-9, 'an uncertain charge stays reserved');
     await assert.rejects(client.pending.resume(result.pending, doc, { contentType: 'text/plain' }), { code: 'invalid' });
-    w.core.decideGate(w.core.gates[0], 'used');
+    assert.deepEqual(w.core.gates, [], 'the frame spent the gate request');
     await client.pending.refresh();
     assert.equal(client.pending.get(result.pending).state, 'uncertain');
+  } finally { w.close(); }
+});
+
+test('a resume the gate denies ends it; cancelling one already allowed reports it expired', async () => {
+  const w = world();
+  try {
+    const client = await w.open();
+    const first = (await publishHeld(w, client)).result.pending;
+    w.core.decideGate(w.core.gates[0], 'denied');
+    await assert.rejects(client.pending.resume(first, doc, { contentType: 'text/plain' }), { code: 'gate_denied' });
+    assert.equal(client.pending.get(first).state, 'denied');
+    assert.equal(client.budget.spent().day, 0);
+    const second = (await publishHeld(w, client)).result.pending;
+    w.core.decideGate(w.core.gates[0], 'allowed');
+    assert.equal((await client.pending.cancel(second)).state, 'expired');
+    assert.equal(uploads(w).length, 0);
+  } finally { w.close(); }
+});
+
+test('with 8 requests open in the frame, the next paid call is not durable and waits as before', async () => {
+  const w = world();
+  try {
+    const client = await w.open();
+    for (let n = 0; n < 8; n++) {
+      const text = `${n}`.repeat(1000);
+      const quote = await client.quote('hashbin.publish', text, { contentType: 'text/plain' });
+      w.core.holdNext();
+      assert.equal(typeof (await client.hashbin.publish(text, { contentType: 'text/plain', confirmedCost: quote.cost })).pending, 'string');
+    }
+    const quote = await client.quote('hashbin.publish', doc, { contentType: 'text/plain' });
+    w.core.holdNext();
+    const published = await client.hashbin.publish(doc, { contentType: 'text/plain', confirmedCost: quote.cost });
+    assert.equal(published.cid, await computeCID(doc));
+    assert.equal(w.core.sent.filter(m => m.type === 'pending').length, 8);
   } finally { w.close(); }
 });
 

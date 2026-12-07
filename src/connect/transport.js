@@ -2,6 +2,7 @@ import { ServiceError } from './errors.js';
 import { SERVICES } from './config.js';
 import { readResponse } from '../core/bytes.js';
 import { requestDigest, heldError } from './gated.js';
+import { FRAME_LIMITS } from './dba.js';
 
 export const RESPONSE_LIMIT = 4 * 1024 * 1024;
 export const LINE_LIMIT = 64 * 1024;
@@ -87,7 +88,9 @@ export function createTransport({ frame, timeout = 30000, onBalance = () => {}, 
       paid.sent();
       return response;
     }
-    try { return await frame.request({ ...request, stream }); }
+    // A durable request only where a hold can be kept: a paid, buffered call, with room in the frame's 8 per origin.
+    const durable = Boolean(paid && pending && !stream && frame.durable && pending.openCount() < FRAME_LIMITS.gateRequests);
+    try { return await frame.request({ ...request, stream, durable }); }
     catch (error) {
       if (!(error instanceof ServiceError) || error.code !== 'gate_pending' || !error.gate || !paid || !pending || stream) throw error;
       const digest = await requestDigest(request.method, request.url, request.body, request.headers['Content-Type']);
