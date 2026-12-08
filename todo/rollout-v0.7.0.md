@@ -55,3 +55,25 @@ not respond (no HTTP status).
 | sheets | [48064579195](https://github.com/curtcox/hashbin.org/actions/runs/48064579195) | https://sheets.hashbin.page/ |
 | modl | [48064733109](https://github.com/curtcox/hashbin.org/actions/runs/48064733109) | https://modl.hashbin.page/ |
 | gripeline | [48064872967](https://github.com/curtcox/hashbin.org/actions/runs/48064872967) | https://gripeline.hashbin.page/ |
+
+## Follow-up cleanups (2026-12-08, America/Chicago)
+
+All pushed to each client's `main`; CI and the GitHub Pages deploy passed for each, and the
+recovery origins were checked live. The canonical `*.hashbin.page` origins were **not** restaged.
+
+| Client | Commit | Change |
+| --- | --- | --- |
+| livelier, GnuplotOnline, R, PythonOnline | `334a400`, `e3fbb1d`, `18f3b24`, `ceaf349` | AGENTS.md: kit pin changes go directly on `main` |
+| apptron | `9854389` | `docs/implementation.md` names kit v0.7.0 and the workflow tags in use (docs only; its Firefox CI job timed out installing browsers four times, so this commit is not deployed; the live site is unchanged) |
+| ManimOnline | `e434ec0` | removed unused `vendor/fragment-kit-v0.5.0` (live path now 404) |
+| R | `ad4f1be` | removed unused `vendor/fragment-kit-v0.5.0` (26 MB) and its size-baseline entries (live path now 404) |
+| sheets | `f0a94a3` | removed unused `vendor/fragment-kit-v0.5.0` and regenerated the offline manifest (live path now 404) |
+| gripeline | `7697447` | Publish loads HashBin SDK v0.6.0; the forced in-tab review wrapper is unchanged |
+| modl | `dcced93`, `726ff38` | Publish loads HashBin SDK v0.6.0; local-API path and CSP entry moved to `/sdk/v0.6.0/` |
+| pages | `8db5281`, `fe02171` | Publish loads HashBin SDK v0.6.0 with the v0.6.0 SRI hash |
+| PythonOnline | `a977f95` | browser test waits for warm-worker downloads before share-link navigations (WebKit reported the cancelled fetches as page errors; 4/10 → 10/10) |
+
+The SDK v0.4.0 → v0.6.0 diff leaves `HashBinClient` (constructor, `publish`,
+`handlePublishCallback`) byte-identical; v0.6.0 adds `resolveAlias`, opt-in DOM sandbox
+execution and a 204/205/304 sandbox fix. Many CI attempts today failed only in
+`playwright install --with-deps` or apt installs on the runners and passed on rerun.
