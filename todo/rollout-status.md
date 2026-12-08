@@ -1,6 +1,6 @@
 # Rollout status
 
-Latest remote verification: **2026-11-20 (America/Chicago)**. Kit **v0.5.0** is published; all eleven rollout consumers serve it on both recovery and canonical origins. Consumers not in the rollout keep their existing pins. All eleven client editors have shipped opt-in AI on independently verified Fragment Kit **v0.4.3**, with canonical and recovery deployments verified. The older compact-interface and initial migration entries below are historical evidence. Current AI receipts: [Python](ai_acceptance.json), [R](r_ai_acceptance.json), [remaining nine](fleet_ai_acceptance.json).
+Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.7.0** is published and pinned on all twelve clients' `main`; see [client rollout v0.7.0](rollout-v0.7.0.md) (AudioOnline not yet deployed; canonical origins not restaged). Sections below are historical evidence.
 
 ## Published kit and workflows
 
@@ -610,3 +610,4 @@ Chromium and WebKit profiles loaded the CID link on both
 and rendering inside an opaque (`origin: null`, `sandbox="allow-scripts"`)
 preview frame with no application console or page errors. No physical-camera
 QR check was made.
+
