@@ -1,6 +1,6 @@
 # Rollout status
 
-Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.7.0** is published and pinned on all twelve clients' `main`; see [client rollout v0.7.0](rollout-v0.7.0.md) (AudioOnline not yet deployed; canonical origins not restaged). Sections below are historical evidence.
+Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.7.0** is published and pinned on all twelve clients' `main`; see [client rollout v0.7.0](rollout-v0.7.0.md) (all recovery origins and the eleven canonical origins serve it). Sections below are historical evidence.
 
 ## Published kit and workflows
 
