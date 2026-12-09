@@ -6,9 +6,11 @@ import {
 } from '../src/feedback/schema.js';
 import { createDiagnosticsCollector, collectEnvironment, collectAsyncEnvironment, processScreenshotBlob, captureAppScreenshot } from '../src/feedback/collector.js';
 import {
-  report256tUrl, reportFileName, githubIssueUrl, mailtoUrl,
+  report256tUrl, reportViewerUrl, reportFileName, reportZipFileName, buildReportZip,
+  githubIssueUrl, mailtoUrl, formatReportHtml, copyReportRich, openGitHubGist, submitReportWebhook,
   buildSubethaReportPayload, quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
 } from '../src/feedback/export.js';
+import { applyAnnotationOps } from '../src/feedback/annotate.js';
 import { createDocuments, HashBinStore, computeCID, createConfig, KIT_VERSION } from '../src/index.js';
 import { config, type, memory } from '../testing/fixtures/helpers.js';
 import { unpackReport } from '../tools/unpack-report.mjs';
@@ -374,4 +376,102 @@ test('diagnostics collector captures failed fetch & resource errors with sanitiz
   const md = formatReportMarkdown(parsed, { cid: bundle.cid });
   assert.match(md, /Storage estimate:/);
   assert.match(md, /Timing:/);
+});
+
+test('ZIP export, reportViewerUrl, rich clipboard copy, Gist handoff, webhook submission, and annotation ops work safely', async () => {
+  const { payload, cid, report } = await serializeReport({
+    kind: 'bug',
+    title: 'XSS <script>alert(1)</script> test',
+    summary: 'Click & drag issue',
+    notes: 'Observed <b>bold</b> text.',
+    app: { slug: 'demo', name: 'Demo', repo: 'curtcox/demo', appVersion: '1.0.0' },
+    document: { included: true, envelope: JSON.stringify({ format: 'hashbin-diagram', version: 1, type: 'test', src: 'hi' }) },
+    logs: [{ at: '2026-12-09T00:00:00.000Z', level: 'error', message: 'Failed render' }],
+    screenshots: [{ id: 'shot-1', name: 'screen.png', mime: 'image/png', width: 1, height: 1, caption: 'Bug', bytes: TINY_PNG.byteLength, data: TINY_PNG_B64 }],
+  });
+
+  // Viewer URL strips existing search/hash and validates CID.
+  const vUrl = reportViewerUrl(cid, { baseUrl: 'https://demo.hashbin.page/app/?example=1#old' });
+  assert.equal(vUrl, `https://demo.hashbin.page/app/?report=${cid}`);
+  assert.throws(() => reportViewerUrl('not-a-cid', { baseUrl: 'https://demo.hashbin.page/' }), ReportError);
+  assert.throws(() => reportViewerUrl(cid, { baseUrl: 'javascript:alert(1)' }), ReportError);
+
+  // Pure-JS PKZIP archive contains all unpacked files and valid ZIP signatures.
+  const zip = buildReportZip(report, { cid, payload });
+  assert.equal(zip.fileName, reportZipFileName(report, cid));
+  assert.deepEqual([...zip.files].sort(), ['console.log', 'document.json', 'report.json', 'report.md', 'screenshots/01-screen.png']);
+  const view = new DataView(zip.bytes.buffer, zip.bytes.byteOffset, zip.bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x04034b50); // Local header signature
+  assert.equal(view.getUint32(zip.bytes.length - 22, true), 0x06054b50); // EOCD signature
+  assert.equal(view.getUint16(zip.bytes.length - 12, true), 5); // Entry count
+
+  // Rich HTML copy escapes untrusted HTML strictly and supports ClipboardItem + text fallback.
+  const html = formatReportHtml(report, { cid, viewerUrl: vUrl });
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(html, new RegExp(cid));
+
+  const writtenItems = [];
+  class FakeClipboardItem { constructor(map) { this.map = map; } }
+  const richRes = await copyReportRich(report, {
+    cid, viewerUrl: vUrl,
+    clipboard: { write: async items => writtenItems.push(...items) },
+    ClipboardItem: FakeClipboardItem,
+  });
+  assert.equal(richRes.mode, 'rich');
+  assert.equal(writtenItems.length, 1);
+  assert.ok(writtenItems[0].map['text/html']);
+  assert.ok(writtenItems[0].map['text/plain']);
+
+  let fallbackText = '';
+  const textRes = await copyReportRich(report, {
+    cid,
+    clipboard: { writeText: async t => { fallbackText = t; } },
+    ClipboardItem: undefined,
+  });
+  assert.equal(textRes.mode, 'text');
+  assert.match(fallbackText, /Failed render/);
+
+  // GitHub Gist handoff copies Markdown and opens gist.github.com with noopener,noreferrer.
+  let gistCopied = '', opened = null;
+  const gistRes = await openGitHubGist(report, {
+    cid,
+    clipboard: { writeText: async t => { gistCopied = t; } },
+    window: { open: (...args) => { opened = args; } },
+  });
+  assert.equal(gistRes.copied, true);
+  assert.match(gistCopied, new RegExp(cid));
+  assert.deepEqual(opened, ['https://gist.github.com/', '_blank', 'noopener,noreferrer']);
+
+  // Webhook submission validates URL/headers and sends bounded JSON with credentials omitted.
+  let posted = null;
+  const hookRes = await submitReportWebhook('https://intake.example.test/reports', {
+    report, cid, headers: { 'X-App': 'demo' },
+    fetchSource: async (url, init) => { posted = { url, init }; return { ok: true, status: 201 }; },
+  });
+  assert.equal(hookRes.status, 201);
+  assert.equal(posted.init.credentials, 'omit');
+  assert.equal(posted.init.headers['X-App'], 'demo');
+  assert.equal(JSON.parse(posted.init.body).cid, cid);
+  await assert.rejects(() => submitReportWebhook('http://insecure.example/reports', { report }), /HTTPS/);
+  await assert.rejects(() => submitReportWebhook('https://intake.example.test/reports', { report, headers: { Authorization: 'Bearer nope' } }), /credentials/);
+  await assert.rejects(() => submitReportWebhook('https://intake.example.test/reports', { report, fetchSource: async () => ({ ok: false, status: 502 }) }), /HTTP 502/);
+
+  // Annotation ops invoke fillRect / strokeRect / pixelation cleanly.
+  const calls = [];
+  const pixels = new Uint8ClampedArray(16 * 16 * 4).fill(100);
+  const fakeCtx = {
+    canvas: { width: 16, height: 16 },
+    save() {}, restore() {},
+    fillRect(x, y, w, h) { calls.push(['fill', x, y, w, h]); },
+    strokeRect(x, y, w, h) { calls.push(['stroke', x, y, w, h]); },
+    getImageData() { return { data: pixels }; },
+    putImageData(img, x, y) { calls.push(['put', x, y, img.data.length]); },
+  };
+  applyAnnotationOps(fakeCtx, [
+    { tool: 'redact', x: 1, y: 2, w: 6, h: 4 },
+    { tool: 'blur', x: 0, y: 0, w: 12, h: 12 },
+    { tool: 'highlight', x: 2, y: 2, w: 8, h: 8 },
+  ]);
+  assert.deepEqual(calls.map(c => c[0]), ['fill', 'put', 'stroke']);
 });
