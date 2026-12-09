@@ -1,0 +1,603 @@
+{
+  "format": "256t-app-vectors",
+  "version": 1,
+  "manifests": {
+    "valid": [
+      {
+        "name": "full",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "PythonOnline",
+          "description": "Run Python in the browser.",
+          "origin": "https://curtcox.github.io",
+          "path": "/PythonOnline/",
+          "opens": [
+            "v1",
+            "cid",
+            "legacy"
+          ],
+          "operations": [
+            "inspect",
+            "import",
+            "run",
+            "export"
+          ],
+          "documents": [
+            {
+              "type": "python",
+              "versions": [
+                1
+              ],
+              "maxBytes": 5242880
+            }
+          ],
+          "accepts": [
+            {
+              "media": "text/x-python",
+              "maxBytes": 1048576
+            }
+          ],
+          "exports": [
+            {
+              "media": "text/plain",
+              "name": "stdout"
+            },
+            {
+              "media": "image/png",
+              "name": "figure"
+            }
+          ],
+          "callbacks": [
+            {
+              "verb": "run",
+              "input": [
+                "text/x-python"
+              ],
+              "returns": [
+                "text/plain"
+              ]
+            }
+          ],
+          "links": {
+            "docs": "https://curtcox.github.io/PythonOnline/docs/",
+            "source": "https://github.com/curtcox/PythonOnline"
+          }
+        },
+        "url": "https://curtcox.github.io/PythonOnline/.well-known/256t-app.json"
+      },
+      {
+        "name": "minimal",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "url": "https://min.example/.well-known/256t-app.json"
+      },
+      {
+        "name": "embed",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Embeddable",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [
+            "embed"
+          ],
+          "embed": {
+            "path": "/embed/",
+            "protocol": 1
+          }
+        },
+        "url": "https://min.example/.well-known/256t-app.json"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "wrong format",
+        "manifest": {
+          "format": "app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "format"
+      },
+      {
+        "name": "version 2",
+        "manifest": {
+          "format": "256t-app",
+          "version": 2,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "version"
+      },
+      {
+        "name": "unknown field",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "scripts": [
+            "x.js"
+          ]
+        },
+        "code": "manifest"
+      },
+      {
+        "name": "missing opens",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "operations": []
+        },
+        "code": "manifest"
+      },
+      {
+        "name": "empty name",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "name"
+      },
+      {
+        "name": "origin with path",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example/app",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "origin"
+      },
+      {
+        "name": "http origin",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "http://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "origin"
+      },
+      {
+        "name": "path without trailing slash",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/app",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "path"
+      },
+      {
+        "name": "path traversal",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/a/../",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "code": "path"
+      },
+      {
+        "name": "unknown open form",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v2"
+          ],
+          "operations": []
+        },
+        "code": "opens"
+      },
+      {
+        "name": "duplicate operation",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [
+            "run",
+            "run"
+          ]
+        },
+        "code": "operations"
+      },
+      {
+        "name": "unknown operation",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [
+            "execute"
+          ]
+        },
+        "code": "operations"
+      },
+      {
+        "name": "document without versions",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "documents": [
+            {
+              "type": "x",
+              "versions": [],
+              "maxBytes": 10
+            }
+          ]
+        },
+        "code": "documents"
+      },
+      {
+        "name": "bad media type",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "accepts": [
+            {
+              "media": "Text/Plain"
+            }
+          ]
+        },
+        "code": "accepts"
+      },
+      {
+        "name": "duplicate callback verb",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "callbacks": [
+            {
+              "verb": "run",
+              "returns": []
+            },
+            {
+              "verb": "run",
+              "returns": [
+                "text/plain"
+              ]
+            }
+          ]
+        },
+        "code": "callbacks"
+      },
+      {
+        "name": "embed operation without embed",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [
+            "embed"
+          ]
+        },
+        "code": "embed"
+      },
+      {
+        "name": "embed outside path",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Embeddable",
+          "origin": "https://min.example",
+          "path": "/app/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [
+            "embed"
+          ],
+          "embed": {
+            "path": "/embed/",
+            "protocol": 1
+          }
+        },
+        "code": "embed"
+      },
+      {
+        "name": "link to javascript:",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "links": {
+            "docs": "javascript:alert(1)"
+          }
+        },
+        "code": "links"
+      },
+      {
+        "name": "unknown link",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": [],
+          "links": {
+            "home": "https://min.example/"
+          }
+        },
+        "code": "links"
+      }
+    ],
+    "location": [
+      {
+        "name": "fetched from elsewhere",
+        "manifest": {
+          "format": "256t-app",
+          "version": 1,
+          "name": "Minimal",
+          "origin": "https://min.example",
+          "path": "/",
+          "opens": [
+            "v1"
+          ],
+          "operations": []
+        },
+        "fetchedFrom": "https://other.example/.well-known/256t-app.json",
+        "code": "location"
+      }
+    ]
+  },
+  "registries": {
+    "valid": [
+      {
+        "name": "two apps",
+        "registry": {
+          "format": "256t-registry",
+          "version": 1,
+          "name": "Example registry",
+          "apps": [
+            {
+              "format": "256t-app",
+              "version": 1,
+              "name": "PythonOnline",
+              "description": "Run Python in the browser.",
+              "origin": "https://curtcox.github.io",
+              "path": "/PythonOnline/",
+              "opens": [
+                "v1",
+                "cid",
+                "legacy"
+              ],
+              "operations": [
+                "inspect",
+                "import",
+                "run",
+                "export"
+              ],
+              "documents": [
+                {
+                  "type": "python",
+                  "versions": [
+                    1
+                  ],
+                  "maxBytes": 5242880
+                }
+              ],
+              "accepts": [
+                {
+                  "media": "text/x-python",
+                  "maxBytes": 1048576
+                }
+              ],
+              "exports": [
+                {
+                  "media": "text/plain",
+                  "name": "stdout"
+                },
+                {
+                  "media": "image/png",
+                  "name": "figure"
+                }
+              ],
+              "callbacks": [
+                {
+                  "verb": "run",
+                  "input": [
+                    "text/x-python"
+                  ],
+                  "returns": [
+                    "text/plain"
+                  ]
+                }
+              ],
+              "links": {
+                "docs": "https://curtcox.github.io/PythonOnline/docs/",
+                "source": "https://github.com/curtcox/PythonOnline"
+              }
+            },
+            {
+              "format": "256t-app",
+              "version": 1,
+              "name": "Minimal",
+              "origin": "https://min.example",
+              "path": "/",
+              "opens": [
+                "v1"
+              ],
+              "operations": []
+            }
+          ]
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "duplicate app",
+        "registry": {
+          "format": "256t-registry",
+          "version": 1,
+          "apps": [
+            {
+              "format": "256t-app",
+              "version": 1,
+              "name": "Minimal",
+              "origin": "https://min.example",
+              "path": "/",
+              "opens": [
+                "v1"
+              ],
+              "operations": []
+            },
+            {
+              "format": "256t-app",
+              "version": 1,
+              "name": "Again",
+              "origin": "https://min.example",
+              "path": "/",
+              "opens": [
+                "v1"
+              ],
+              "operations": []
+            }
+          ]
+        },
+        "code": "registry"
+      },
+      {
+        "name": "invalid entry",
+        "registry": {
+          "format": "256t-registry",
+          "version": 1,
+          "apps": [
+            {
+              "format": "256t-app",
+              "version": 3,
+              "name": "Minimal",
+              "origin": "https://min.example",
+              "path": "/",
+              "opens": [
+                "v1"
+              ],
+              "operations": []
+            }
+          ]
+        },
+        "code": "version"
+      },
+      {
+        "name": "wrong format",
+        "registry": {
+          "format": "registry",
+          "version": 1,
+          "apps": []
+        },
+        "code": "format"
+      }
+    ]
+  }
+}

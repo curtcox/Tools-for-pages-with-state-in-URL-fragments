@@ -256,9 +256,9 @@ build on it.
 | Mechanism | Shape | Status |
 | --- | --- | --- |
 | **Open-with by URL** (primary) | App A builds app B's URL containing state (`#v1.…` or `#<CID>`), and B opens it. One-way. | Works today |
-| **Return-URL callbacks** | A opens B with a return URL. B delivers the result in A's fragment as `#r1.…` ([§7.8](#78-return-url-callbacks-r1)). | Grammar decided; only the legacy `#hashbin_publish=` is built |
+| **Return-URL callbacks** | A opens B with a return URL. B delivers the result in A's fragment as `#r1.…` ([§7.8](#78-return-url-callbacks-r1)). | Specified in [spec/r1-callbacks.md](spec/r1-callbacks.md); only the legacy `#hashbin_publish=` is built |
 | **Embed protocol** | A embeds B's dedicated `/embed` view, using a versioned MessagePort protocol | Proposed ([CLIENT-REUSE.md §5](CLIENT-REUSE.md)) |
-| **Capability manifests** | Each app serves `/.well-known/256t-app.json`, listed in a registry ([§7.9](#79-capability-manifests)) | Location decided; schema not yet written |
+| **Capability manifests** | Each app serves `<base URL>.well-known/256t-app.json`, listed in a registry ([§7.9](#79-capability-manifests)) | Specified in [spec/256t-app.md](spec/256t-app.md); not served by any app yet |
 
 - **7.1** Every app MUST accept its documents by URL, and SHOULD document its URL forms so
   other apps can build links to it.
@@ -278,8 +278,10 @@ build on it.
 
 The callback form mirrors `#v1.`, so that one versioned grammar covers both state and results.
 
-- **Request.** A opens B's URL with two query parameters: `return=<the exact return URL>` and
-  `state=<a fresh unguessable nonce>`. Any state that A needs to restore stays in A (in its
+The full protocol, with its limits and test vectors, is [spec/r1-callbacks.md](spec/r1-callbacks.md).
+
+- **Request.** A opens B's URL with two query parameters, `return=<the exact return URL>` and
+  `state=<a fresh unguessable nonce>`, and optionally `verb=`. Any state that A needs to restore stays in A (in its
   URL or a prefixed local store). It never goes out with the request.
 - **Response.** B navigates to the return URL with the fragment
   `#r1.<base64url JSON>`, where the JSON is `{from, verb, state, result}`:
@@ -288,8 +290,8 @@ The callback form mirrors `#v1.`, so that one versioned grammar covers both stat
   - `state` is the nonce, echoed back;
   - `result` is data only.
 
-  Cancellations and errors also return, with `result` set to `{cancelled:true}` or
-  `{error:{code,message}}`.
+  `result` holds exactly one of `{ok:<data>}`, `{cancelled:true}` or
+  `{error:{code,message}}`, so cancellations and errors return too.
 - **7.8.1** B MUST return only to a URL whose origin is on B's allowlist, or one the user
   approved in that same flow. A MUST reject a response whose `state` does not match a pending
   request, or whose `from` is not the origin it called. Payloads are size-bounded before
@@ -300,7 +302,12 @@ The callback form mirrors `#v1.`, so that one versioned grammar covers both stat
 
 ### 7.9 Capability manifests
 
-- **7.9.1** Each app SHOULD serve a data-only manifest at `/.well-known/256t-app.json`. It
+The full format, with its limits and test vectors, is [spec/256t-app.md](spec/256t-app.md).
+
+- **7.9.1** Each app SHOULD serve a data-only manifest at `<base URL>.well-known/256t-app.json`.
+  For an app at an origin root, that is `/.well-known/256t-app.json`. For a GitHub Pages project
+  site, it is under the project path, because the origin's own `/.well-known/` belongs to the
+  user site. It
   describes the app's origin and paths, the document types and versions it accepts, the
   representations it exports, its size limits and its supported operations (`inspect`,
   `import`, `embed`, `run`, `export`). The model is DBA's `/.well-known/dba-site.json`.
@@ -461,7 +468,8 @@ These are recorded so that each repository can add them to its deviations list o
   charges card cost on top of each top-up. DBA, cronly and HashBin name their fixed costs
   separately, and cronly's are not quantified.
 - **Reserve targets and quarterly reviews (§4.3.3, §4.3.5):** only HashBin has a reserve model.
-- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9):** neither is implemented.
+- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9):** both are specified in
+  [spec/](spec/README.md), but neither is implemented.
 - **Data export (§3.1.1), self-hosting guides (§3.3.3), meter reconciliation (§4.1.7) and
   published books (§4.3.4):** none of these has been audited across the services yet.
 
@@ -471,9 +479,9 @@ These are recorded so that each repository can add them to its deviations list o
 
 The decisions are made (see the decision record). What remains is specification work:
 
-- The exact JSON schemas, size limits and test vectors for `#r1.` payloads and
-  `256t-app.json`. These go in [docs/contracts.md](docs/contracts.md) with fixtures, and
-  belong in a Fragment Kit release.
+- Implementing `#r1.` and `256t-app.json` (now specified in [spec/](spec/README.md), with
+  vectors) in a Fragment Kit release, with its API in [docs/contracts.md](docs/contracts.md).
+  After that comes the first registry, built from manifests that the apps actually declare.
 - The schema for the cross-service export bundle (3.1.1a), probably the composition manifest
   of [CLIENT-REUSE.md §6](CLIENT-REUSE.md).
 - How `k` (the share of revenue kept) is measured and updated, and who records the quarterly
