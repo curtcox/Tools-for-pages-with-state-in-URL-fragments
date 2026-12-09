@@ -1,6 +1,12 @@
+import { registerOfflineStatus } from '../core/runtime-context.js';
+
 export class OfflineClient {
   constructor({ url = './service-worker.js', navigator = globalThis.navigator, timeout = 30000, onStatus = () => {}, onUpdate = () => {} } = {}) {
-    Object.assign(this, { url, navigator, timeout, onStatus, onUpdate });
+    const reportStatus = result => {
+      registerOfflineStatus(Boolean(result?.ready));
+      return onStatus(result);
+    };
+    Object.assign(this, { url, navigator, timeout, onStatus: reportStatus, onUpdate });
   }
   async init() {
     if (!this.navigator?.serviceWorker) { this.onStatus({ ready: false, unsupported: true }); return null; }

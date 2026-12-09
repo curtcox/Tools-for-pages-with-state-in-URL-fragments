@@ -2,6 +2,7 @@ import { bounded, decode64, text } from './bytes.js';
 import { compress as defaultCompress, decompress as defaultDecompress } from './compression.js';
 import { isCID } from './cid.js';
 import { createDocuments } from './envelope.js';
+import { registerUrlState } from './runtime-context.js';
 
 /** A P2PMFA signed-link token (P2PMFA spec/link-v1.md, draft): opaque here; only P2PMFA verifies it. */
 export const LINK_SIGNATURE = /^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$/;
@@ -99,5 +100,7 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     history.pushState(history.state, '', href);
     return href;
   }
-  return Object.freeze({ parse, build, write, commit, cancel, scrub, link, documents });
+  const api = Object.freeze({ parse, build, write, commit, cancel, scrub, link, documents });
+  registerUrlState(api, { config, type });
+  return api;
 }

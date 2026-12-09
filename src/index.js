@@ -31,6 +31,7 @@ export * from './library/library.js';
 export * from './library/panel.js';
 export * from './feedback/schema.js';
 export * from './feedback/collector.js';
+export * from './feedback/ai-handoff.js';
 export * from './feedback/zip.js';
 export * from './feedback/export.js';
 export * from './feedback/annotate.js';

@@ -4,6 +4,7 @@ import { createDocuments } from '../core/envelope.js';
 import { createStorage } from '../core/storage.js';
 import { redirectUri } from '../core/config.js';
 import { loadContent } from '../core/content.js';
+import { registerStore } from '../core/runtime-context.js';
 
 const DETACHED = Object.freeze(['library', 'revision', 'report']);
 
@@ -17,6 +18,7 @@ export class HashBinStore {
     // Publish doesn't need credential persistence. Never give it localStorage as a default.
     this.storage = storage ?? { getItem: () => null, setItem: () => { throw new Error('HashBin credentials cannot be stored on this app origin.'); }, removeItem() {} };
     this.transactionStorage = transactionStorage ?? createStorage({ prefix: config.storagePrefix, kind: 'sessionStorage' });
+    registerStore(this);
   }
   async bounded(work) {
     const controller = new AbortController(); let timer;

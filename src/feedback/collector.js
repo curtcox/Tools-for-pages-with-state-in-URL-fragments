@@ -1,4 +1,5 @@
 import { KIT_VERSION } from '../core/version.js';
+import { setCollectorFactory } from '../core/runtime-context.js';
 import { ALLOWED_IMAGE_MIMES, REPORT_LIMITS, REPORT_LOG_LEVELS, ReportError, encodeBase64Bytes, redactSensitive, sanitizeUrl } from './schema.js';
 
 function stringifyArg(value, depth = 0, seen = new WeakSet()) {
@@ -483,3 +484,5 @@ export async function captureAppScreenshot(captureFn, options = {}) {
   }
   throw new ReportError('capture', 'Unsupported screenshot value returned by app capture hook.');
 }
+
+setCollectorFactory(createDiagnosticsCollector);

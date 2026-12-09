@@ -1,5 +1,6 @@
 import { MAX_BYTES } from './bytes.js';
 import { validateSelfHostedConfig } from './self-hosted.js';
+import { registerConfig } from './runtime-context.js';
 
 export function safeURL(value, base) {
   const url = new URL(value, base);
@@ -21,11 +22,13 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   }
   const maxBytes = input.maxBytes ?? MAX_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid maxBytes.');
-  return Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
+  const frozen = Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
     hashbinClientId: input.hashbinClientId ?? document?.querySelector('meta[name="hashbin-client-id"]')?.content ?? '',
     docs: safeURL(input.docs, canonicalOrigin).href, gallery: safeURL(input.gallery, canonicalOrigin).href,
     storagePrefix: input.storagePrefix.replace(/:$/, ''),
     allowedHosts: Object.freeze([...new Set(['hashbin.org', '256t.us', new URL(canonicalOrigin).hostname, new URL(recoveryOrigin).hostname])]) });
+  registerConfig(frozen, document);
+  return frozen;
 }
 export function redirectUri(config, href = globalThis.location?.href ?? config.recoveryOrigin) {
   const here = new URL(href), canonical = new URL(config.canonicalOrigin);
