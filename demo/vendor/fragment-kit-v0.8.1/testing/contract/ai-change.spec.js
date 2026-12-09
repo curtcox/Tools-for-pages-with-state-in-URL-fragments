@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ready, adapter } from './adapter.js';
+import { ready, adapter, clickControl } from './adapter.js';
 import { mockAiResponse } from '../fixtures/mock-ai.mjs';
 async function connect(page) {
   await page.locator('.fk-more').click(); await page.getByRole('button', { name: 'AI settings', exact: true }).click();
@@ -18,7 +18,7 @@ test.beforeEach(async ({ context }) => {
 test('AI proposes as text, accepts as an edit, undoes and keeps keys off app storage', async ({ page }) => {
   test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Reference demo AI integration');
   await ready(page); await page.getByRole('tab', { name: 'Write', exact: true }).click(); await page.locator('#source').fill('Hello');
-  await connect(page); await page.locator('#ask-open').click();
+  await connect(page); await clickControl(page, '#ask-open');
   await page.getByLabel('Change model').selectOption('openai:gpt-4.1-mini-2025-04-14');
   await page.getByLabel('Describe a change').fill('uppercase'); await page.getByLabel('Allow sending this document', { exact: true }).check();
   await page.locator('#ai-send').click(); await expect(page.locator('#ai-accept')).toBeVisible();
@@ -41,14 +41,14 @@ test('AI proposes as text, accepts as an edit, undoes and keeps keys off app sto
 test('paste handoff validates JSON and renders hostile output without HTML', async ({ page }) => {
   test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Reference demo AI integration');
   await ready(page); await page.getByRole('tab', { name: 'Write', exact: true }).click(); await page.locator('#source').fill('Hello');
-  await page.locator('#ask-open').click(); await page.getByLabel('Describe a change').fill('Make a greeting'); await page.getByRole('button', { name: 'Copy prompt', exact: true }).click();
+  await clickControl(page, '#ask-open'); await page.getByLabel('Describe a change').fill('Make a greeting'); await page.getByRole('button', { name: 'Copy prompt', exact: true }).click();
   await page.getByLabel('Paste model reply').fill(JSON.stringify({ summary: '<img src=https://evil.example/track>', edits: [{ find: 'Hello', replace: 'Hi' }] }));
   await page.getByRole('button', { name: 'Review pasted reply' }).click(); await expect(page.locator('#ai-accept')).toBeVisible(); expect(await page.locator('#ask-panel img').count()).toBe(0);
   await page.getByRole('button', { name: 'Reject', exact: true }).click(); await expect(page.locator('#source')).toHaveValue('Hello');
 });
 test('Ask fits 360px and keeps keyboard tab controls usable', async ({ page }) => {
   test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Reference demo AI integration');
-  await page.setViewportSize({ width: 360, height: 720 }); await ready(page); await page.locator('#ask-open').click(); await expect(page.getByLabel('Describe a change')).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 720 }); await ready(page); await clickControl(page, '#ask-open'); await expect(page.getByLabel('Describe a change')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.getByRole('tab', { name: 'Ask', exact: true }).focus(); await page.keyboard.press('Home'); await expect(page.getByRole('tab', { name: 'Write', exact: true })).toHaveAttribute('aria-selected', 'true');
 });

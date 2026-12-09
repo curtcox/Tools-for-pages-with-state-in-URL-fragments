@@ -187,3 +187,117 @@ test('opt-in AI feedback assistant supports paste-handoff Q&A, log pruning revie
   await page.locator('#feedback-ai-undo').click();
   await expect(page.locator('#feedback-title')).toHaveValue('Rough bug');
 });
+
+test('feedback supports ZIP archive download, screenshot redaction/annotation, and direct ?report=<cid> viewer link', async ({ page, context }) => {
+  await ready(page);
+  await adapter.edit(page, sourceText('Annotate & ZIP note'));
+  await page.evaluate(() => console.error('Logged error for ZIP'));
+
+  const hasFeedback = await openFeedback(page);
+  test.skip(!hasFeedback, 'Consumer does not mount feedback panel.');
+
+  await page.locator('#feedback-title').fill('ZIP and redaction test');
+  await page.locator('#feedback-notes').fill('Testing ZIP export and screenshot redaction.');
+  await page.locator('#feedback-shot-upload').setInputFiles({ name: 'sensitive.png', mimeType: 'image/png', buffer: TINY_PNG });
+  await expect(page.locator('#feedback-shots .fk-screenshot-card')).toHaveCount(1);
+
+  // Open screenshot annotator, drag a blackout box, and save.
+  await page.locator('#feedback-shots .fk-screenshot-annotate').click();
+  await expect(page.locator('#feedback-annotate-dialog')).toBeVisible();
+  const canvas = page.locator('#feedback-annotate-dialog .fk-annotate-canvas');
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + 1, box.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + Math.max(8, box.width - 1), box.y + Math.max(8, box.height - 1));
+  await page.mouse.up();
+  await page.locator('#feedback-annotate-save').click();
+  await expect(page.locator('#feedback-annotate-dialog')).toBeHidden();
+
+  // Download ZIP archive and check PKZIP signature and contents.
+  const [zipDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#feedback-download-zip').click(),
+  ]);
+  expect(zipDownload.suggestedFilename()).toMatch(/\.fk-report\.zip$/);
+  const zipBytes = await fs.readFile(await zipDownload.path());
+  expect(zipBytes.readUInt32LE(0)).toBe(0x04034b50);
+  expect(zipBytes.includes(Buffer.from('report.md'))).toBe(true);
+  expect(zipBytes.includes(Buffer.from('report.json'))).toBe(true);
+  expect(zipBytes.includes(Buffer.from('console.log'))).toBe(true);
+
+  // Also download JSON to serve over mocked 256t.us and verify ?report=<cid> opens Report Viewer automatically!
+  const [jsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('#feedback-download').click(),
+  ]);
+  const jsonText = await fs.readFile(await jsonDownload.path(), 'utf8');
+  const cid = await page.evaluate(async ({ kitURL, text }) => {
+    const kit = await import(kitURL);
+    return kit.computeCID(text);
+  }, { kitURL: adapter.kitURL, text: jsonText });
+
+  await context.route(`https://256t.us/${cid}`, route => route.fulfill({ body: jsonText, contentType: 'application/json' }));
+  const baseUrl = new URL(page.url());
+  baseUrl.search = `?report=${cid}`;
+  baseUrl.hash = '';
+  await ready(page, baseUrl.href);
+  await expect(page.locator('#feedback-viewer-dialog')).toBeVisible();
+  await expect(page.locator('#feedback-viewer-output')).toContainText('ZIP and redaction test');
+  await expect(page.locator('#feedback-viewer-output')).toContainText(cid);
+});
+
+test('createShell exposes feedback reporting by default (with paste AI fallback) and suppresses when feedback:false', async ({ page }) => {
+  test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Kit-level shell default test runs on reference demo.');
+  await ready(page);
+  const result = await page.evaluate(async kitURL => {
+    const kit = await import(kitURL);
+    const makeHost = () => {
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      document.body.append(iframe);
+      return iframe;
+    };
+    // Test default-on vs feedback:false inside an isolated same-origin document so global state stays pristine.
+    const cfgBase = {
+      slug: 'bare-app', name: 'Bare App', storagePrefix: 'bare-app',
+      canonicalOrigin: 'https://bare.hashbin.page/', recoveryOrigin: 'https://curtcox.github.io/bare/',
+      repo: 'curtcox/bare', docs: 'docs/', gallery: 'gallery.html', documentType: 'bare',
+    };
+    const f1 = makeHost();
+    const d1 = f1.contentDocument;
+    const cfg1 = kit.createConfig(cfgBase, { document: d1 });
+    // Mount compactShell directly against isolated document's header/more drawer.
+    const header1 = kit.element('header', null, { className: 'fk-header' }, d1);
+    const more1 = kit.element('button', 'More', { type: 'button', className: 'fk-more', 'aria-controls': 'fk-more-drawer' }, d1);
+    const drawer1 = kit.createDialog('More', { id: 'fk-more-drawer', document: d1 });
+    header1.append(more1);
+    d1.body.append(header1);
+    const shell1 = kit.compactShell({ header: header1, config: cfg1 });
+    const hasDefaultBtn = Boolean(d1.getElementById('feedback-open'));
+    shell1.feedback.open();
+    await new Promise(r => setTimeout(r, 20));
+    const pasteModel = d1.getElementById('feedback-ai-model')?.value ?? '';
+    shell1.destroy();
+    drawer1.destroy();
+    f1.remove();
+
+    const f2 = makeHost();
+    const d2 = f2.contentDocument;
+    const cfg2 = kit.createConfig({ ...cfgBase, feedback: false }, { document: d2 });
+    const header2 = kit.element('header', null, { className: 'fk-header' }, d2);
+    const more2 = kit.element('button', 'More', { type: 'button', className: 'fk-more', 'aria-controls': 'fk-more-drawer' }, d2);
+    const drawer2 = kit.createDialog('More', { id: 'fk-more-drawer', document: d2 });
+    header2.append(more2);
+    d2.body.append(header2);
+    const shell2 = kit.compactShell({ header: header2, config: cfg2 });
+    const hasSuppressedBtn = Boolean(d2.getElementById('feedback-open'));
+    shell2.destroy();
+    drawer2.destroy();
+    f2.remove();
+    return { hasDefaultBtn, pasteModel, hasSuppressedBtn };
+  }, adapter.kitURL);
+  expect(result.hasDefaultBtn).toBe(true);
+  expect(result.pasteModel).toBe('paste:chat');
+  expect(result.hasSuppressedBtn).toBe(false);
+});
