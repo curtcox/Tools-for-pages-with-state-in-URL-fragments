@@ -3,6 +3,8 @@ export * from './core/bytes.js';
 export * from './core/compression.js';
 export * from './core/envelope.js';
 export * from './core/cid.js';
+export * from './core/content.js';
+export * from './core/self-hosted.js';
 export * from './core/url-state.js';
 export * from './core/storage.js';
 export * from './core/scheduler.js';

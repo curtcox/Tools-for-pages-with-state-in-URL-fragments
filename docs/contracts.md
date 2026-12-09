@@ -85,6 +85,21 @@ CID, saved link or name; a name is resolved anonymously at
 document by that CID, never by the name. Expired (410), suspended (451) and unknown names fail
 visibly.
 
+### Self-hosted 256t content
+
+Since 0.8.0 an app can serve its own copies of the 256t content it depends on (its gallery's
+CIDs) so they stay available when HashBin is not. Put each file at `256t/<cid>`, list the CIDs
+in `256t/index.json` (`{"format":"256t-self-hosted/v1","cids":[…]}`, the HashBin SDK v0.7.0
+format) and add `"selfHosted": {"manifestUrl": "256t/index.json"}` to the app config
+(`{baseUrl, cids}` is also accepted; relative URLs resolve against the page).
+`loadContent(cid, {selfHosted})`, `HashBinStore.load`, library and report loads then try a
+listed CID's copy first (`credentials: 'same-origin'`, bounded to the CID's length) and fall
+back to 256t.us on a missing, unreachable or mismatched copy. Unlisted CIDs never touch the
+copy directory. The manifest is read at most once per page (bounded to 1 MiB, strictly
+validated); an unreadable one lists nothing and is fetched again on the next load. A copy can
+never change what a CID means: both paths verify the bytes. `tools/self-host-256t.mjs`
+maintains the directory, and `check.mjs --config` verifies it offline.
+
 ## QR and sharing
 
 `encodeQr(text)` retains the upstream default behavior; optional `{version:1..40,

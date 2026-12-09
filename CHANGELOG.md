@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 — 2026-12-08
+
+- Self-hosted 256t content: `selfHosted` app config (`{manifestUrl}` or `{baseUrl, cids}`) makes
+  `loadContent`, `HashBinStore.load`, library imports and report loads read listed CIDs from the
+  app's own `256t/` copies first and fall back to 256t.us when a copy is missing, unreachable or
+  does not match its CID. New exports: `loadContent`, `selfHostedSource`,
+  `parseSelfHostedManifest`, `validateSelfHostedConfig`, `SELF_HOSTED_FORMAT`.
+- `tools/self-host-256t.mjs` adds, syncs and checks the directory; `check.mjs --config` verifies
+  a relative self-hosted directory offline.
+- HashBin SDK v0.7.0 (self-hosted fallback) is vendored and is the `HashBinStore` default;
+  `selfHosted` is passed to its client. v0.4.0 and v0.6.0 stay vendored unchanged.
+
 ## 0.7.0 — 2026-12-07
 
 0.7.0 is the first published release after 0.5.0 and includes everything listed under 0.6.0

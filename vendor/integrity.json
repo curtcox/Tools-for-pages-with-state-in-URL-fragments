@@ -67,6 +67,10 @@
     "hashbin-sdk-v0.6.0.mjs": {
       "sha256": "1333545eae17d46e77b190c7120e8b39c156c99b677e55e4a90df9fc37082000",
       "integrity": "sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS"
+    },
+    "hashbin-sdk-v0.7.0.mjs": {
+      "sha256": "63f308351a333f1cc138586555da9f7fd9f4983980e3d2b286407386fd5cb985",
+      "integrity": "sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+"
     }
   }
 }

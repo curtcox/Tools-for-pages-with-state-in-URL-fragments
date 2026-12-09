@@ -77,7 +77,7 @@ export async function openLibrary({ config, type, backend, describe = doc => doc
   }
   async function fetchBlob(cid, signal) {
     // Only referenced (published) revisions reach the network, and only from an explicit load.
-    const content = await loadContent(cid, { maxBytes: config.maxBytes, fetchSource, signal }), text = decodeText(content);
+    const content = await loadContent(cid, { maxBytes: config.maxBytes, fetchSource, signal, selfHosted: config.selfHosted }), text = decodeText(content);
     documents.parse(text);
     await write(['blobs'], ops => storeBlob(ops, { cid, text, size: content.length }));
     return text;

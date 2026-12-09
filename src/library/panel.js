@@ -539,7 +539,7 @@ export class LibraryPanel {
       else if (value) {
         const cid = this.store?.cid(value) ?? (isCID(value) ? value : null);
         if (!cid) throw new LibraryError('invalid', 'Enter a valid export CID or 256t link, or choose a file.');
-        input = await loadContent(cid, { maxBytes: this.maxBytes, fetchSource: this.fetchSource });
+        input = await loadContent(cid, { maxBytes: this.maxBytes, fetchSource: this.fetchSource, selfHosted: this.store?.config?.selfHosted });
       } else throw new LibraryError('invalid', 'Enter an export CID or choose a file.');
       const preview = await this.library.previewImport(input);
       if (revision !== this.rendered) return;

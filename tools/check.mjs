@@ -7,6 +7,8 @@ import { args, inside, walk, readJSON } from './lib.mjs';
 import { fileURLToPath } from 'node:url';
 import { prepareJsQR } from './vendor-jsqr.mjs';
 import { makeManifest,verifyManifest } from './vendor-sync.mjs';
+import { check as checkSelfHosted } from './self-host-256t.mjs';
+import { validateSelfHostedConfig } from '../src/core/self-hosted.js';
 
 export async function check({ root = fileURLToPath(new URL('../', import.meta.url)), appConfig,withoutBrowserEngine=false } = {}) {
   await prepareJsQR(true);
@@ -28,6 +30,7 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
   const sdkPin = pins.files['hashbin-sdk-v0.4.0.mjs'].integrity;
   if (sdkPin !== 'sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr') throw new Error('HashBin SDK differs from the upstream v0.4.0 SRI.');
   if (pins.files['hashbin-sdk-v0.6.0.mjs'].integrity !== 'sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS') throw new Error('HashBin SDK differs from the upstream v0.6.0 SRI.');
+  if (pins.files['hashbin-sdk-v0.7.0.mjs'].integrity !== 'sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+') throw new Error('HashBin SDK differs from the upstream v0.7.0 SRI.');
   for (const directory of ['src', 'tools', 'testing', 'tests', 'demo']) {
     try {
       for (const file of await walk(root, directory)) {
@@ -57,6 +60,13 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
       for (const match of source.matchAll(/(?:localStorage|sessionStorage)\.(?:getItem|setItem|removeItem)\(['"]([^'"]+)/g)) {
         if (!match[1].startsWith(config.storagePrefix + ':')) throw new Error(`Unprefixed storage key: ${file}: ${match[1]}`);
       }
+    }
+    const selfHosted = validateSelfHostedConfig(config.selfHosted);
+    // A relative manifest is this app's own directory: check its files offline.
+    if (selfHosted?.manifestUrl && !selfHosted.baseUrl && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(selfHosted.manifestUrl)) {
+      const manifest = path.resolve(appRoot, selfHosted.manifestUrl);
+      if (path.basename(manifest) !== 'index.json' || !manifest.startsWith(appRoot + path.sep)) throw new Error('selfHosted manifestUrl must name an index.json inside the app.');
+      await checkSelfHosted(path.dirname(manifest));
     }
     if (!html.includes('script-src') || /script-src[^;"']*'unsafe-inline'/.test(html)) throw new Error('Expected a self-only script CSP.');
     if (!html.includes('fragment-kit') && (!html.includes(config.docs) || !html.includes(config.gallery))) throw new Error('Missing kit shell or Docs/Gallery links.');

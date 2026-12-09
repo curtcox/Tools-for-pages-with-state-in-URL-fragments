@@ -28,6 +28,13 @@ every vendored file; `tools/check.mjs` verifies them.
   It adds opaque DOM execution and `resolveAlias`. Since runtime 0.6.0 it is the
   HashBinStore default import; the v0.4.0 bytes stay vendored and unchanged for
   consumers that pass `loadSDK` explicitly. LICENSE-hashbin also covers it.
+* HashBin SDK v0.7.0, https://hashbin.org/sdk/v0.7.0/hashbin.js.
+  Copied byte-for-byte from hashbin.org/frontend/sdk/v0.7.0/hashbin.js on
+  2026-12-08 and checked against its integrity.json:
+  `sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+`.
+  It adds self-hosted 256t content with content-host fallback. Since runtime
+  0.8.0 it is the HashBinStore default import; v0.4.0 and v0.6.0 stay vendored
+  unchanged. LICENSE-hashbin also covers it.
 * Nayuki byte-mode QR encoder (MIT notice in src/qr/encode.js), and the
   LocalDrafts / ShareClient extraction from GnuPlotOnline. The latter retain
   vendor/LICENSE-graphvizonline for the shared template lineage.

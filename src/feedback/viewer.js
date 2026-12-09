@@ -128,7 +128,7 @@ export function createReportViewer({
     const current = ++revision;
     setStatus('Loading and verifying report from 256t…');
     try {
-      const content = await loadContent(value, { maxBytes, fetchSource });
+      const content = await loadContent(value, { maxBytes, fetchSource, selfHosted: config.selfHosted });
       if (current !== revision) return;
       await displayPayload(content, { expectedCid: value });
     } catch (error) {

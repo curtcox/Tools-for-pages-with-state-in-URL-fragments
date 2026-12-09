@@ -10,7 +10,7 @@ const DETACHED = Object.freeze(['library', 'revision', 'report']);
 export class HashBinStore {
   constructor({ config, type, clientId = config?.hashbinClientId, redirectUri: redirect,
     storage, transactionStorage, legacyStorage, fetchSource = (...args) => fetch(...args),
-    loadSDK = () => import('../../vendor/hashbin-sdk-v0.6.0.mjs'), timeout = 20000, timers = globalThis }) {
+    loadSDK = () => import('../../vendor/hashbin-sdk-v0.7.0.mjs'), timeout = 20000, timers = globalThis }) {
     Object.assign(this, { config, type, clientId, fetchSource, loadSDK, timeout, timers, legacyStorage });
     this.redirectUri = redirect ?? redirectUri(config);
     this.documents = createDocuments(type, config.maxBytes);
@@ -50,7 +50,7 @@ export class HashBinStore {
     const length = cidLength(value);
     if (length > this.config.maxBytes) throw new Error('Saved source exceeds the 5 MiB limit.');
     return this.bounded(async signal => {
-      const content = await loadContent(value, { maxBytes: this.config.maxBytes, fetchSource: this.fetchSource, signal });
+      const content = await loadContent(value, { maxBytes: this.config.maxBytes, fetchSource: this.fetchSource, signal, selfHosted: this.config.selfHosted });
       return this.documents.parse(text(content));
     });
   }
@@ -61,7 +61,8 @@ export class HashBinStore {
       const { HashBinClient } = await this.loadSDK();
       return new HashBinClient({ clientId: this.clientId, redirectUri: this.redirectUri,
         baseUrl: 'https://hashbin.org', contentBaseUrl: 'https://256t.us', storage: this.storage,
-        transactionStorage: this.transactionStorage, fetch: this.fetchSource });
+        transactionStorage: this.transactionStorage, fetch: this.fetchSource,
+        ...(this.config.selfHosted ? { selfHosted: this.config.selfHosted } : {}) });
     }).then(client => (this.client = client)).finally(() => { this.initializing = null; });
     return this.initializing;
   }

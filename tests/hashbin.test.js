@@ -161,7 +161,8 @@ test('HashBin names resolve anonymously to a CID that is then loaded and verifie
   await assert.rejects(store({ fetchSource: async () => new Response('', { status: 410 }) }).resolve('@old'), /expired/);
   await assert.rejects(store({ fetchSource: async () => Response.json({ cid: 'nope' }) }).resolve('@bad'), /invalid name lookup/);
   await assert.rejects(store({ fetchSource: async () => new Response('x'.repeat(5000)) }).resolve('@big'), /invalid name lookup/);
-  const loaded = await import('../vendor/hashbin-sdk-v0.6.0.mjs');
+  const loaded = await import('../vendor/hashbin-sdk-v0.7.0.mjs');
   assert.equal(typeof loaded.HashBinClient.prototype.resolveAlias, 'function');
-  assert.match(String(new HashBinStore({ config, type }).loadSDK), /hashbin-sdk-v0\.6\.0/);
+  assert.equal(typeof loaded.retrieveContent, 'function');
+  assert.match(String(new HashBinStore({ config, type }).loadSDK), /hashbin-sdk-v0\.7\.0/);
 });

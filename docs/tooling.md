@@ -39,11 +39,17 @@ dependencies, catalog entries and PNG hashes without launching a browser.
 the SDK's independently recorded upstream SRI. `--config app-config.json` adds
 app prefix/viewport/CSP/resource checks; a `sandboxBootstrapHash` field verifies
 the SDK bootstrap hash. `sandboxDomBootstrapHash` verifies the DOM bootstrap
-from the separately pinned `vendor/hashbin-sdk-v0.6.0.mjs`. Import that SDK
+from the separately pinned `vendor/hashbin-sdk-v0.6.0.mjs` (v0.7.0 has the same hash). Import that SDK
 explicitly for `createSandbox({execution:'frame'})`; its default execution mode
 remains a worker. The DOM frame has only `allow-scripts` and an opaque origin.
 Include the exported `DOM_SANDBOX_BOOTSTRAP_HASH` in the parent page's script CSP.
-Static checks complement the runtime layout contracts.
+Static checks complement the runtime layout contracts. When the app config has a
+relative `selfHosted.manifestUrl`, `check.mjs` also verifies that directory offline.
+
+`self-host-256t.mjs [--dir 256t] add <cid|link>…` downloads 256t content from 256t.us,
+verifies it against its CID, writes `<dir>/<cid>` and lists it in `<dir>/index.json`;
+`sync` fetches listed CIDs whose files are missing; `check` (offline) fails on a missing,
+mismatched or unlisted file. Add a gallery's CIDs here so the gallery works without HashBin.
 
 Reusable workflows accept consumer commands/config paths; Actions and npm
 dependencies are pinned. Caller repositories retain their own engines and build

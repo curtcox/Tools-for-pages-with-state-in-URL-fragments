@@ -1,4 +1,5 @@
 import { MAX_BYTES } from './bytes.js';
+import { validateSelfHostedConfig } from './self-hosted.js';
 
 export function safeURL(value, base) {
   const url = new URL(value, base);
@@ -20,7 +21,7 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   }
   const maxBytes = input.maxBytes ?? MAX_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid maxBytes.');
-  return Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), canonicalOrigin, recoveryOrigin, maxBytes,
+  return Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), canonicalOrigin, recoveryOrigin, maxBytes,
     hashbinClientId: input.hashbinClientId ?? document?.querySelector('meta[name="hashbin-client-id"]')?.content ?? '',
     docs: safeURL(input.docs, canonicalOrigin).href, gallery: safeURL(input.gallery, canonicalOrigin).href,
     storagePrefix: input.storagePrefix.replace(/:$/, ''),

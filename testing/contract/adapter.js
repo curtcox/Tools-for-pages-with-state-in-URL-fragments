@@ -37,7 +37,7 @@ export async function expectWrittenURL(page) {
 export async function installHashBinMock(context, source) {
   if (adapter.installHashBinMock) return adapter.installHashBinMock(context, source);
   // Kit 0.6.0 imports SDK v0.6.0 by default; consumers on older kit pins still import v0.4.0.
-  await context.route(/\/vendor\/hashbin-sdk-v0\.(?:4|6)\.0\.mjs$/, route => route.fulfill({ body: source, contentType: 'text/javascript' }));
+  await context.route(/\/vendor\/hashbin-sdk-v0\.(?:4|6|7)\.0\.mjs$/, route => route.fulfill({ body: source, contentType: 'text/javascript' }));
 }
 
 // Consumers with structured source formats supply valid programs for shared fixtures.
