@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2026-12-08
+
+- `selfHostedSource` (and so `loadContent`) treats a relative `selfHosted` URL with no page to
+  resolve it against (Node, unit tests) as no self-hosted copies, and loads from 256t.us,
+  instead of throwing `Invalid URL`. Non-HTTP(S) URLs still throw.
+
 ## 0.8.0 — 2026-12-08
 
 - Self-hosted 256t content: `selfHosted` app config (`{manifestUrl}` or `{baseUrl, cids}`) makes

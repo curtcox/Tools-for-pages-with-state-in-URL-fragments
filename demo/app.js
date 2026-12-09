@@ -1,10 +1,10 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel } from './vendor/fragment-kit-v0.8.0/src/index.js';
+  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel } from './vendor/fragment-kit-v0.8.1/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
-import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.8.0/src/connect/index.js';
-import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback, createFeedbackAssistant } from './vendor/fragment-kit-v0.8.0/src/ai/index.js';
+import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.8.1/src/connect/index.js';
+import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback, createFeedbackAssistant } from './vendor/fragment-kit-v0.8.1/src/ai/index.js';
 const diagnostics = createDiagnosticsCollector();
 let aiCallback=false, aiCallbackError;
 try { aiCallback=handleAiCallback(); } catch(error) { aiCallbackError=error; }
