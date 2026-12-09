@@ -34,6 +34,9 @@ Open [Fragment Notes](http://127.0.0.1:8000/demo/) or
 [the documentation](http://127.0.0.1:8000/docs/).
 The demo imports a checked-in pinned copy exactly like a consumer.
 
+See [the 256t ecosystem principles](PRINCIPLES.md) for the philosophy and shared
+mechanisms that apps and services follow.
+
 See [runtime contracts](docs/contracts.md), [migration guide](docs/migration.md),
 [tooling](docs/tooling.md), [implementation status](docs/implementation-status.md),
 and [the master plan](todo/master_plan.md).

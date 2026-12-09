@@ -1,5 +1,8 @@
 # Fragment Kit
 
+Follow the ecosystem principles in PRINCIPLES.md. Deviations from it: none declared
+yet (this repo has not been audited against it).
+
 Work directly on main and commit often, in small, focused commits, unless asked to do
 otherwise. Do not create a feature branch or pull request unless asked.
 
