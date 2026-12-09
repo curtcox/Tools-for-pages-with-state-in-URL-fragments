@@ -35,6 +35,6 @@ PythonOnline's local Chromium and WebKit runs include a 256t sample with `256t.u
 | modl | `dab6a86` | pushed; [48217916815](https://github.com/curtcox/modl/actions/runs/48217916815) ✅; recovery origin serves v0.8.1 |
 | pages | `db3b481` | first push failed CI in all browsers: the v0.6.0 SDK SRI was left in `src/fragment-config.mjs`, so pre-kit Publish returns could not load the SDK. Fixed; [48219947851](https://github.com/curtcox/pages/actions/runs/48219947851) ✅ (CI browsers + deploy); recovery origin serves v0.8.1. No other client kept the old SRI. |
 | sheets | `12a3cc4` | pushed; [48217931266](https://github.com/curtcox/sheets/actions/runs/48217931266) ✅; recovery origin serves v0.8.1 |
-| AudioOnline | `1735c06` | pushed; [Test 48218029235](https://github.com/curtcox/AudioOnline/actions/runs/48218029235) ✅ after one WebKit rerun (Play/Pause timing). **Not deployed**: deploys are an explicit owner dispatch; the recovery origin still serves v0.7.0 |
+| AudioOnline | `1735c06` | pushed; [Test 48218029235](https://github.com/curtcox/AudioOnline/actions/runs/48218029235) ✅ after one WebKit rerun (Play/Pause timing); owner-requested [Deploy 48222547001](https://github.com/curtcox/AudioOnline/actions/runs/48222547001) ✅; recovery origin serves v0.8.1 |
 
 Canonical `*.hashbin.page` origins were not restaged.
