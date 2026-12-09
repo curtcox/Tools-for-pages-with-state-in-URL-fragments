@@ -475,8 +475,9 @@ recur across repositories and are best decided once.
   through Clerk, and a DBA device session cannot reach account routes. DBA's own deployment
   requires a Clerk app. **Decided:** HashBin and cronly will be changed to work with DBA alone,
   without Clerk.
-- **Money outside tally (§4.1.1, §8.2.3).** SubEtha and notjustme keep their own balances and
-  Stripe checkouts. **Decided:** both are scheduled to migrate to tally.
+- **Money outside tally (§4.1.1, §8.2.3).** notjustme keeps its own balances and Stripe checkout.
+  **Decided:** it is scheduled to migrate to tally. SubEtha has already moved in code (subetha
+  9901e97), and its production cutover waits on owner steps listed in tally's STATUS.md.
 - **Margin band (§4.2). Decided:** existing prices change wherever needed to fit the one global
   model (§4.2.3a). Repricing is still to do:
   - SubEtha's generator omits `k`, so 12 SKU-tier pairs are under the floor on kept revenue.
@@ -531,6 +532,6 @@ The decisions are made (see the decision record). What remains is specification 
 | 2026-12-09 | Provider usage data: bill from usage reports inside prepaid holds for cheap resources, and reconcile meters against invoices. Self-hosted paying instances use the same generator and checks on their own costs. |
 | 2026-12-09 | Callbacks use `return=` and `state=`, answered with `#r1.<base64url JSON>`. Capability manifests live at `/.well-known/256t-app.json`, with a forkable registry. Export is per service, plus an optional CID bundle. The public-repo rule covers ecosystem repositories only. |
 | 2026-12-09 | Opening a link MAY run its code inside the app's sandbox unless the link has `run=0`, and does nothing else (§5.4 amended, matching Fragment Kit's `run` default). |
-| 2026-12-09 | HashBin and cronly will be changed to work with DBA alone, without Clerk. SubEtha and notjustme balances are scheduled to migrate to tally. |
+| 2026-12-09 | HashBin and cronly will be changed to work with DBA alone, without Clerk. SubEtha and notjustme balances are scheduled to migrate to tally (SubEtha's code had already moved). |
 | 2026-12-09 | Existing prices change wherever needed to keep one simple, consistent global pricing model, with no legacy exceptions (§4.2.3a). |
 | 2026-12-09 | Privacy by disclosure and revocation rather than restriction. AI rules apply ecosystem-wide. Binfire is progressive enhancement only. Domains are configuration, and app repositories are forkable. |
