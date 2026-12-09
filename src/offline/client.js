@@ -1,9 +1,11 @@
-import { registerOfflineStatus } from '../core/runtime-context.js';
-
 export class OfflineClient {
   constructor({ url = './service-worker.js', navigator = globalThis.navigator, timeout = 30000, onStatus = () => {}, onUpdate = () => {} } = {}) {
     const reportStatus = result => {
-      registerOfflineStatus(Boolean(result?.ready));
+      try {
+        if (typeof CustomEvent === 'function' && globalThis.document?.dispatchEvent) {
+          globalThis.document.dispatchEvent(new CustomEvent('fk:offline-status', { detail: { ready: Boolean(result?.ready) } }));
+        }
+      } catch { /* standalone / headless */ }
       return onStatus(result);
     };
     Object.assign(this, { url, navigator, timeout, onStatus: reportStatus, onUpdate });

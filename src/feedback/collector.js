@@ -72,11 +72,14 @@ export function createDiagnosticsCollector({
     for (const level of ['error', 'warn', 'info', 'log', 'debug']) {
       if (typeof host.console[level] !== 'function') continue;
       const orig = host.console[level];
-      originals.set(level, orig);
-      host.console[level] = (...args) => {
-        try { push(level, args.map(a => stringifyArg(a)).join(' ')); } catch { /* never break caller console */ }
+      const wrapped = (...args) => {
+        if (!destroyed) {
+          try { push(level, args.map(a => stringifyArg(a)).join(' ')); } catch { /* never break caller console */ }
+        }
         return orig.apply(host.console, args);
       };
+      originals.set(level, { orig, wrapped });
+      host.console[level] = wrapped;
     }
   }
 
@@ -111,9 +114,12 @@ export function createDiagnosticsCollector({
     host.addEventListener('online', onOnline);
     host.addEventListener('offline', onOffline);
   }
+  let wrappedFetch = null;
   if (captureNetwork && typeof host?.fetch === 'function') {
-    originalFetch = host.fetch;
-    host.fetch = function wrappedFetch(input, init) {
+    const origFetch = host.fetch;
+    originalFetch = origFetch;
+    wrappedFetch = function wrappedFetchFn(input, init) {
+      if (destroyed) return origFetch.apply(this, arguments);
       const start = Date.now();
       const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : (input?.url ?? '');
       const method = String(init?.method ?? (typeof input === 'object' ? input?.method : undefined) ?? 'GET').toUpperCase().slice(0, 12);
@@ -125,7 +131,7 @@ export function createDiagnosticsCollector({
         } catch { return '(invalid url)'; }
       })();
       let promise;
-      try { promise = originalFetch.apply(this, arguments); }
+      try { promise = origFetch.apply(this, arguments); }
       catch (err) {
         push('network', `${method} ${safeTarget} threw ${err?.name || 'Error'} (${Date.now() - start}ms)`, 'fetch');
         throw err;
@@ -146,6 +152,7 @@ export function createDiagnosticsCollector({
         }
       );
     };
+    host.fetch = wrappedFetch;
   }
 
   return Object.freeze({
@@ -163,13 +170,14 @@ export function createDiagnosticsCollector({
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      for (const [level, orig] of originals.entries()) {
-        if (host?.console) host.console[level] = orig;
+      for (const [level, { orig, wrapped }] of originals.entries()) {
+        if (host?.console && host.console[level] === wrapped) host.console[level] = orig;
       }
       originals.clear();
       if (originalFetch && host) {
-        host.fetch = originalFetch;
+        if (host.fetch === wrappedFetch) host.fetch = originalFetch;
         originalFetch = null;
+        wrappedFetch = null;
       }
       if ((captureErrors || captureNetwork) && typeof host?.removeEventListener === 'function') {
         host.removeEventListener('error', onError, listenErrorCapture);

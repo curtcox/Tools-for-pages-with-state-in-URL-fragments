@@ -212,12 +212,7 @@ extra named caches and handle app messages. `preserveCache(name)` can retain app
 `OfflineClient` exposes `init`, `status`, `repair`, `update`, `activateUpdate`.
 The app decides when a waiting worker activates and when to reload.
 
-`createShell` renders a compact header containing resources, document actions and
-status, plus a More dialog. On phones, status moves into More to keep the
-workspace available; concise primary run/error feedback remains visible in the
-header. Mark a consumer message with `data-fk-primary-status`; legacy `#status`
-is also recognized. Resource links stay in More and also appear on wide screens. `compactShell({header,toolbar,status})` moves existing
-consumer bars into that layout without replacing their controls or listeners.
+`createShell` renders minimal idle chrome by default (`chrome: 'minimal' | 'pill' | 'expanded'`): a single non-wrapping slim top bar containing the brand, optional `primary: true` actions, a transient primary status summary, a Minimize (`▴`) button and `More`. Secondary actions, library controls (`createLibraryPanel`), resource links and detailed status live inside `More` at every width so the workspace stays unobstructed. Clicking Minimize (or setting `chrome: 'pill'`) collapses the header into a single floating corner `More` pill consuming zero layout height, persisted in prefixed storage (`<storagePrefix>:fk-chrome`); opening `More` offers "Show top bar" to restore it. Mark a consumer message with `data-fk-primary-status`; legacy `#status` is also recognized. `compactShell({header,toolbar,status,config?,feedback?,chrome?})` applies this minimal collapsible layout and default feedback mounting to existing consumer bars without replacing their controls or listeners.
 The empty domain-notice slot is retained for compatibility; notices are owned by
 hashbin.org and must not be injected as overlays on working editors.
 
@@ -731,47 +726,67 @@ until every fleet consumer has shipped a 0.7.0 or later reader for at least one 
 
 ## Bug reports and feature requests
 
+Bug and feature reporting is **enabled by default** for every Fragment Kit app via
+`createShell` and `compactShell` unless explicitly suppressed (`feedback: false` in
+`createConfig`, `createShell`, or `compactShell`). `createConfig` validates optional
+`feedback` settings (`enabled`, `appVersion`, `supportEmail`, `subethaTopic`,
+`webhookUrl`, `webhookHeaders`, `captureConsole`, `captureErrors`, `captureNetwork`)
+and starts a bounded, redacted diagnostics collector in browser pages automatically.
+The kit's per-document runtime context auto-wires `HashBinStore`, `HashBinPanel`
+(including detached `kind:'report'` redirect callbacks), `createUrlState`, `OfflineClient`,
+opt-in `createAi` (`createFeedbackAssistant`), and `createServices` into the default
+feedback panel; calling `createFeedbackPanel` explicitly cleanly replaces the default panel
+with no duplicate controls.
+
 `format:'fragment-kit-report'`, `version:1` is a single self-contained, bounded
 (5 MiB default), CID-verified JSON bundle carrying report kind (`bug` or `feature`),
-title, summary, notes, structured details, app/kit version info, sanitized
-environment/deployment metadata, optional document snapshot/CID, bounded console
-and error logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app
-diagnostics, and auto-redaction metadata. `envelope.parse` rejects report bundles
-so a report CID or JSON can never open as document source. `redactSensitive`
-strips common credentials, Bearer tokens, PEM blocks, and secret URL parameters;
-`sanitizeUrl` drops query strings, fragments, and credentials.
+title, summary, notes, structured details, app/kit version info (`KIT_VERSION` fallback),
+sanitized environment/deployment metadata (viewport, screen, device, timing, memory,
+storage estimate), optional document snapshot/CID, bounded console/error/network/breadcrumb
+logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app diagnostics, and
+auto-redaction metadata. `envelope.parse` rejects report bundles so a report CID or JSON
+can never open as document source. `redactSensitive` strips common credentials, Bearer
+tokens, PEM blocks, and secret URL parameters; `sanitizeUrl` drops query strings,
+fragments, and credentials.
 
 `createDiagnosticsCollector` records console output, uncaught errors, unhandled
-rejections, and breadcrumbs in a bounded, redacted ring buffer and restores the
-original console methods on `destroy()`. `collectEnvironment` gathers version and
-runtime info. `processScreenshotBlob`, `captureDisplayScreenshot` (`getDisplayMedia`),
-and `captureAppScreenshot` (app hook) downscale and compress screenshots within
-byte limits.
+rejections, failed `fetch` / resource loads (sanitized origin + path only, never headers
+or bodies), and breadcrumbs in a bounded, redacted ring buffer and restores the original
+console and `fetch` methods on `destroy()`. `collectEnvironment` and
+`collectAsyncEnvironment` gather version and runtime info. `processScreenshotBlob`,
+`captureDisplayScreenshot` (`getDisplayMedia`), `captureAppScreenshot` (app hook), and
+`openScreenshotAnnotator` (irreversible blackout redaction, pixelation blur, and highlight
+boxes on canvas) prepare bounded screenshot attachments.
 
 `serializeReport` computes the exact 256t CID (`computeCID`) shared identically
 across all export paths: detached HashBin Publish (`kind:'report'`, two-step
-click-armed synchronous publish with redirect handoff via `HashBinPanel`'s
-`onDetached` -> `feedback.published(result)`), copy/paste JSON and Markdown,
-visible `FKQR1` QR code sequences (with an opt-in screenshots toggle), pre-filled
-GitHub Issue links (`githubIssueUrl`, using `config.repo`), local `.fk-report.json`
-download, Web Share API (`shareReport`), `mailto:` handoff, and optional Subetha
-notifications (`quoteSubethaReport` + confirmed `sendSubethaReport`).
+click-armed synchronous publish with redirect handoff), copy/paste Markdown, rich HTML
+(`copyReportRich`), and JSON, visible `FKQR1` QR code sequences (with an opt-in
+screenshots toggle), unpacked ZIP archive (`buildReportZip` containing `report.md`,
+`report.json`, `console.log`, `document.json`, and `screenshots/*`), local
+`.fk-report.json` download, pre-filled GitHub Issue links (`githubIssueUrl`, using
+`config.repo`), GitHub Gist handoff (`openGitHubGist`), Web Share API (`shareReport`),
+`mailto:` handoff, optional Subetha notifications (`quoteSubethaReport` + confirmed
+`sendSubethaReport`), optional HTTPS intake webhooks (`submitReportWebhook` with explicit
+destination confirmation and no credentials), and direct `?report=<cid>` Report Viewer
+links (`reportViewerUrl`, parsed by `urlState.parse` as `{kind:'report', cid}` with
+visible failure on invalid CIDs).
 
 `createFeedbackPanel` provides the standard UI and mounts `createReportViewer` to
-load and verify reports from 256t CIDs, pasted JSON, files, or scanned QR code
-sequences, render them strictly as text and validated images, optionally open the
-captured document in the app, or publish a QR-received bundle to 256t.
-`node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
+load and verify reports from 256t CIDs, `?report=<cid>` links, pasted JSON, files, or
+scanned QR code sequences, render them strictly as text and validated images, optionally
+open the captured document in the app, download JSON/ZIP, or publish a QR-received bundle
+to 256t. `node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
 bundle, verifies its CID and schema, and extracts `report.md`, `report.json`,
 `console.log`, `document.json`, and decoded `screenshots/*`.
 
-Opt-in AI assistance (`createFeedbackAssistant` in `src/ai/index.js` only; never
-imported by `src/index.js`) sends redacted text-only report summaries and
-screenshot metadata (never raw image bytes) through `ai.generate` with explicit
-destination consent, cost reservation, `maxTokens`, and paste-handoff support.
-`analyze` returns clarifying questions and privacy warnings; `optimize` proposes
-title/summary/details, validated in-bounds `keepLogIndices` pruning, and redaction
-suggestions that are previewed and applied only on explicit user action (with undo).
+AI report assistance works in two modes without violating opt-in AI boundaries: when an
+app calls `createAi` (`src/ai/index.js`), `createFeedbackAssistant` auto-wires live models
+with explicit destination consent, cost reservation, `maxTokens`, and paste handoff; when
+an app does not use `src/ai/index.js`, `createPasteFeedbackAssistant` (in `src/feedback/`,
+zero network calls, zero `src/ai/` imports) still provides Copy Prompt / Paste JSON reply
+for completeness Q&A, log pruning, and redaction review, applied only on explicit user
+action (with undo). Raw screenshot bytes are never sent to AI.
 
 ## Versions
 

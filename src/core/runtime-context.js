@@ -27,6 +27,12 @@ export function getRuntimeContext(doc = globalThis.document) {
       listeners: new Set(),
     };
     contexts.set(key, ctx);
+    if (doc?.addEventListener) {
+      doc.addEventListener('fk:offline-status', event => {
+        ctx.offlineReady = Boolean(event?.detail?.ready);
+        notify(ctx, 'offline');
+      });
+    }
   }
   return ctx;
 }

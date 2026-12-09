@@ -36,7 +36,7 @@ export class LibraryPanel {
     this.openButton = element('button', 'Library', { type: 'button', id: 'library-open' }, doc);
     this.statusEl = element('span', '', { role: 'status', id: 'library-status', className: 'fk-library-status' }, doc);
     container.append(this.saveButton, this.saveAsButton, this.openButton, this.statusEl);
-    this.saveButton.onclick = () => this.save();
+    this.saveButton.onclick = () => { this.saveButton.closest?.('dialog')?.close?.(); void this.save(); };
     this.saveAsButton.onclick = () => { this.saveAsButton.closest?.('dialog')?.close?.(); this.openSaveAs(); };
     this.openButton.onclick = () => { this.openButton.closest?.('dialog')?.close?.(); this.openLibraryDialog(); };
     this.refreshStatus();
