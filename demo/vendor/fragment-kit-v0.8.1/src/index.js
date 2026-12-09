@@ -1,3 +1,4 @@
+export * from './core/version.js';
 export * from './core/config.js';
 export * from './core/bytes.js';
 export * from './core/compression.js';
@@ -30,7 +31,10 @@ export * from './library/library.js';
 export * from './library/panel.js';
 export * from './feedback/schema.js';
 export * from './feedback/collector.js';
+export * from './feedback/ai-handoff.js';
+export * from './feedback/zip.js';
 export * from './feedback/export.js';
+export * from './feedback/annotate.js';
 export * from './feedback/qr-player.js';
 export * from './feedback/viewer.js';
 export * from './feedback/panel.js';

@@ -42,3 +42,10 @@ export async function installHashBinMock(context, source) {
 
 // Consumers with structured source formats supply valid programs for shared fixtures.
 export const sourceText = text => adapter.source(text);
+
+// Minimal chrome places secondary controls inside More; click directly if visible, else open More first.
+export async function clickControl(page, selector) {
+  const target = page.locator(selector);
+  if (!(await target.isVisible())) await adapter.openMore(page);
+  await target.click();
+}

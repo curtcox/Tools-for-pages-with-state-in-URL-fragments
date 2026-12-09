@@ -12,6 +12,8 @@ import { hostConnection } from './connections/host.js';
 import { validateQuestions, validateAnswers } from './drivers/decisions.js';
 import { jsonResponse } from './drivers/http.js';
 import { object, clone, number, abort, parseData } from './data.js';
+import { createFeedbackAssistant } from './feedback.js';
+import { registerAiAssistant } from '../core/runtime-context.js';
 export async function createAi({ config, type, href, getAuthorization, fetchSource = globalThis.fetch, models = [], budget: suppliedBudget, storage, connection: suppliedConnection } = {}) {
   validateAiConfig(config?.ai);
   if (!config.ai) return null;
@@ -110,7 +112,9 @@ export async function createAi({ config, type, href, getAuthorization, fetchSour
       ] });
       return { ...result, answers: validateAnswers(result.json?.answers, questions, 'emulated'), source: 'emulated' };
     },
-    destroy() { client.disconnect(); connection?.destroy?.(); for (const item of browserModels.values()) item.engine?.destroy(); destroyed = true; },
+    destroy() { client.disconnect(); connection?.destroy?.(); for (const item of browserModels.values()) item.engine?.destroy(); destroyed = true; registerAiAssistant(null, null); },
   };
-  return Object.freeze(client);
+  const frozen = Object.freeze(client);
+  registerAiAssistant(frozen, createFeedbackAssistant({ ai: frozen, config, type }));
+  return frozen;
 }

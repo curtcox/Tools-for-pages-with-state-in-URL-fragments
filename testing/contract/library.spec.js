@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs/promises';
-import { adapter, ready, expectSource, sourceText, installHashBinMock } from './adapter.js';
+import { adapter, ready, expectSource, sourceText, installHashBinMock, clickControl } from './adapter.js';
 import { mockHashBinSDK } from '../fixtures/mock-hashbin.mjs';
 
 // An unbound Save opens Save as…; later saves use the dedicated button.
 const saveAs = async (page, name, via = adapter.librarySaveAs) => {
-  await page.locator(via).click();
+  await clickControl(page, via);
   await expect(page.locator('#library-save-as-dialog')).toBeVisible();
   if (name !== undefined) await page.locator(adapter.saveAsName).fill(name);
   await page.locator(adapter.saveAsConfirm).click();
@@ -18,7 +18,7 @@ test('save, save-as, existing names and history persist across reload', async ({
   await expect(page.locator(adapter.libraryStatus)).toContainText('Saved as “My note”');
   await adapter.edit(page, sourceText('First note v2'));
   await expect(page.locator(adapter.libraryStatus)).toContainText('Unsaved changes to “My note”');
-  await page.locator(adapter.librarySave).click();
+  await clickControl(page, adapter.librarySave);
   await expect(page.locator(adapter.libraryStatus)).toContainText('Saved to “My note”');
   // An existing name, even with different case, offers an append instead of overwriting.
   await adapter.edit(page, sourceText('First note v3'));
@@ -26,7 +26,7 @@ test('save, save-as, existing names and history persist across reload', async ({
   await page.getByRole('button', { name: /Add revision to/ }).click();
   await expect(page.locator(adapter.libraryStatus)).toContainText('Saved to “My note”');
   await ready(page);
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   const card = page.locator('#library-list .fk-entries .fk-entry', { hasText: 'My note' });
   await expect(card).toContainText('3 revisions');
   await card.getByRole('button', { name: 'History', exact: true }).click();
@@ -37,8 +37,8 @@ test('save, save-as, existing names and history persist across reload', async ({
   await expect(page.locator(adapter.libraryStatus)).toContainText('Opened “My note”');
   // Saving after loading an old revision branches from it.
   await adapter.edit(page, sourceText('Branched edit'));
-  await page.locator(adapter.librarySave).click();
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.librarySave);
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-list .fk-entries .fk-entry', { hasText: 'My note' }).getByRole('button', { name: 'History', exact: true }).click();
   await expect(page.locator('#library-list > .fk-entry')).toHaveCount(4);
 });
@@ -47,7 +47,7 @@ test('a library export downloads and imports into a fresh browser profile', asyn
   await ready(page);
   await adapter.edit(page, sourceText('Portable note'));
   await saveAs(page, 'Portable');
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-export-open').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#library-export-download').click()]);
   const file = await download.path(); const payload = await fs.readFile(file, 'utf8');
@@ -56,7 +56,7 @@ test('a library export downloads and imports into a fresh browser profile', asyn
   const other = await fresh.newPage();
   try {
     await ready(other);
-    await other.locator(adapter.libraryOpen).click();
+    await clickControl(other, adapter.libraryOpen);
     await other.locator('#library-import-open').click();
     await other.locator('#library-import-file').setInputFiles(file);
     await other.locator('#library-import-preview').click();
@@ -76,15 +76,15 @@ test('import previews conflicts and applies merge and copy decisions', async ({ 
   await ready(page);
   await adapter.edit(page, sourceText('Local v1'));
   await saveAs(page, 'Doc');
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-export-open').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#library-export-download').click()]);
   const file = await download.path();
   await page.locator('#library-export-dialog .fk-close').click();
   await page.locator('#library-dialog .fk-close').click();
   await adapter.edit(page, sourceText('Local v2 diverged'));
-  await page.locator(adapter.librarySave).click();
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.librarySave);
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-import-open').click();
   await page.locator('#library-import-file').setInputFiles(file);
   await page.locator('#library-import-preview').click();
@@ -105,20 +105,20 @@ test('two tabs see each other’s saves and a moved head offers a branch', async
   await adapter.edit(page, sourceText('Shared v1'));
   await saveAs(page, 'Shared');
   const second = await context.newPage(); await ready(second);
-  await second.locator(adapter.libraryOpen).click();
+  await clickControl(second, adapter.libraryOpen);
   await second.locator('#library-list .fk-entries .fk-entry', { hasText: 'Shared' }).getByRole('button', { name: 'Open', exact: true }).click();
   await expectSource(second, sourceText('Shared v1'));
   await adapter.edit(second, sourceText('Shared v2'));
-  await second.locator(adapter.librarySave).click();
+  await clickControl(second, adapter.librarySave);
   await expect(second.locator(adapter.libraryStatus)).toContainText('Saved to “Shared”');
   // The first tab still holds the old head; saving offers Save anyway.
   await adapter.edit(page, sourceText('First tab edit'));
-  await page.locator(adapter.librarySave).click();
+  await clickControl(page, adapter.librarySave);
   const dialog = page.getByRole('dialog', { name: 'Saved elsewhere' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Save anyway', exact: true }).click();
   await expect(page.locator(adapter.libraryStatus)).toContainText('Saved to “Shared”');
-  await second.locator(adapter.libraryOpen).click();
+  await clickControl(second, adapter.libraryOpen);
   await second.locator('#library-list .fk-entries .fk-entry', { hasText: 'Shared' }).getByRole('button', { name: 'History', exact: true }).click();
   await expect(second.locator('#library-list > .fk-entry')).toHaveCount(3);
 });
@@ -134,7 +134,7 @@ test('explicit URL loads win over the library and names stay out of URLs and sto
   const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
   expect(storage).not.toContain('S3cret-N4me');
   // The URL load was recorded; its content does not match the saved revision.
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await expect(page.locator('#library-list .fk-recent')).toContainText('URL document');
   await expect(page.locator('#library-list .fk-entries .fk-entry', { hasText: 'S3cret-N4me' })).toBeVisible();
   await page.locator('#library-clear-recent').click();
@@ -144,13 +144,13 @@ test('explicit URL loads win over the library and names stay out of URLs and sto
 test('a draft can be saved into the library', async ({ page }) => {
   await ready(page);
   await adapter.edit(page, sourceText('Draft to keep'));
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('.fk-drafts').getByRole('button', { name: /Save draft/ }).click();
   await expect(page.locator('#library-save-as-dialog')).toBeVisible();
   await page.locator(adapter.saveAsConfirm).click();
   await expect(page.locator(adapter.libraryStatus)).toContainText('Saved as “Draft to keep”');
   await page.locator('#library-dialog .fk-close').click();
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await expect(page.locator('#library-list .fk-entries')).toContainText('Draft to keep');
 });
 
@@ -161,7 +161,7 @@ test('HashBin publishes a library export and a stored revision through the mock'
   await adapter.edit(page, sourceText('Publishable note'));
   await saveAs(page, 'Pub');
   // Export publish: arm, then approve in the click.
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-export-open').click();
   await page.locator('#library-export-publish').click();
   await expect(page.locator('#library-export-publish')).toHaveText('Approve on HashBin');
@@ -186,7 +186,7 @@ test('a redirect detached publish restores the editor and marks the library expo
   await adapter.edit(page, sourceText('Redirect note'));
   await saveAs(page, 'Red');
   await page.evaluate(() => { window.__publishMode = 'redirect'; });
-  await page.locator(adapter.libraryOpen).click();
+  await clickControl(page, adapter.libraryOpen);
   await page.locator('#library-export-open').click();
   await page.locator('#library-export-publish').click();
   await expect(page.locator('#library-export-publish')).toHaveText('Approve on HashBin');

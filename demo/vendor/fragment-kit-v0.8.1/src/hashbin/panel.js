@@ -1,5 +1,6 @@
 import { element, createDialog } from '../ui/dialog.js';
 import { bytes } from '../core/bytes.js';
+import { getRuntimeContext, registerHashBinPanel } from '../core/runtime-context.js';
 
 export class HashBinPanel {
   constructor({ store, urlState, getSnapshot, getFingerprint = () => JSON.stringify(getSnapshot()), onLoad, onSaved = () => {}, onDetached = () => {}, container = document.body }) {
@@ -20,6 +21,7 @@ export class HashBinPanel {
     this.saveButton.onclick = () => this.openSave();
     this.confirm.onclick = () => this.commit();
     this.dialogRevision = 0;
+    registerHashBinPanel(this, container?.ownerDocument);
   }
   cancelLoad() { this.revision++; if (this.status.textContent === 'Loading from HashBin…') this.status.textContent = ''; }
   async load(input) {
@@ -80,7 +82,11 @@ export class HashBinPanel {
       history.replaceState(null, '', result.snapshot ? this.urlState.build(result.snapshot).href : this.urlState.scrub(location.href).href);
       const detachedMessage = result.kind === 'library' ? 'Library exported to HashBin.' : result.kind === 'report' ? 'Report saved to HashBin.' : 'Revision saved to HashBin.';
       this.status.textContent = result.error ?? detachedMessage;
-      if (!result.error) await this.onDetached(result);
+      if (!result.error) {
+        await this.onDetached(result);
+        const ctx = getRuntimeContext(this.dialog?.ownerDocument);
+        if (result.kind === 'report' && ctx.defaultFeedback) await ctx.defaultFeedback.published?.(result);
+      }
     } else if (result.error) this.status.textContent = result.error;
     else if (result.cid) await this.onSaved(result.cid, this.getFingerprint(), this.urlState.link(location.href, result.cid));
     return result;
