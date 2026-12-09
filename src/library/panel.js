@@ -26,7 +26,7 @@ export class LibraryPanel {
     this.rendered = 0;       // guard for list re-renders
     this.pendingDoc = null;  // document staged for Save as (drafts)
     this.publishing = false;
-    if (document?.createElement) this.mount(container ?? shell?.toolbar ?? document.body);
+    if (document?.createElement) this.mount(container ?? shell?.drawer?.body ?? shell?.toolbar ?? document.body);
     this.unsubscribe = library.subscribe?.(() => { this.refreshStatus(); this.refreshList(); }) ?? null;
   }
   mount(container) {
@@ -37,8 +37,8 @@ export class LibraryPanel {
     this.statusEl = element('span', '', { role: 'status', id: 'library-status', className: 'fk-library-status' }, doc);
     container.append(this.saveButton, this.saveAsButton, this.openButton, this.statusEl);
     this.saveButton.onclick = () => this.save();
-    this.saveAsButton.onclick = () => this.openSaveAs();
-    this.openButton.onclick = () => this.openLibraryDialog();
+    this.saveAsButton.onclick = () => { this.saveAsButton.closest?.('dialog')?.close?.(); this.openSaveAs(); };
+    this.openButton.onclick = () => { this.openButton.closest?.('dialog')?.close?.(); this.openLibraryDialog(); };
     this.refreshStatus();
   }
   status(message) { if (this.statusEl) this.statusEl.textContent = message; this.onStatus?.(message); }
@@ -80,7 +80,7 @@ export class LibraryPanel {
   }
   async save() {
     if (this.publishing) return;
-    if (!this.bound) { this.openSaveAs(); return; }
+    if (!this.bound) { this.saveButton?.closest?.('dialog')?.close?.(); this.openSaveAs(); return; }
     const doc = this.getSnapshot();
     try {
       const result = await this.library.save({ doc, entry: this.bound.id, expectedHead: this.bound.head, parent: this.basedOn ?? this.bound.head });

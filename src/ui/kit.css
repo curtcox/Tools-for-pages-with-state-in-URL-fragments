@@ -30,7 +30,7 @@ a { color: var(--fk-accent); text-underline-offset: 3px; overflow-wrap: anywhere
 .fk-status { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px 24px; color: var(--fk-muted); font-size: .85rem; }
 .fk-workspace { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; }
 .fk-workspace > * { min-width: 0; }
-.fk-tabs { display: flex; gap: 8px; padding: 8px 16px; grid-column: 1 / -1; }
+.fk-tabs { display: flex; gap: 4px; padding: 4px 8px; grid-column: 1 / -1; }
 .fk-tabs button { flex: 1; }
 .fk-tabs [aria-selected="true"] { color: var(--fk-accent); border-color: var(--fk-accent); font-weight: bold; }
 .fk-dialog, .draft-recovery { width: min(640px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--fk-border); border-radius: var(--fk-radius); color: var(--fk-text); background: var(--fk-panel); }
@@ -47,7 +47,7 @@ dialog::backdrop { background: #102a2370; }
 .fk-dialog-body pre, .draft-recovery pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35vh; overflow: auto; }
 .fk-close { margin-top: 24px; }
 #fk-more-drawer .fk-dialog-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
-#fk-more-drawer .fk-dialog-body > :is(div, fieldset, label, input, p, details, #hashbin-status, #draft-recovery-status) { grid-column: 1 / -1; }
+#fk-more-drawer .fk-dialog-body > :is(div, fieldset, label, input, p, details, #hashbin-status, #draft-recovery-status, #library-status) { grid-column: 1 / -1; }
 #fk-more-drawer .fk-dialog-body > a { display: flex; align-items: center; min-height: var(--fk-target); border: 1px solid var(--fk-border); border-radius: var(--fk-radius); text-decoration: none; }
 .fk-dialog-body > :empty:not(input, textarea, video, canvas) { display: none; }
 .fk-qr { text-align: center; }
@@ -76,23 +76,29 @@ dialog::backdrop { background: #102a2370; }
   font: inherit; min-height: var(--fk-target); border-radius: var(--fk-radius);
 }
 .fk-compact button:hover, .fk-dialog button:hover { color: var(--fk-text); background: var(--fk-panel); border-color: var(--fk-accent); }
-.fk-header.fk-compact { flex-wrap: wrap; justify-content: flex-start; gap: 8px 12px; padding: 6px 12px; flex-shrink: 0; }
-.fk-compact > .fk-brand { padding: 6px 0; }
-.fk-compact > .fk-toolbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 8px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.fk-header.fk-compact { flex-wrap: nowrap; justify-content: flex-start; gap: 6px 8px; padding: 2px 8px; flex-shrink: 0; min-height: 0; }
+.fk-header.fk-compact:has(> .fk-toolbar:not([hidden]):not(:empty)) { flex-wrap: wrap; }
+.fk-compact > .fk-brand { padding: 4px 2px; font-size: .92rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fk-compact > .fk-nav { display: none; }
+@media (min-width: 1600px) { .fk-compact.fk-expanded > .fk-nav { display: flex; } }
+.fk-compact > .fk-toolbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.fk-compact > .fk-toolbar:empty { display: none; }
 .fk-compact > .fk-status { position: static; display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; min-height: 0; height: auto; margin: 0; padding: 0; border: 0; background: transparent; font-size: 12px; }
 .fk-status > :empty, .fk-notice-slot:empty { display: none; }
-.fk-compact > .fk-more { margin-left: auto; }
+.fk-compact > .fk-collapse { margin-left: auto; min-width: var(--fk-target); padding: 6px 10px; line-height: 1; flex: none; }
+.fk-compact > .fk-more { margin-left: 0; padding: 6px 12px; white-space: nowrap; flex: none; }
+.fk-header.fk-compact.fk-collapsed { position: fixed; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); left: auto; width: auto; padding: 0; margin: 0; border: 0; background: transparent; z-index: 40; pointer-events: none; }
+.fk-header.fk-compact.fk-collapsed > :not(.fk-more) { display: none !important; }
+.fk-header.fk-compact.fk-collapsed > .fk-more { pointer-events: auto; margin: 0; border-radius: 999px; box-shadow: 0 2px 10px #00000024; padding: 6px 14px; }
 .fk-compact .fk-tabs { order: 0; flex: 0 1 auto; flex-basis: auto; width: auto; padding: 0; gap: 0; }
 .fk-compact .fk-tabs button { flex: 0 1 auto; padding: 8px 10px; border-radius: 0; }
 .fk-compact .fk-tabs button:first-child { border-radius: var(--fk-radius) 0 0 var(--fk-radius); }
 .fk-compact .fk-tabs button:last-child { border-radius: 0 var(--fk-radius) var(--fk-radius) 0; }
 .fk-compact [aria-selected="true"] { color: var(--fk-accent); border-color: var(--fk-accent); font-weight: 700; }
 [data-fk-view="single"] > .fk-view-panel:not([hidden]) { width: 100%; max-width: none; flex: 1 1 100%; grid-column: 1 / -1; grid-row: 1 / -1; }
-@media (max-width: 1599px) { .fk-compact > .fk-nav { display: none; } }
 @media (max-width: 767px) {
   .fk-compact > .fk-toolbar { flex: 1 1 100%; order: 3; }
   .fk-compact > .fk-status { flex: 1 1 auto; }
-  .fk-compact > .fk-brand { margin-right: auto; }
 }
 
 .fk-compact > .fk-status { position: static !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -156,3 +162,7 @@ dialog::backdrop { background: #102a2370; }
 .fk-qr-frame-label{font-size:.85rem;color:var(--fk-muted);text-align:center}
 .fk-feedback-qa-item{display:flex;flex-direction:column;gap:4px}
 .fk-feedback-qa-item p{margin:0}
+.fk-annotate-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.fk-annotate-tools button[aria-pressed="true"]{color:var(--fk-accent);border-color:var(--fk-accent);font-weight:700}
+.fk-annotate-stage{width:100%;display:flex;justify-content:center;align-items:center;background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:var(--fk-radius);padding:8px;overflow:auto}
+.fk-annotate-canvas{max-width:100%;max-height:55vh;height:auto;cursor:crosshair;touch-action:none;display:block}
