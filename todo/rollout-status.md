@@ -1,6 +1,6 @@
 # Rollout status
 
-Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.7.0** is published and pinned on all twelve clients' `main`; see [client rollout v0.7.0](rollout-v0.7.0.md) (all recovery origins and the eleven canonical origins serve it). Sections below are historical evidence.
+Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.8.1** is published. livelier, R, notebooks and gripeline pin it on `main` and serve it on their recovery origins; the other eight clients have unpushed local v0.8.1 commits that still need gallery covers re-rendered. See [client rollout v0.8.1](rollout-v0.8.1.md). [v0.7.0 rollout](rollout-v0.7.0.md) and the sections below are historical evidence.
 
 ## Published kit and workflows
 
