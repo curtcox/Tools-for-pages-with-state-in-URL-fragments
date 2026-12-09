@@ -172,6 +172,10 @@ working value). Margin is measured per SKU, at every volume tier.
 - **4.2.3** Prices MUST be generated from a checked-in cost model, and CI MUST fail when the
   floor is broken (SubEtha's `pricing/` is the model to follow). CI SHOULD warn above the
   ceiling.
+- **4.2.3a** **One model, no legacy exceptions.** Existing prices that do not fit this model are
+  changed, not kept as exceptions. A service MUST NOT keep a pricing unit, rounding rule or
+  structure of its own that pushes SKUs outside the band or makes its prices harder to compare
+  with the rest of the ecosystem.
 - **4.2.4** Prices, cost models and the margin of each SKU MUST be public, and the live price
   list MUST be machine-readable (for example `GET /v1/prices`).
 
@@ -214,8 +218,11 @@ codes, bookmarks and history, and it needs no account.
   Fragment Kit builds. Legacy forms that are live MUST keep loading.
 - **5.3** An explicit URL always beats a draft, a default or local state. **Invalid links MUST
   fail visibly** and keep the current document. They MUST NOT silently open something else.
-- **5.4** **Loading a link MUST be inert.** It never runs code without an explicit user action,
-  calls a model, spends money, uploads, schedules, sends or subscribes.
+- **5.4** **Opening a link MAY run its code, and does nothing else.** An app MAY run the code a
+  link carries as soon as it opens, but only inside the app's execution sandbox, and a link with
+  `run=0` MUST open without running. Opening a link MUST NOT call a model, spend money, upload,
+  schedule, send or subscribe, and the sandbox MUST keep the document's code from doing any of
+  those or reaching credentials. Each of them starts only from an explicit user action.
 - **5.5** Untrusted bytes MUST be size-bounded before decoding, and decoders MUST stop before
   unbounded expansion.
 - **5.6** **Big state: offer a CID, never act silently.** The URL fragment is canonical. When
@@ -438,7 +445,7 @@ These rules apply to **every** app and service that uses models (Fragment Kit's
   Binfire may only make things easier (native QR scanning, verified offline packages,
   Bluetooth, sound or multi-frame QR transfer, a native Save). No feature may exist only in
   Binfire.
-- **12.2.2** Binfire follows the same rules as apps: inert link loading, verified content,
+- **12.2.2** Binfire follows the same rules as apps: link loading as in §5.4, verified content,
   visible failures, and configuration (not hard-coded domains) for registries and links.
 
 ---
@@ -461,16 +468,17 @@ Every ecosystem repository now has an MIT `LICENSE` and a "Deviations" section i
 from an evidence-based audit of its default branch. Those lists are the detail. The patterns below
 recur across repositories and are best decided once.
 
-- **Inert link loading (§5.4).** Fragment Kit's `run` defaults to true unless the link has
-  `run=0`, so every editor except apptron runs the document's code in its sandbox when a link
-  opens. This rule, as written, conflicts with that long-standing contract. **Owner decision
-  needed:** either change the kit and fleet, or amend §5.4 to allow sandboxed auto-run.
+- **Link loading (§5.4). Decided:** opening a link runs its code in the app's sandbox, as Fragment
+  Kit's `run` default already does, and §5.4 now says so. The apps' sandboxes have not yet been
+  audited against the rest of §5.4.
 - **Sign-up requires a social login (§9.2).** HashBin and cronly accounts can be created only
   through Clerk, and a DBA device session cannot reach account routes. DBA's own deployment
-  requires a Clerk app.
+  requires a Clerk app. **Decided:** HashBin and cronly will be changed to work with DBA alone,
+  without Clerk.
 - **Money outside tally (§4.1.1, §8.2.3).** SubEtha and notjustme keep their own balances and
-  Stripe checkouts.
-- **Margin band (§4.2).**
+  Stripe checkouts. **Decided:** both are scheduled to migrate to tally.
+- **Margin band (§4.2). Decided:** existing prices change wherever needed to fit the one global
+  model (§4.2.3a). Repricing is still to do:
   - SubEtha's generator omits `k`, so 12 SKU-tier pairs are under the floor on kept revenue.
   - Most SKUs in SubEtha, notjustme, DBA, HashBin and cronly are above the 50% ceiling, none with a
     listed reason. HashBin prices in whole cents, which forces some SKUs to about 99%.
@@ -522,4 +530,7 @@ The decisions are made (see the decision record). What remains is specification 
 | 2026-12-09 | Reserve target per service follows HashBin's formula, with user balances excluded. Quarterly price review against the published books. Cost-uncappable services do not launch. |
 | 2026-12-09 | Provider usage data: bill from usage reports inside prepaid holds for cheap resources, and reconcile meters against invoices. Self-hosted paying instances use the same generator and checks on their own costs. |
 | 2026-12-09 | Callbacks use `return=` and `state=`, answered with `#r1.<base64url JSON>`. Capability manifests live at `/.well-known/256t-app.json`, with a forkable registry. Export is per service, plus an optional CID bundle. The public-repo rule covers ecosystem repositories only. |
+| 2026-12-09 | Opening a link MAY run its code inside the app's sandbox unless the link has `run=0`, and does nothing else (§5.4 amended, matching Fragment Kit's `run` default). |
+| 2026-12-09 | HashBin and cronly will be changed to work with DBA alone, without Clerk. SubEtha and notjustme balances are scheduled to migrate to tally. |
+| 2026-12-09 | Existing prices change wherever needed to keep one simple, consistent global pricing model, with no legacy exceptions (§4.2.3a). |
 | 2026-12-09 | Privacy by disclosure and revocation rather than restriction. AI rules apply ecosystem-wide. Binfire is progressive enhancement only. Domains are configuration, and app repositories are forkable. |

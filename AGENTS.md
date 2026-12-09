@@ -32,10 +32,6 @@ per-app consent and budgets, with no silent connection fallback.
 
 Found while auditing the fleet (2026-12-09); this repository itself has not had a full audit.
 
-- **§5.4 (fleet decision pending)** `createUrlState().parse` defaults `run` to true unless the link
-  has `run=0` (`src/core/url-state.js`), so every editor runs the document's code in its sandbox on
-  open. Plan: the owner decides whether incoming links wait for an explicit Run (a kit change and a
-  fleet rollout) or §5.4 is amended to allow sandboxed auto-run.
 - **§3.3.4, §6.4** `hashbin.org` and `256t.us` are always allowed hosts (`src/core/config.js`), and
   they are fixed as `HashBinStore`'s service and content bases (`src/hashbin/store.js`). An app or
   fork therefore cannot point at another HashBin or 256t provider through configuration; several
