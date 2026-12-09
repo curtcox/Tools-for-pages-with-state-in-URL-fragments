@@ -192,7 +192,7 @@ working value). Margin is measured per SKU, at every volume tier.
   - a buffer for bill spikes and incidents.
 
   HashBin's [`docs/business/reserve.org`](https://github.com/curtcox/hashbin.org/blob/main/docs/business/reserve.org)
-  is the model. Unspent user balances are the users' money, held in tally. They are tracked
+  is the model, apart from its "unspent user balances" row, which it should drop. Unspent user balances are the users' money, held in tally. They are tracked
   separately and never counted toward the reserve.
 - **4.3.4** **Publish the books.** Each service SHOULD publish its aggregate costs, revenue and
   reserve regularly, so anyone can check that the margin really is tiny.
@@ -455,23 +455,40 @@ These rules apply to **every** app and service that uses models (Fragment Kit's
 - **13.4** Changes to this document are made in this repository, in small commits, with a line
   in the [decision record](#15-decision-record).
 
-### 13.5 Known gaps (observed 2026-12-09)
+### 13.5 Fleet status (audit of 2026-12-09)
 
-These are recorded so that each repository can add them to its deviations list or fix them.
+Every ecosystem repository now has an MIT `LICENSE` and a "Deviations" section in its `AGENTS.md`,
+from an evidence-based audit of its default branch. Those lists are the detail. The patterns below
+recur across repositories and are best decided once.
 
-- **License files (§2.1):** cronly, device-based-auth, subetha, tally, binfire, 256t.org and
-  not-just-me had no `LICENSE` file.
-- **Margin ceiling (§4.2.2):** some cronly SKUs, measured against the worst-case bounds in its
-  own pricing doc with `k = 0.92`, are above 50%: "Change" (100 µ$ against 20 µ$) is at about
-  78%, and DBA link start (100 µ$ against 35 µ$) is at about 62%.
-- **Fixed-cost recovery (§4.2.2a):** SubEtha's top-up fee is meant to cover fixed costs. tally
-  charges card cost on top of each top-up. DBA, cronly and HashBin name their fixed costs
-  separately, and cronly's are not quantified.
-- **Reserve targets and quarterly reviews (§4.3.3, §4.3.5):** only HashBin has a reserve model.
-- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9):** both are specified in
-  [spec/](spec/README.md), but neither is implemented.
-- **Data export (§3.1.1), self-hosting guides (§3.3.3), meter reconciliation (§4.1.7) and
-  published books (§4.3.4):** none of these has been audited across the services yet.
+- **Inert link loading (§5.4).** Fragment Kit's `run` defaults to true unless the link has
+  `run=0`, so every editor except apptron runs the document's code in its sandbox when a link
+  opens. This rule, as written, conflicts with that long-standing contract. **Owner decision
+  needed:** either change the kit and fleet, or amend §5.4 to allow sandboxed auto-run.
+- **Sign-up requires a social login (§9.2).** HashBin and cronly accounts can be created only
+  through Clerk, and a DBA device session cannot reach account routes. DBA's own deployment
+  requires a Clerk app.
+- **Money outside tally (§4.1.1, §8.2.3).** SubEtha and notjustme keep their own balances and
+  Stripe checkouts.
+- **Margin band (§4.2).**
+  - SubEtha's generator omits `k`, so 12 SKU-tier pairs are under the floor on kept revenue.
+  - Most SKUs in SubEtha, notjustme, DBA, HashBin and cronly are above the 50% ceiling, none with a
+    listed reason. HashBin prices in whole cents, which forces some SKUs to about 99%.
+  - HashBin's cold single-request leases lose money.
+  - No service generates the ceiling warning.
+- **Fixed costs, reserves, books, reviews and reconciliation (§4.2.2a, §4.3, §4.1.7).** No
+  service recovers fixed costs from a top-up fee. HashBin alone has a reserve model, and that model
+  counts user balances (§4.3.3). There are no published books or review logs, and no service
+  reconciles its meters against the Cloudflare invoice.
+- **Loss budgets and caps (§4.3.1).** Only HashBin states a loss budget. No service has
+  provider-side billing alerts configured.
+- **Portability (§3.1.1, §3.3).** No service offers a complete self-serve export; cronly comes
+  closest. Self-hosting guides are missing, and Clerk and Stripe are mostly not behind adapters.
+- **Host configuration (§3.2.1, §6.4).** Fragment Kit fixes `hashbin.org` and `256t.us`, and apps
+  hard-code AI and content hosts in their CSPs. Several app fixes wait on kit configuration for
+  service and content bases.
+- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9)** are specified in
+  [spec/](spec/README.md) but not implemented.
 
 ---
 
