@@ -48,10 +48,19 @@ test('unlisted CIDs and unreadable manifests go straight to 256t.us; a later man
   assert.equal(await selfHostedSource({ manifestUrl: 'https://app.test/f/index.json' }, { fetchSource }).has(cid), false);
 });
 
+test('a relative manifest with no page to resolve it falls back to 256t.us', async () => {
+  const { seen, fetchSource } = server({ [`https://256t.us/${cid}`]: payload });
+  assert.equal(globalThis.location, undefined);
+  assert.equal(text(await loadContent(cid, { maxBytes: 1000, fetchSource, selfHosted: { manifestUrl: '256t/index.json' } })), payload);
+  assert.deepEqual(seen.map(([url]) => url), [`https://256t.us/${cid}`]);
+});
+
 test('config validates selfHosted strictly', () => {
   assert.deepEqual(createConfig({ ...baseConfig, selfHosted: { manifestUrl: '256t/index.json' } }).selfHosted, { manifestUrl: '256t/index.json' });
   assert.equal(createConfig(baseConfig).selfHosted, undefined);
   for (const bad of [null, [], {}, { manifestUrl: '' }, { cids: ['nope'] }, { manifestUrl: 'x', extra: 1 }]) assert.throws(() => validateSelfHostedConfig(bad), /selfHosted|Self-hosted/);
   assert.throws(() => selfHostedSource({ manifestUrl: 'javascript:alert(1)' }), /HTTP/);
+  assert.equal(selfHostedSource({ manifestUrl: '256t/index.json' }, { base: undefined }), null);
+  assert.equal(selfHostedSource({ baseUrl: 'copies/', cids: [cid] }, { base: undefined }), null);
   assert.throws(() => parseSelfHostedManifest({ cids: [cid] }), /256t-self-hosted\/v1/);
 });

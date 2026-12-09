@@ -30,15 +30,21 @@ const sources = new Map();
 
 /**
  * A shared source for a config, resolved against the page: `{baseUrl, url(cid), has(cid)}`.
- * An unreadable manifest lists nothing for this call and is fetched again next time.
+ * An unreadable manifest lists nothing for this call and is fetched again next time. Relative
+ * URLs with no page to resolve against (Node, tests) give null: loads use 256t.us.
  */
 export function selfHostedSource(option, { fetchSource = (...args) => globalThis.fetch(...args), base = globalThis.location?.href } = {}) {
   if (!option) return null;
   if (typeof option.has === 'function') return option;
   const config = validateSelfHostedConfig(option);
   const http = url => { if (!['http:', 'https:'].includes(url.protocol)) throw new Error('selfHosted URLs must be HTTP(S).'); return url; };
-  const manifest = config.manifestUrl ? http(new URL(config.manifestUrl, base)) : null;
-  const dir = http(new URL(config.baseUrl ?? './', manifest ?? base));
+  const resolve = (value, against) => { try { return new URL(value, against); } catch { return null; } };
+  const manifest = config.manifestUrl ? resolve(config.manifestUrl, base) : null;
+  if (config.manifestUrl && !manifest) return null;
+  if (manifest) http(manifest);
+  const dir = resolve(config.baseUrl ?? './', manifest ?? base);
+  if (!dir) return null;
+  http(dir);
   const baseUrl = dir.href.replace(/\/?$/, '/'), key = JSON.stringify([manifest?.href, baseUrl, config.cids]);
   if (sources.has(key)) return sources.get(key);
   let listed = config.cids ? Promise.resolve(parseSelfHostedManifest(config.cids)) : null;
