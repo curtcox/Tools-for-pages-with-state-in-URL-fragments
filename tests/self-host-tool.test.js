@@ -23,5 +23,10 @@ test('self-host tool lists, downloads verified copies and checks the directory o
   const other = await computeCID('other '.repeat(20));
   await assert.rejects(add(dir, [other], { fetchSource: tampered }), /wrong length|match/);
   await assert.rejects(add(dir, ['not a cid']), /Not a 256t CID/);
+  const mirror = await fs.mkdtemp(path.join(os.tmpdir(), 'fk-mirror-')), local = 'mirror '.repeat(20), localCid = await computeCID(local);
+  await fs.writeFile(path.join(mirror, localCid), local);
+  assert.deepEqual(await add(dir, [localCid], { from: mirror }), [localCid]);
+  await fs.rm(path.join(dir, localCid));
+  await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ format: '256t-self-hosted/v1', cids: [cid] }));
   assert.deepEqual(await check(dir), [cid]);
 });

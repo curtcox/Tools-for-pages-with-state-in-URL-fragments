@@ -48,7 +48,8 @@ relative `selfHosted.manifestUrl`, `check.mjs` also verifies that directory offl
 
 `self-host-256t.mjs [--dir 256t] add <cid|link>…` downloads 256t content from 256t.us,
 verifies it against its CID, writes `<dir>/<cid>` and lists it in `<dir>/index.json`;
-`sync` fetches listed CIDs whose files are missing; `check` (offline) fails on a missing,
+`--from` takes a 256t mirror URL or a local directory instead of 256t.us (bytes are
+verified either way); `sync` fetches listed CIDs whose files are missing; `check` (offline) fails on a missing,
 mismatched or unlisted file. Add a gallery's CIDs here so the gallery works without HashBin.
 
 Reusable workflows accept consumer commands/config paths; Actions and npm

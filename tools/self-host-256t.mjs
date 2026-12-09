@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Maintains an app's self-hosted 256t directory: <dir>/<cid> files listed in <dir>/index.json
 // (format 256t-self-hosted/v1, read by loadContent and HashBin SDK v0.7.0+).
-//   add <cid|256t link>...  list CIDs and download them verified from 256t.us
+//   add <cid|256t link>...  list CIDs and download them verified from 256t.us (or --from a mirror/dir)
 //   sync                     download any listed CID whose file is missing
 //   check                    offline: every listed file matches its CID and nothing else is there
 import fs from 'node:fs/promises';
@@ -21,12 +21,16 @@ async function listed(dir) {
 async function write(dir, cids) {
   await writeJSON(path.join(dir, MANIFEST), { format: SELF_HOSTED_FORMAT, cids: [...new Set(cids)].sort() });
 }
-async function download(dir, cid, { fetchSource = globalThis.fetch, contentBaseUrl = 'https://256t.us' } = {}) {
+// `from` is a 256t server URL (default https://256t.us) or a local directory of <cid> files.
+async function download(dir, cid, { fetchSource = globalThis.fetch, from = 'https://256t.us' } = {}) {
   const length = cidLength(cid);
   if (length > MAX_BYTES) throw new Error(`${cid} is larger than ${MAX_BYTES} bytes.`);
-  const response = await fetchSource(`${contentBaseUrl}/${cid}`, { credentials: 'omit', redirect: 'follow' });
-  if (!response.ok) throw new Error(`256t.us has no ${cid} (HTTP ${response.status}).`);
-  const content = new Uint8Array(await response.arrayBuffer());
+  let content;
+  if (/^https?:\/\//.test(from)) {
+    const response = await fetchSource(`${from.replace(/\/$/, '')}/${cid}`, { credentials: 'omit', redirect: 'follow' });
+    if (!response.ok) throw new Error(`${from} has no ${cid} (HTTP ${response.status}).`);
+    content = new Uint8Array(await response.arrayBuffer());
+  } else content = await fs.readFile(inside(path.resolve(from), cid));
   if (content.length !== length) throw new Error(`${cid} downloaded with the wrong length.`);
   await verify(cid, content);
   await fs.writeFile(inside(dir, cid), content);
@@ -67,9 +71,10 @@ export async function check(dir) {
 
 async function main() {
   const options = args(), [command, ...rest] = options._ ?? [], dir = path.resolve(options.dir ?? '256t');
-  if (command === 'add' && rest.length) console.log(`Fetched ${(await add(dir, rest)).length}; listed ${(await check(dir)).length}.`);
-  else if (command === 'sync') console.log(`Fetched ${(await sync(dir)).length}; listed ${(await check(dir)).length}.`);
+  const source = options.from ? { from: options.from } : {};
+  if (command === 'add' && rest.length) console.log(`Fetched ${(await add(dir, rest, source)).length}; listed ${(await check(dir)).length}.`);
+  else if (command === 'sync') console.log(`Fetched ${(await sync(dir, source)).length}; listed ${(await check(dir)).length}.`);
   else if (command === 'check') console.log(`Self-hosted 256t content verified: ${(await check(dir)).length} CIDs.`);
-  else throw new Error('Usage: self-host-256t.mjs [--dir 256t] add <cid|link>... | sync | check');
+  else throw new Error('Usage: self-host-256t.mjs [--dir 256t] [--from <256t server|dir>] add <cid|link>... | sync | check');
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(error => { console.error(error.message); process.exitCode = 1; });
