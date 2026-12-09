@@ -63,8 +63,9 @@ run and change everything.
 - **2.3** Nothing that a service needs in order to be reimplemented or self-hosted may be
   private, except secrets and personal data: code, schemas, prices, cost models and runbooks
   included.
-- **2.4** Repositories SHOULD be public by default. A private repository is a declared
-  deviation.
+- **2.4** Ecosystem repositories (apps, services, infrastructure, Fragment Kit, Binfire) SHOULD
+  be public. A private ecosystem repository is a declared deviation. Repositories outside the
+  ecosystem are out of scope.
 
 ---
 
@@ -78,6 +79,10 @@ operators alike. That covers infrastructure as well as data.
 - **3.1.1** A user MUST be able to export everything a service holds for them (content,
   balances and statements, jobs, topics, subscriptions, issued credentials and grants) in a
   documented, machine-readable format, without the operator's involvement.
+- **3.1.1a** A user SHOULD be able to bundle every service's export into a single data-only
+  composition manifest stored as 256t content, so that their whole footprint is one CID.
+  Each service's export stands on its own. The bundle only references the exports and does
+  not replace them.
 - **3.1.2** App documents MUST be portable without any service: as a URL, a file or a 256t CID.
 - **3.1.3** Apps and services SHOULD interoperate with widely used services such as GitHub and
   Google (sign-in links, import/export, Gists, Drive, Actions) wherever it costs little. Such
@@ -129,19 +134,41 @@ and at least nearly break even.
   standing costs are charged by time.
 - **4.1.5** Because metering cost and provider prices differ by platform, **prices are
   platform-specific.** A self-hosted instance on different infrastructure MUST regenerate its
-  prices from its own cost model rather than copy someone else's. Provider billing (for
-  example Cloudflare's usage billing) MAY supplement or replace in-house metering where that
-  is cheaper and still meets 4.1.3 and 4.2.
+  prices from its own cost model rather than copy someone else's.
+- **4.1.6** Every instance that takes payments, self-hosted ones included, MUST generate its
+  prices from its own checked-in cost file with the same generator and the same CI margin
+  checks. It MUST serve them at the standard machine-readable prices endpoint, labeled with
+  the operator and the platform.
+- **4.1.7** Provider usage data (for example Cloudflare's usage analytics and invoices) is used
+  in two ways:
+  - **Billing from usage reports (substitute).** For resources too cheap to meter per action,
+    a service MAY charge accounts after the fact from the provider's own usage reports. That
+    use MUST fall within a hold reserved in advance (4.1.3), so a user never owes more than
+    they agreed to.
+  - **Reconciling meters (supplement).** Every service MUST regularly reconcile its meters
+    against the provider's invoice, and MUST treat any gap as underpricing to fix in the
+    cost model.
 
 ### 4.2 The margin band
 
-Per-SKU margin is `(price − worst-case marginal cost) / price`. It is measured before the
-top-up fee (which covers card processing and fixed costs) and at every volume tier.
+Margin is measured on **revenue kept after refunds and disputes**:
 
-- **4.2.1** Floor: every SKU MUST have a margin of **at least 15%**.
+```
+margin = (price × k − worst-case marginal cost) / (price × k)
+```
+
+`k` is the measured share of revenue kept after refunds and chargebacks (0.92 is the current
+working value). Margin is measured per SKU, at every volume tier.
+
+- **4.2.1** Floor: every SKU MUST have a margin of **at least 15%**. Services whose existing
+  rules require more (DBA, cronly and HashBin use `price × 0.92 ≥ 1.5 × cost`) conform, and
+  SHOULD lower prices toward the floor as their reserves fill (4.3.5).
 - **4.2.2** Ceiling: no SKU SHOULD have a margin **above 50%**. Every SKU above the ceiling
   MUST be listed with its reason (for example "abuse deterrent" or "cost bound not yet
   measured") and a plan to bring it down.
+- **4.2.2a** **Fixed costs are recovered by the top-up fee**, charged on top of card processing
+  costs. Per-action margin covers the risk of variable costs and funds the reserve. Each
+  service MUST publish its fixed costs and the top-up fee that covers them.
 - **4.2.3** Prices MUST be generated from a checked-in cost model, and CI MUST fail when the
   floor is broken (SubEtha's `pricing/` is the model to follow). CI SHOULD warn above the
   ceiling.
@@ -153,13 +180,26 @@ top-up fee (which covers card processing and fixed costs) and at every volume ti
 - **4.3.1** **Hard spending caps.** Every service MUST have provider-side caps or alerts so that
   a bug, abuse or a provider price change cannot push losses past the service's stated
   **loss budget** (HashBin's is about $500 a year). A service whose costs cannot be capped
-  MUST NOT launch.
+  MUST NOT launch to the public.
 - **4.3.2** **Fail closed on cost.** If a cost cannot be bounded, or a price is missing or
   stale, the operation MUST be refused (402 or 503) rather than risk a loss.
-- **4.3.3** **Reserve target.** Each service MUST document a cash reserve target. Margin builds
-  toward it, and once the reserve reaches its target, prices SHOULD come down toward the floor.
+- **4.3.3** **Reserve target.** Each service MUST document a cash reserve target that is the
+  sum of:
+  - 12 months of fixed costs;
+  - prepaid obligations still owed (for example retention that has been paid for but not yet
+    served);
+  - a chargeback buffer;
+  - a buffer for bill spikes and incidents.
+
+  HashBin's [`docs/business/reserve.org`](https://github.com/curtcox/hashbin.org/blob/main/docs/business/reserve.org)
+  is the model. Unspent user balances are the users' money, held in tally. They are tracked
+  separately and never counted toward the reserve.
 - **4.3.4** **Publish the books.** Each service SHOULD publish its aggregate costs, revenue and
   reserve regularly, so anyone can check that the margin really is tiny.
+- **4.3.5** **Quarterly price review.** Every quarter, each service reviews its published books.
+  If the reserve is at or above target, the service lowers prices toward the floor, starting
+  with the SKUs that have the highest margin. The review and its outcome are recorded in the
+  repository, even when nothing changes.
 
 ---
 
@@ -216,9 +256,9 @@ build on it.
 | Mechanism | Shape | Status |
 | --- | --- | --- |
 | **Open-with by URL** (primary) | App A builds app B's URL containing state (`#v1.…` or `#<CID>`), and B opens it. One-way. | Works today |
-| **Return-URL callbacks** | A opens B with a return URL. B delivers the result into A's fragment (as `#hashbin_publish=…` does). | One instance; grammar to be standardized |
+| **Return-URL callbacks** | A opens B with a return URL. B delivers the result in A's fragment as `#r1.…` ([§7.8](#78-return-url-callbacks-r1)). | Grammar decided; only the legacy `#hashbin_publish=` is built |
 | **Embed protocol** | A embeds B's dedicated `/embed` view, using a versioned MessagePort protocol | Proposed ([CLIENT-REUSE.md §5](CLIENT-REUSE.md)) |
-| **Capability manifests** | Each app publishes a data-only manifest of what it accepts and produces, which drives "Open with" choosers | Proposed ([CLIENT-REUSE.md §1](CLIENT-REUSE.md)) |
+| **Capability manifests** | Each app serves `/.well-known/256t-app.json`, listed in a registry ([§7.9](#79-capability-manifests)) | Location decided; schema not yet written |
 
 - **7.1** Every app MUST accept its documents by URL, and SHOULD document its URL forms so
   other apps can build links to it.
@@ -233,6 +273,42 @@ build on it.
   only**. They never carry code, credentials, mutable engine URLs or hidden authority.
 - **7.6** Conversions between apps MUST report their losses and need the user's acceptance
   before they replace anything.
+
+### 7.8 Return-URL callbacks (`#r1.`)
+
+The callback form mirrors `#v1.`, so that one versioned grammar covers both state and results.
+
+- **Request.** A opens B's URL with two query parameters: `return=<the exact return URL>` and
+  `state=<a fresh unguessable nonce>`. Any state that A needs to restore stays in A (in its
+  URL or a prefixed local store). It never goes out with the request.
+- **Response.** B navigates to the return URL with the fragment
+  `#r1.<base64url JSON>`, where the JSON is `{from, verb, state, result}`:
+  - `from` is B's origin;
+  - `verb` names the operation, such as `publish` or `pick`;
+  - `state` is the nonce, echoed back;
+  - `result` is data only.
+
+  Cancellations and errors also return, with `result` set to `{cancelled:true}` or
+  `{error:{code,message}}`.
+- **7.8.1** B MUST return only to a URL whose origin is on B's allowlist, or one the user
+  approved in that same flow. A MUST reject a response whose `state` does not match a pending
+  request, or whose `from` is not the origin it called. Payloads are size-bounded before
+  decoding.
+- **7.8.2** `#r1.` carries no credentials and no executable content, and A applies `result`
+  only through its usual validation and user actions.
+- **7.8.3** `#hashbin_publish=` remains supported as a legacy callback reader.
+
+### 7.9 Capability manifests
+
+- **7.9.1** Each app SHOULD serve a data-only manifest at `/.well-known/256t-app.json`. It
+  describes the app's origin and paths, the document types and versions it accepts, the
+  representations it exports, its size limits and its supported operations (`inspect`,
+  `import`, `embed`, `run`, `export`). The model is DBA's `/.well-known/dba-site.json`.
+- **7.9.2** A data-only **registry** (initially kept in Fragment Kit) lists known apps and
+  copies their manifests, so that "Open with" choosers work offline. A fork can replace the
+  registry through configuration (3.2.1).
+- **7.9.3** A fetched manifest MUST match its registry entry or the user's explicit choice
+  before it is trusted. Manifests never cause code to be downloaded or run.
 
 ---
 
@@ -379,25 +455,31 @@ These are recorded so that each repository can add them to its deviations list o
 - **License files (§2.1):** cronly, device-based-auth, subetha, tally, binfire, 256t.org and
   not-just-me had no `LICENSE` file.
 - **Margin ceiling (§4.2.2):** some cronly SKUs, measured against the worst-case bounds in its
-  own pricing doc, are above 50% (for example "Change" at 100 µ$ against 20 µ$, and DBA link
-  start at 100 µ$ against 35 µ$).
-- **Callback grammar (§7.3):** only HashBin Publish has a callback, and there is no shared
-  grammar yet.
-- **Data export (§3.1.1), self-hosting guides (§3.3.3) and published books (§4.3.4):** these
-  have not yet been audited across the services.
+  own pricing doc with `k = 0.92`, are above 50%: "Change" (100 µ$ against 20 µ$) is at about
+  78%, and DBA link start (100 µ$ against 35 µ$) is at about 62%.
+- **Fixed-cost recovery (§4.2.2a):** SubEtha's top-up fee is meant to cover fixed costs. tally
+  charges card cost on top of each top-up. DBA, cronly and HashBin name their fixed costs
+  separately, and cronly's are not quantified.
+- **Reserve targets and quarterly reviews (§4.3.3, §4.3.5):** only HashBin has a reserve model.
+- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9):** neither is implemented.
+- **Data export (§3.1.1), self-hosting guides (§3.3.3), meter reconciliation (§4.1.7) and
+  published books (§4.3.4):** none of these has been audited across the services yet.
 
 ---
 
 ## 14. Open questions
 
-- The return-URL callback grammar, and the schema and discovery of capability manifests.
-- The reserve target for each service, and how the ceiling is reviewed against the actual
-  reserve.
-- Where provider billing (such as Cloudflare's) can stand in for metering while still meeting
-  reserve-before-act.
-- How platform-specific price lists are published and labeled for self-hosted instances.
-- How the export formats of the different services relate, for example a single "take
-  everything" bundle addressed by CID.
+The decisions are made (see the decision record). What remains is specification work:
+
+- The exact JSON schemas, size limits and test vectors for `#r1.` payloads and
+  `256t-app.json`. These go in [docs/contracts.md](docs/contracts.md) with fixtures, and
+  belong in a Fragment Kit release.
+- The schema for the cross-service export bundle (3.1.1a), probably the composition manifest
+  of [CLIENT-REUSE.md §6](CLIENT-REUSE.md).
+- How `k` (the share of revenue kept) is measured and updated, and who records the quarterly
+  price review.
+- Which resources each service bills from usage reports rather than per-action meters, and how
+  often meters are reconciled against invoices.
 
 ---
 
@@ -411,4 +493,8 @@ These are recorded so that each repository can add them to its deviations list o
 | 2026-12-09 | Margin band: 15% floor, 50% ceiling per SKU. Meter whatever costs money, unless metering costs substantially more than a covering fixed charge. Prices are platform-specific. Hard caps, a reserve target, fail-closed and published books. |
 | 2026-12-09 | DBA is canonical identity, and social sign-in is optional linking. MIT license everywhere. Immutable service versions. |
 | 2026-12-09 | Deep linking: open-with by URL is primary, and callbacks, embeds and capability manifests are also supported. Big state: offer a CID and never upload silently. |
+| 2026-12-09 | Margin is measured on revenue kept after refunds and disputes (`k`). Ecosystem floor 15% and ceiling 50%. Services with a higher floor conform and lower prices as reserves fill. Fixed costs are recovered by the top-up fee. |
+| 2026-12-09 | Reserve target per service follows HashBin's formula, with user balances excluded. Quarterly price review against the published books. Cost-uncappable services do not launch. |
+| 2026-12-09 | Provider usage data: bill from usage reports inside prepaid holds for cheap resources, and reconcile meters against invoices. Self-hosted paying instances use the same generator and checks on their own costs. |
+| 2026-12-09 | Callbacks use `return=` and `state=`, answered with `#r1.<base64url JSON>`. Capability manifests live at `/.well-known/256t-app.json`, with a forkable registry. Export is per service, plus an optional CID bundle. The public-repo rule covers ecosystem repositories only. |
 | 2026-12-09 | Privacy by disclosure and revocation rather than restriction. AI rules apply ecosystem-wide. Binfire is progressive enhancement only. Domains are configuration, and app repositories are forkable. |
