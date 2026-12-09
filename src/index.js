@@ -1,3 +1,4 @@
+export * from './core/version.js';
 export * from './core/config.js';
 export * from './core/bytes.js';
 export * from './core/compression.js';

@@ -4,7 +4,7 @@ import { computeCID, isCID } from '../core/cid.js';
 export const REPORT_FORMAT = 'fragment-kit-report';
 export const REPORT_VERSION = 1;
 export const REPORT_KINDS = Object.freeze(['bug', 'feature']);
-export const REPORT_LOG_LEVELS = Object.freeze(['error', 'warn', 'info', 'log', 'debug', 'exception', 'rejection', 'breadcrumb']);
+export const REPORT_LOG_LEVELS = Object.freeze(['error', 'warn', 'info', 'log', 'debug', 'exception', 'rejection', 'network', 'breadcrumb']);
 export const ALLOWED_IMAGE_MIMES = Object.freeze(['image/png', 'image/jpeg', 'image/webp']);
 
 export const REPORT_LIMITS = Object.freeze({
@@ -216,6 +216,29 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
     if (typeof envIn.viewport.dpr === 'number' && Number.isFinite(envIn.viewport.dpr) && envIn.viewport.dpr > 0 && envIn.viewport.dpr <= 16) vp.dpr = Math.round(envIn.viewport.dpr * 100) / 100;
     if (Object.keys(vp).length) environment.viewport = vp;
   }
+  if (plain(envIn.screen)) {
+    const scr = {};
+    for (const k of ['width', 'height']) if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= 32768) scr[k] = envIn.screen[k];
+    if (Object.keys(scr).length) environment.screen = scr;
+  }
+  if (Number.isInteger(envIn.hardwareConcurrency) && envIn.hardwareConcurrency > 0 && envIn.hardwareConcurrency <= 256) environment.hardwareConcurrency = envIn.hardwareConcurrency;
+  if (typeof envIn.deviceMemory === 'number' && Number.isFinite(envIn.deviceMemory) && envIn.deviceMemory > 0 && envIn.deviceMemory <= 1024) environment.deviceMemory = Math.round(envIn.deviceMemory * 100) / 100;
+  if (plain(envIn.storage)) {
+    const st = {};
+    for (const k of ['usage', 'quota']) if (Number.isSafeInteger(envIn.storage[k]) && envIn.storage[k] >= 0) st[k] = envIn.storage[k];
+    if (Object.keys(st).length) environment.storage = st;
+  }
+  if (plain(envIn.memory)) {
+    const mem = {};
+    for (const k of ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit']) if (Number.isSafeInteger(envIn.memory[k]) && envIn.memory[k] >= 0) mem[k] = envIn.memory[k];
+    if (Object.keys(mem).length) environment.memory = mem;
+  }
+  if (plain(envIn.performance)) {
+    const perf = {};
+    for (const k of ['uptimeMs', 'domContentLoadedMs', 'loadMs']) if (Number.isSafeInteger(envIn.performance[k]) && envIn.performance[k] >= 0 && envIn.performance[k] <= 86400000 * 365) perf[k] = envIn.performance[k];
+    if (typeof envIn.performance.navigationType === 'string' && envIn.performance.navigationType.trim()) perf.navigationType = envIn.performance.navigationType.trim().slice(0, 32);
+    if (Object.keys(perf).length) environment.performance = perf;
+  }
 
   let documentBlock = { included: false };
   if (plain(input.document) && input.document.included) {
@@ -320,8 +343,12 @@ export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } =
   checkOnly(value.app, ['slug', 'name', 'repo', 'documentType', 'appVersion', 'kitVersion', 'canonicalOrigin', 'deployment'], [], 'app');
   if (value.app.slug !== undefined && (typeof value.app.slug !== 'string' || !SLUG.test(value.app.slug))) throw invalid('malformed app slug.');
   if (value.app.repo !== undefined && (typeof value.app.repo !== 'string' || !REPO.test(value.app.repo))) throw invalid('malformed app repo.');
-  checkOnly(value.environment, ['userAgent', 'platform', 'language', 'timezone', 'colorScheme', 'serviceWorker', 'online', 'standalone', 'offlineReady', 'viewport'], [], 'environment');
+  checkOnly(value.environment, ['userAgent', 'platform', 'language', 'timezone', 'colorScheme', 'serviceWorker', 'online', 'standalone', 'offlineReady', 'viewport', 'screen', 'hardwareConcurrency', 'deviceMemory', 'storage', 'memory', 'performance'], [], 'environment');
   if (value.environment.viewport !== undefined) checkOnly(value.environment.viewport, ['width', 'height', 'dpr'], [], 'viewport');
+  if (value.environment.screen !== undefined) checkOnly(value.environment.screen, ['width', 'height'], [], 'screen');
+  if (value.environment.storage !== undefined) checkOnly(value.environment.storage, ['usage', 'quota'], [], 'storage');
+  if (value.environment.memory !== undefined) checkOnly(value.environment.memory, ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'], [], 'memory');
+  if (value.environment.performance !== undefined) checkOnly(value.environment.performance, ['uptimeMs', 'navigationType', 'domContentLoadedMs', 'loadMs'], [], 'performance');
   checkOnly(value.document, ['included', 'cid', 'envelope', 'url', 'bytes'], ['included'], 'document');
   if (typeof value.document.included !== 'boolean') throw invalid('document.included must be boolean.');
   if (value.document.cid !== undefined && !isCID(value.document.cid)) throw invalid('document.cid is not a valid CID.');
@@ -434,6 +461,11 @@ export function formatReportMarkdown(report, { cid = null, maxLogLines = 40, scr
     if (env.userAgent) lines.push(`- User-Agent: \`${env.userAgent}\``);
     if (env.platform) lines.push(`- Platform: ${env.platform}`);
     if (env.viewport) lines.push(`- Viewport: ${env.viewport.width ?? '?'}×${env.viewport.height ?? '?'} (dpr ${env.viewport.dpr ?? '?'})`);
+    if (env.screen) lines.push(`- Screen: ${env.screen.width ?? '?'}×${env.screen.height ?? '?'}`);
+    if (env.hardwareConcurrency || env.deviceMemory) {
+      const hw = [env.hardwareConcurrency ? `${env.hardwareConcurrency} cores` : '', env.deviceMemory ? `${env.deviceMemory} GB RAM` : ''].filter(Boolean).join(', ');
+      lines.push(`- Device: ${hw}`);
+    }
     if (env.colorScheme) lines.push(`- Color scheme: ${env.colorScheme}`);
     if (env.language) lines.push(`- Language: ${env.language}`);
     if (env.timezone) lines.push(`- Timezone: ${env.timezone}`);
@@ -441,6 +473,24 @@ export function formatReportMarkdown(report, { cid = null, maxLogLines = 40, scr
     if (typeof env.standalone === 'boolean') lines.push(`- Standalone PWA: ${env.standalone}`);
     if (env.serviceWorker) lines.push(`- Service worker: ${env.serviceWorker}`);
     if (typeof env.offlineReady === 'boolean') lines.push(`- Offline ready: ${env.offlineReady}`);
+    if (env.storage) {
+      const fmt = n => n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`;
+      lines.push(`- Storage estimate: ${env.storage.usage !== undefined ? fmt(env.storage.usage) : '?'} used / ${env.storage.quota !== undefined ? fmt(env.storage.quota) : '?'} quota`);
+    }
+    if (env.memory?.usedJSHeapSize !== undefined) {
+      const mb = n => `${(n / 1024 / 1024).toFixed(1)} MiB`;
+      lines.push(`- JS Heap: ${mb(env.memory.usedJSHeapSize)}${env.memory.totalJSHeapSize ? ` / ${mb(env.memory.totalJSHeapSize)}` : ''}`);
+    }
+    if (env.performance) {
+      const p = env.performance;
+      const parts = [
+        p.navigationType ? `nav=${p.navigationType}` : '',
+        p.domContentLoadedMs !== undefined ? `domReady=${p.domContentLoadedMs}ms` : '',
+        p.loadMs !== undefined ? `load=${p.loadMs}ms` : '',
+        p.uptimeMs !== undefined ? `uptime=${p.uptimeMs}ms` : '',
+      ].filter(Boolean);
+      if (parts.length) lines.push(`- Timing: ${parts.join(', ')}`);
+    }
   }
   if (report.screenshots?.length) {
     lines.push('', '## Screenshots', '');

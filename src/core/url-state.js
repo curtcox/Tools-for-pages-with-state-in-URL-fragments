@@ -6,7 +6,7 @@ import { createDocuments } from './envelope.js';
 /** A P2PMFA signed-link token (P2PMFA spec/link-v1.md, draft): opaque here; only P2PMFA verifies it. */
 export const LINK_SIGNATURE = /^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$/;
 const SIGNATURE_MAX = 'P2PMFA-LINK1.'.length + 1024;
-const staleKeys = ['example', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
+const staleKeys = ['example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
 export function createUrlState({ config, type, compress = defaultCompress, decompress = defaultDecompress,
   legacyReaders = [], legacyWriter, history = globalThis.history, location = globalThis.location, timers = globalThis, delay = 300 }) {
   const documents = createDocuments(type, config.maxBytes);
@@ -49,6 +49,11 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     }
     if (params.has('doc')) return source(documents.parse(unpack(params.get('doc'))), common);
     if (params.has('compressed')) return source({ src: unpack(params.get('compressed')), ...settings }, common);
+    if (params.has('report')) {
+      const reportCid = (params.get('report') ?? '').trim();
+      if (!isCID(reportCid)) throw new Error('Invalid report CID.');
+      return { ...common, kind: 'report', cid: reportCid };
+    }
     if (params.has('example')) return { ...common, kind: 'example', id: params.get('example') };
     return { ...common, kind: 'none' };
   }

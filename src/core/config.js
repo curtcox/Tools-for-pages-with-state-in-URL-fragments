@@ -21,7 +21,7 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   }
   const maxBytes = input.maxBytes ?? MAX_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid maxBytes.');
-  return Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), canonicalOrigin, recoveryOrigin, maxBytes,
+  return Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
     hashbinClientId: input.hashbinClientId ?? document?.querySelector('meta[name="hashbin-client-id"]')?.content ?? '',
     docs: safeURL(input.docs, canonicalOrigin).href, gallery: safeURL(input.gallery, canonicalOrigin).href,
     storagePrefix: input.storagePrefix.replace(/:$/, ''),
@@ -49,6 +49,53 @@ export function validateP2pmfaConfig(p2pmfa) {
   if (!p2pmfa || typeof p2pmfa !== 'object' || Array.isArray(p2pmfa) || Object.keys(p2pmfa).some(k => !['check', 'signedLinks'].includes(k))) throw new Error('Invalid P2PMFA configuration field.');
   for (const key of ['check', 'signedLinks']) if (p2pmfa[key] !== undefined && typeof p2pmfa[key] !== 'boolean') throw new Error(`P2PMFA ${key} must be boolean.`);
   return Object.freeze({ check: p2pmfa.check === true, signedLinks: p2pmfa.signedLinks === true });
+}
+
+/**
+ * `feedback`: enabled by default for every Fragment Kit app so users can submit
+ * bug reports and feature requests unless the app explicitly suppresses it (`feedback: false`
+ * or `{ enabled: false }`).
+ */
+export function validateFeedbackConfig(feedback) {
+  if (feedback === undefined || feedback === true) return Object.freeze({ enabled: true });
+  if (feedback === false) return Object.freeze({ enabled: false });
+  if (!feedback || typeof feedback !== 'object' || Array.isArray(feedback)) throw new Error('Invalid feedback configuration.');
+  const allowed = ['enabled', 'appVersion', 'supportEmail', 'subethaTopic', 'webhookUrl', 'webhookHeaders', 'captureConsole', 'captureErrors', 'captureNetwork'];
+  if (Object.keys(feedback).some(k => !allowed.includes(k))) throw new Error('Invalid feedback configuration field.');
+  const out = { enabled: feedback.enabled !== false };
+  for (const key of ['enabled', 'captureConsole', 'captureErrors', 'captureNetwork']) {
+    if (feedback[key] !== undefined && typeof feedback[key] !== 'boolean') throw new Error(`Feedback ${key} must be boolean.`);
+    if (feedback[key] !== undefined) out[key] = feedback[key];
+  }
+  if (feedback.appVersion !== undefined) {
+    if (typeof feedback.appVersion !== 'string' || !feedback.appVersion.trim() || feedback.appVersion.length > 120) throw new Error('Invalid feedback appVersion.');
+    out.appVersion = feedback.appVersion.trim();
+  }
+  if (feedback.supportEmail !== undefined) {
+    if (typeof feedback.supportEmail !== 'string' || (feedback.supportEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(feedback.supportEmail.trim()))) throw new Error('Invalid feedback supportEmail.');
+    out.supportEmail = feedback.supportEmail.trim();
+  }
+  if (feedback.subethaTopic !== undefined) {
+    if (typeof feedback.subethaTopic !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*(?::[a-z0-9]+(?:-[a-z0-9]+)*)?$/.test(feedback.subethaTopic)) throw new Error('Invalid feedback subethaTopic.');
+    out.subethaTopic = feedback.subethaTopic;
+  }
+  if (feedback.webhookUrl !== undefined) {
+    if (typeof feedback.webhookUrl !== 'string') throw new Error('Invalid feedback webhookUrl.');
+    const url = safeURL(feedback.webhookUrl);
+    if (url.hash || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) throw new Error('Feedback webhookUrl must be HTTPS (or HTTP loopback for development) with no fragment.');
+    out.webhookUrl = url.href;
+  }
+  if (feedback.webhookHeaders !== undefined) {
+    if (!feedback.webhookHeaders || typeof feedback.webhookHeaders !== 'object' || Array.isArray(feedback.webhookHeaders)) throw new Error('Invalid feedback webhookHeaders.');
+    const headers = {};
+    for (const [k, v] of Object.entries(feedback.webhookHeaders)) {
+      if (typeof v !== 'string' || !/^[A-Za-z0-9-]+$/.test(k) || k.length > 64 || v.length > 512) throw new Error('Invalid feedback webhook header.');
+      if (/^(?:authorization|cookie|set-cookie|x-api-key|proxy-authorization)$/i.test(k)) throw new Error('Feedback webhookHeaders must not contain credentials.');
+      headers[k] = v;
+    }
+    out.webhookHeaders = Object.freeze(headers);
+  }
+  return Object.freeze(out);
 }
 
 /** Validate AI configuration without loading the opt-in AI entry point. */

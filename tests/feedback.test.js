@@ -4,12 +4,12 @@ import {
   REPORT_FORMAT, REPORT_VERSION, ReportError, redactSensitive, sanitizeUrl,
   normalizeReport, serializeReport, parseReportBundle, reportSizeBreakdown, formatReportMarkdown, encodeBase64Bytes,
 } from '../src/feedback/schema.js';
-import { createDiagnosticsCollector, collectEnvironment, processScreenshotBlob, captureAppScreenshot } from '../src/feedback/collector.js';
+import { createDiagnosticsCollector, collectEnvironment, collectAsyncEnvironment, processScreenshotBlob, captureAppScreenshot } from '../src/feedback/collector.js';
 import {
   report256tUrl, reportFileName, githubIssueUrl, mailtoUrl,
   buildSubethaReportPayload, quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
 } from '../src/feedback/export.js';
-import { createDocuments, HashBinStore, computeCID } from '../src/index.js';
+import { createDocuments, HashBinStore, computeCID, createConfig, KIT_VERSION } from '../src/index.js';
 import { config, type, memory } from '../testing/fixtures/helpers.js';
 import { unpackReport } from '../tools/unpack-report.mjs';
 import fs from 'node:fs/promises';
@@ -294,4 +294,84 @@ test('unpackReport fetches a verified 256t CID or local file and extracts markdo
   } finally {
     await fs.rm(tmp, { recursive: true, force: true });
   }
+});
+
+test('config.feedback defaults enabled, supports opt-out and strict validation', () => {
+  const base = { slug: 'demo', name: 'Demo', storagePrefix: 'demo', canonicalOrigin: 'https://demo.hashbin.page/', recoveryOrigin: 'https://curtcox.github.io/demo/', repo: 'curtcox/demo', docs: 'docs/', gallery: 'gallery.html', documentType: 'demo' };
+  assert.equal(createConfig(base).feedback.enabled, true);
+  assert.equal(createConfig({ ...base, feedback: false }).feedback.enabled, false);
+  const custom = createConfig({
+    ...base,
+    feedback: { appVersion: '2.0.0', supportEmail: 'help@example.test', webhookUrl: 'https://intake.example.test/reports', webhookHeaders: { 'X-Client': 'demo' } },
+  });
+  assert.equal(custom.feedback.enabled, true);
+  assert.equal(custom.feedback.appVersion, '2.0.0');
+  assert.equal(custom.feedback.webhookUrl, 'https://intake.example.test/reports');
+  assert.throws(() => createConfig({ ...base, feedback: { webhookUrl: 'http://insecure.example/reports' } }), /HTTPS/);
+  assert.throws(() => createConfig({ ...base, feedback: { webhookHeaders: { Authorization: 'Bearer nope' } } }), /credentials/);
+  assert.throws(() => createConfig({ ...base, feedback: { bogus: true } }), /Invalid feedback/);
+});
+
+test('diagnostics collector captures failed fetch & resource errors with sanitized URLs and richer environment', async () => {
+  const listeners = new Map();
+  const fakeFetch = async url => {
+    if (String(url).includes('/500')) return { status: 500 };
+    if (String(url).includes('/boom')) throw Object.assign(new Error('offline'), { name: 'TypeError' });
+    return { status: 200 };
+  };
+  const fakeGlobal = {
+    console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
+    fetch: fakeFetch,
+    location: { href: 'https://demo.hashbin.page/' },
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+    removeEventListener: (ev, fn) => { if (listeners.get(ev) === fn) listeners.delete(ev); },
+  };
+  const collector = createDiagnosticsCollector({ global: fakeGlobal, now: () => '2026-12-09T00:00:00.000Z' });
+  await fakeGlobal.fetch('https://api.example.test/ok?token=secret');
+  await fakeGlobal.fetch('https://api.example.test/500?api_key=secret123#frag', { method: 'POST' });
+  await assert.rejects(() => fakeGlobal.fetch('https://api.example.test/boom?secret=xyz'));
+  listeners.get('error')({ target: { tagName: 'SCRIPT', src: 'https://cdn.example.test/a.js?token=nope' } });
+  listeners.get('offline')();
+
+  const entries = collector.entries();
+  assert.equal(entries.length, 4);
+  assert.equal(entries[0].level, 'network');
+  assert.match(entries[0].message, /POST https:\/\/api\.example\.test\/500 -> HTTP 500/);
+  assert.doesNotMatch(entries[0].message, /secret123|frag/);
+  assert.equal(entries[1].level, 'network');
+  assert.match(entries[1].message, /GET https:\/\/api\.example\.test\/boom failed/);
+  assert.doesNotMatch(entries[1].message, /secret=xyz/);
+  assert.equal(entries[2].level, 'network');
+  assert.match(entries[2].message, /<script> https:\/\/cdn\.example\.test\/a\.js/);
+  assert.doesNotMatch(entries[2].message, /token=nope/);
+  assert.equal(entries[3].level, 'breadcrumb');
+
+  collector.destroy();
+  assert.equal(fakeGlobal.fetch, fakeFetch);
+
+  const asyncEnv = await collectAsyncEnvironment({ navigator: { storage: { estimate: async () => ({ usage: 4096, quota: 1048576 }) } } });
+  assert.deepEqual(asyncEnv.storage, { usage: 4096, quota: 1048576 });
+
+  const { app, environment } = collectEnvironment({
+    config,
+    storageEstimate: asyncEnv.storage,
+    window: { innerWidth: 1024, innerHeight: 768, devicePixelRatio: 2, screen: { width: 1920, height: 1080 } },
+    navigator: { userAgent: 'Test/1', hardwareConcurrency: 8, deviceMemory: 16, onLine: true },
+    performance: { now: () => 1234.5, memory: { usedJSHeapSize: 1000000, totalJSHeapSize: 2000000 }, getEntriesByType: () => [{ type: 'navigate', domContentLoadedEventEnd: 120, loadEventEnd: 240 }] },
+  });
+  assert.equal(app.kitVersion, KIT_VERSION);
+  assert.deepEqual(environment.screen, { width: 1920, height: 1080 });
+  assert.equal(environment.hardwareConcurrency, 8);
+  assert.equal(environment.deviceMemory, 16);
+  assert.deepEqual(environment.storage, { usage: 4096, quota: 1048576 });
+  assert.equal(environment.memory.usedJSHeapSize, 1000000);
+  assert.equal(environment.performance.domContentLoadedMs, 120);
+
+  const bundle = await serializeReport({ kind: 'bug', title: 'Env test', notes: 'notes', app, environment, logs: entries });
+  const parsed = parseReportBundle(bundle.payload);
+  assert.deepEqual(parsed.environment.storage, { usage: 4096, quota: 1048576 });
+  assert.equal(parsed.environment.performance.navigationType, 'navigate');
+  const md = formatReportMarkdown(parsed, { cid: bundle.cid });
+  assert.match(md, /Storage estimate:/);
+  assert.match(md, /Timing:/);
 });
