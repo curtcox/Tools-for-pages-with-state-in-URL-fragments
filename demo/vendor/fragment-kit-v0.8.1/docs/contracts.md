@@ -230,7 +230,8 @@ Include viewport-fit=cover in the app's HTML.
 Dialogs keep their title and Close button above a separately scrolling body.
 More uses a compact grid; phone dialogs use the available viewport with safe
 areas. Use paired `--fk-text`/`--fk-panel` theme variables for readable controls;
-respect reduced motion and 44 px targets.
+respect reduced motion and 44 px targets. Under reduced motion `kit.css` turns
+transitions off, so `transitionend` does not fire: never wait for it without a timer.
 
 ## AI (opt-in, unreleased)
 

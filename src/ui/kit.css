@@ -68,7 +68,10 @@ dialog::backdrop { background: #102a2370; }
 @media (prefers-color-scheme: dark) {
   :root { --fk-accent: #8bd8bf; --fk-surface: #15211e; --fk-panel: #1d2d27; --fk-text: #e1eee7; --fk-muted: #a9bfb3; --fk-border: #3c5549; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+/* Reduced motion turns transitions off rather than shortening them: transition-property
+   defaults to all, so a short duration on every element would start a transition on every
+   style change, visibility included, and Linux WebKit can leave those running for seconds. */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition: none !important; scroll-behavior: auto !important; } }
 
 /* Explicit theme pairs keep inherited legacy button colors out of shared chrome. */
 .fk-compact button, .fk-compact button.btn, .fk-dialog button, .fk-dialog button.btn, #fk-more-drawer.fk-dialog button, .fk-dialog :is(input, select, textarea) {
