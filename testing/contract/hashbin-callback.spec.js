@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { adapter, ready, expectSource, expectWrittenURL, sourceText, installHashBinMock } from './adapter.js';
+import { adapter, ready, expectSource, expectWrittenURL, sourceText, installHashBinMock, clickControl } from './adapter.js';
 import { mockHashBinSDK } from '../fixtures/mock-hashbin.mjs';
 import { computeCID } from '../../src/core/cid.js';
 
@@ -46,7 +46,7 @@ test('a link too large for QR is replaced by the approved CID code', async ({ pa
   await installHashBinMock(context, mockHashBinSDK);
   await adapter.configureHashBin(context, 'contract-client'); await ready(page);
   const source = sourceText(Array.from({ length: 2000 }, (_, index) => `${index.toString(36)}-${(index * 2654435761 >>> 0).toString(36)}`).join(' '));
-  await adapter.edit(page, source); await page.locator(adapter.qr).click();
+  await adapter.edit(page, source); await clickControl(page, adapter.qr);
   await page.getByRole('button', { name: 'Save to HashBin for a scannable link', exact: true }).click();
   await expect(page.locator('#hashbin-confirm')).toBeEnabled(); await page.locator('#hashbin-confirm').click();
   await expect(page.locator(adapter.qrDialog)).toBeVisible();

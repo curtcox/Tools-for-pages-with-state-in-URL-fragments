@@ -75,6 +75,12 @@ async function navigate(href = location.href) {
       if (result?.snapshot && result.error) history.replaceState(null, '', urlState.build(result.snapshot).href);
       return;
     }
+    if (intent.kind === 'report') {
+      apply(examples[0].document, null);
+      void libraryPanel?.opened(examples[0].document, { record: false });
+      feedback?.openViewer(intent.cid);
+      return;
+    }
     let doc;
     if (intent.kind === 'cid') doc = await store.load(intent.cid);
     else if (intent.kind === 'example') {
@@ -133,11 +139,12 @@ feedback = createFeedbackPanel({
   config, type, urlState, store, collector: diagnostics,
   getSnapshot: snapshot,
   getExtra: () => ({ loadRevision, theme: theme.value }),
-  appVersion: 'demo-0.6.0',
-  assistant: ai ? createFeedbackAssistant({ ai, config, type }) : null,
+  appVersion: 'demo-0.8.1',
+  assistant: ai ? createFeedbackAssistant({ ai, config, type }) : undefined,
   services,
   subethaTopic: 'feedback',
   shell,
+  autoOpenReport: false,
   onOpenDocument: doc => { ++loadRevision; hashbin.cancelLoad(); urlState.cancel(); apply(doc); history.replaceState(null, '', urlState.build(doc).href); },
 });
 const repair = element('button', 'Repair offline copy', { type: 'button', id: 'offline-repair' });

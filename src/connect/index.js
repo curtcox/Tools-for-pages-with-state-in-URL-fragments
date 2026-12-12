@@ -13,6 +13,7 @@ import { createPending } from './gated.js';
 import { createNotjustme } from './notjustme.js';
 import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
+import { registerServices } from '../core/runtime-context.js';
 
 export { validateServicesConfig, servicesDeployment, DBA_FRAME, DURABLE_DBA_FRAME, MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME, SERVICES, SHARED_HOSTS, isSharedHost } from './config.js';
 export { ServiceError } from './errors.js';
@@ -165,7 +166,9 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (typeof operation === 'string' && operation.startsWith('hashbin.') && hashbin) return hashbin.quote(operation, ...args);
       return Promise.reject(new ServiceError('invalid', 'Unknown or disabled paid operation.'));
     },
-    destroy() { destroyed = true; pending?.destroy(); frame.destroy(); },
+    destroy() { destroyed = true; pending?.destroy(); frame.destroy(); registerServices(null, document); },
   };
-  return Object.freeze(client);
+  const frozen = Object.freeze(client);
+  registerServices(frozen, document);
+  return frozen;
 }

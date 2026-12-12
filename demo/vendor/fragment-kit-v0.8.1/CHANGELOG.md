@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Under `prefers-reduced-motion`, `kit.css` turns transitions off (`transition: none`) instead of
+  shortening them to .01ms. The short duration started a transition on every style change of every
+  element, because `transition-property` defaults to `all`; Linux WebKit could leave those running
+  for seconds, keeping newly shown content (such as map popups) at `visibility: hidden`.
+  `transitionend` no longer fires under reduced motion. A contract test,
+  `testing/contract/reduced-motion.spec.js`, checks that no transition starts.
+
 ## 0.8.1 — 2026-12-08
 
 - `selfHostedSource` (and so `loadContent`) treats a relative `selfHosted` URL with no page to

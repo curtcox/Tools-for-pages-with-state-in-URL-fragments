@@ -1,5 +1,7 @@
 # Fragment Kit
 
+Follow the ecosystem principles in PRINCIPLES.md. Declared deviations are listed at the end.
+
 Work directly on main and commit often, in small, focused commits, unless asked to do
 otherwise. Do not create a feature branch or pull request unless asked.
 
@@ -25,3 +27,12 @@ cost before every paid call and set maxTokens. Manifests, suites and reports are
 data only; verify weight hashes on write/read and load only pinned kit engines.
 Show data destinations before consent; host access uses exact origin allowlists,
 per-app consent and budgets, with no silent connection fallback.
+
+## Deviations from PRINCIPLES.md
+
+Found while auditing the fleet (2026-12-09); this repository itself has not had a full audit.
+
+- **§3.3.4, §6.4** `hashbin.org` and `256t.us` are always allowed hosts (`src/core/config.js`), and
+  they are fixed as `HashBinStore`'s service and content bases (`src/hashbin/store.js`). An app or
+  fork therefore cannot point at another HashBin or 256t provider through configuration; several
+  apps' own deviations wait on this. Plan: add configuration for the service and content bases.

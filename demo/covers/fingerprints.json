@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "app.js": "0e00af92a097e7f54bba85499e104aecc735dfbec4608083968320786646af3c",
+    "app.js": "92084d39f4348e206a5895924ed6cca9c7d05807fb05a1db755a41221e0a21f3",
     "style.css": "356722f657ad94a2e5fb2b6c6b2ddc4571f3688235f2add1226aaec20d52c278",
     "config.js": "b78692e4d2ef8d16c7a645863ecaac8d84fc90863e6902e30cd6c5b313eef8e9",
     "examples.js": "12c62ea0d4bc301ef2863e62d84977bcd1ebe3b25a35a06e86cf3319b4a600da"
@@ -9,15 +9,15 @@
   "examples": {
     "welcome": {
       "document": "1c428091d6c1c4d2fa65224e0e9561a57509c0e9fd680270491cf498ab1abcfb",
-      "cover": "744b765ab65263d6f7aaf970b94f269df034cbb359b4ccc4aef6e1d6df60975b"
+      "cover": "ee62dd3f4c8bd21f15ca0a64a2afd8d71584a8ae4775fb68dad2d6603ebd5b1b"
     },
     "field-notes": {
       "document": "fe6dd330ef48570b2deca953944209431e64f1c27b877ab9d0f9ec84fee962d0",
-      "cover": "7dad1e2332607f85e80cdcfe8d1a59a9a0ce33f849b0dfa57d7b0c04e6f5d40d"
+      "cover": "14937b791c6aa913e93e94300ac39d4e2b942d3610aadb6c4f279672b518ea6d"
     },
     "unicode": {
       "document": "7aefd4ffb74014d91602fd8f8046ff99638cb79795a1081713b2f2f6db6290d3",
-      "cover": "8a134678b8a4377eed3170494ee7e289d609447688e6fa14b7b695921a1946eb"
+      "cover": "8c680d71bc62701d8a9fd372b54a199b29969bc8fbbdbb84369353abb7d47e8d"
     }
   }
 }

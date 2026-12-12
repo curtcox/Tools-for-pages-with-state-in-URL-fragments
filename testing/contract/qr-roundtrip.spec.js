@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { adapter, ready, expectSource, expectWrittenURL, sourceText } from './adapter.js';
+import { adapter, ready, expectSource, expectWrittenURL, sourceText, clickControl } from './adapter.js';
 
 test('generated QR image decodes and loads the linked note through the upload path', async ({ page }) => {
   await ready(page);
@@ -9,7 +9,7 @@ test('generated QR image decodes and loads the linked note through the upload pa
     const blob = await qrPng(encodeQr(href));
     return Array.from(new Uint8Array(await blob.arrayBuffer()));
   }, { href, kitURL: adapter.kitURL });
-  await page.locator(adapter.qr).click();
+  await clickControl(page, adapter.qr);
   await page.locator('#qr-image').setInputFiles({ name: 'note.png', mimeType: 'image/png', buffer: Buffer.from(image) });
   await expect(page.locator(adapter.qrDialog)).toBeHidden();
   await expectSource(page, sourceText('Scanned note ☕'));
@@ -34,7 +34,7 @@ test('camera permission is deferred, a fake camera frame decodes, and tracks sto
     HTMLMediaElement.prototype.play = async function() {};
     MediaStream.prototype.getTracks = () => [{ stop() { window.cameraStopped = true; } }];
   }, { href, kitURL: adapter.kitURL });
-  await page.locator(adapter.qr).click(); expect(await page.evaluate(() => window.cameraRequests)).toBe(0);
+  await clickControl(page, adapter.qr); expect(await page.evaluate(() => window.cameraRequests)).toBe(0);
   await page.locator('#qr-scan').click();
   await expectSource(page, sourceText('Camera note'));
   expect(await page.evaluate(() => window.cameraRequests)).toBe(1);
@@ -46,7 +46,7 @@ test('scanning arbitrary text never navigates', async ({ page }) => {
     const { encodeQr, qrPng } = await import(kitURL);
     return Array.from(new Uint8Array(await (await qrPng(encodeQr('javascript:alert(1)'))).arrayBuffer()));
   }, adapter.kitURL);
-  await page.locator(adapter.qr).click();
+  await clickControl(page, adapter.qr);
   await page.locator('#qr-image').setInputFiles({ name: 'text.png', mimeType: 'image/png', buffer: Buffer.from(image) });
   await expect(page.locator(adapter.qrDialog).getByRole('button', { name: 'Copy text', exact: true })).toBeVisible();
   await expect(page.locator('.fk-scanned')).toContainText('javascript:alert(1)');

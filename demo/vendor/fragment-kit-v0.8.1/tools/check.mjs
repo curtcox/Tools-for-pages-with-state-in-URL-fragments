@@ -14,6 +14,9 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
   await prepareJsQR(true);
   const omitted=withoutBrowserEngine?new Set((await verifyManifest(root,{withoutBrowserEngine:true})).optionalFiles):new Set();
   if (!appConfig && await fs.stat(path.join(root, 'demo')).catch(() => null)) {
+    const pkg = await readJSON(path.join(root, 'package.json'));
+    const { KIT_VERSION } = await import(new URL('file://' + path.join(root, 'src/core/version.js')).href);
+    if (KIT_VERSION !== pkg.version) throw new Error(`src/core/version.js (${KIT_VERSION}) differs from package.json (${pkg.version}).`);
     const current = await makeManifest(root);
     const recorded = await readJSON(path.join(root, 'manifest.json'));
     const consumer = await readJSON(path.join(root, `demo/vendor/fragment-kit-v${current.version}/manifest.json`));

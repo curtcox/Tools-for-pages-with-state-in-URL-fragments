@@ -1,11 +1,29 @@
 import { isCID } from '../core/cid.js';
 import { ReportError, formatReportMarkdown } from './schema.js';
+import { buildReportZip, reportZipFileName } from './zip.js';
+
+export { buildReportZip, reportZipFileName };
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 export function report256tUrl(cid) {
   if (!isCID(cid)) throw new ReportError('invalid', 'Invalid 256t CID.');
   return `https://256t.us/${cid}`;
+}
+
+/** Build a direct shareable app link that opens the built-in Report Viewer for a verified 256t report CID. */
+export function reportViewerUrl(cid, { baseUrl = globalThis.location?.href ?? '' } = {}) {
+  if (!isCID(cid)) throw new ReportError('invalid', 'Invalid 256t CID.');
+  if (typeof baseUrl !== 'string' || !baseUrl.trim()) throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
+  let url;
+  try { url = new URL(baseUrl); } catch { throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
+  }
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('report', cid);
+  return url.href;
 }
 
 export function reportFileName(report, cid = null) {
@@ -124,4 +142,125 @@ export async function copyReportJson(payload, { clipboard = globalThis.navigator
 export async function copyReportMarkdown(report, { cid = null, clipboard = globalThis.navigator?.clipboard } = {}) {
   if (!clipboard?.writeText) throw new ReportError('unsupported', 'Clipboard copy is unavailable in this browser.');
   await clipboard.writeText(formatReportMarkdown(report, { cid }));
+}
+
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+/** Render a safely escaped HTML summary of a report suitable for rich clipboard copy. */
+export function formatReportHtml(report, { cid = null, viewerUrl = null } = {}) {
+  const kindLabel = report.kind === 'feature' ? 'Feature Request' : 'Bug Report';
+  const parts = [`<h1>[${escapeHtml(kindLabel)}] ${escapeHtml(report.title || 'Untitled report')}</h1>`, '<ul>'];
+  if (cid && isCID(cid)) {
+    const href = report256tUrl(cid);
+    parts.push(`<li><strong>256t Report Bundle:</strong> <a href="${escapeHtml(href)}">${escapeHtml(href)}</a></li>`);
+  }
+  if (viewerUrl) {
+    parts.push(`<li><strong>Inspect in App:</strong> <a href="${escapeHtml(viewerUrl)}">${escapeHtml(viewerUrl)}</a></li>`);
+  }
+  if (report.app?.name || report.app?.slug) {
+    const appParts = [report.app.name || report.app.slug, report.app.appVersion ? `app ${report.app.appVersion}` : '', report.app.kitVersion ? `fragment-kit ${report.app.kitVersion}` : ''].filter(Boolean);
+    parts.push(`<li><strong>App:</strong> ${escapeHtml(appParts.join(' · '))}</li>`);
+  }
+  parts.push(`<li><strong>Created:</strong> ${escapeHtml(report.createdAt)}</li>`);
+  if (report.screenshots?.length) parts.push(`<li><strong>Screenshots:</strong> ${report.screenshots.length}</li>`);
+  if (report.logs?.length) parts.push(`<li><strong>Console/Error logs:</strong> ${report.logs.length} entries</li>`);
+  parts.push('</ul>');
+  if (report.summary) parts.push(`<h2>Summary</h2><p>${escapeHtml(report.summary)}</p>`);
+  if (report.notes) parts.push(`<h2>Notes</h2><pre>${escapeHtml(report.notes)}</pre>`);
+  if (report.details && Object.keys(report.details).length) {
+    parts.push('<h2>Details</h2>');
+    for (const [k, v] of Object.entries(report.details)) {
+      if (v) parts.push(`<p><strong>${escapeHtml(k)}:</strong> ${escapeHtml(v)}</p>`);
+    }
+  }
+  return parts.join('\n');
+}
+
+/** Copy both escaped HTML and plain Markdown to the clipboard (falls back to plain Markdown). */
+export async function copyReportRich(report, {
+  cid = null,
+  viewerUrl = null,
+  clipboard = globalThis.navigator?.clipboard,
+  ClipboardItem: ItemCtor = globalThis.ClipboardItem,
+} = {}) {
+  const markdown = formatReportMarkdown(report, { cid });
+  if (clipboard?.write && typeof ItemCtor === 'function') {
+    const html = formatReportHtml(report, { cid, viewerUrl });
+    try {
+      await clipboard.write([new ItemCtor({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([markdown], { type: 'text/plain' }),
+      })]);
+      return { mode: 'rich' };
+    } catch { /* fall back to plain text below */ }
+  }
+  if (!clipboard?.writeText) throw new ReportError('unsupported', 'Clipboard copy is unavailable in this browser.');
+  await clipboard.writeText(markdown);
+  return { mode: 'text' };
+}
+
+/** Copy report Markdown and open GitHub Gist in a new tab with no credentials held on this origin. */
+export async function openGitHubGist(report, {
+  cid = null,
+  clipboard = globalThis.navigator?.clipboard,
+  window: win = globalThis.window,
+} = {}) {
+  let copied = false;
+  if (clipboard?.writeText) {
+    try {
+      await clipboard.writeText(formatReportMarkdown(report, { cid }));
+      copied = true;
+    } catch { /* best-effort copy */ }
+  }
+  win?.open?.('https://gist.github.com/', '_blank', 'noopener,noreferrer');
+  return { copied, url: 'https://gist.github.com/' };
+}
+
+/**
+ * Submit a report bundle to an app-configured HTTPS intake webhook (or HTTP loopback for dev).
+ * Never sends browser credentials or secret headers, and never echoes response bodies on error.
+ */
+export async function submitReportWebhook(urlInput, {
+  report,
+  cid = null,
+  headers = {},
+  fetchSource = (...args) => globalThis.fetch(...args),
+  signal,
+} = {}) {
+  let url;
+  try { url = new URL(urlInput); } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
+  if (url.username || url.password || url.hash || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+    throw new ReportError('invalid', 'Report endpoint must be HTTPS (or HTTP loopback for development) with no credentials or fragment.');
+  }
+  const safeHeaders = { 'Content-Type': 'application/json' };
+  for (const [k, v] of Object.entries(headers ?? {})) {
+    if (typeof v !== 'string' || !/^[A-Za-z0-9-]+$/.test(k)) throw new ReportError('invalid', 'Invalid webhook header.');
+    if (/^(?:authorization|cookie|set-cookie|x-api-key|proxy-authorization)$/i.test(k)) throw new ReportError('invalid', 'Webhook headers must not carry credentials.');
+    safeHeaders[k] = v;
+  }
+  const body = JSON.stringify({
+    format: 'fragment-kit-report-submission',
+    version: 1,
+    cid: cid && isCID(cid) ? cid : null,
+    url: cid && isCID(cid) ? report256tUrl(cid) : null,
+    report,
+    markdown: formatReportMarkdown(report, { cid }),
+  });
+  const response = await fetchSource(url.href, {
+    method: 'POST',
+    headers: safeHeaders,
+    body,
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal,
+  });
+  if (!response.ok) throw new ReportError('network', `Report endpoint rejected submission (HTTP ${response.status}).`);
+  return { ok: true, status: response.status, origin: url.origin };
 }

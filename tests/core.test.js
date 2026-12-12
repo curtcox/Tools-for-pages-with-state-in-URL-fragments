@@ -93,10 +93,13 @@ test('URL precedence, legacy readers, settings, scrubbing, canonical round trips
   assert.equal(kit.parse(config.recoveryOrigin + '?doc=bad&example=x#' + cid).kind, 'cid');
   assert.equal(kit.parse(config.recoveryOrigin + '?doc=bad#hashbin_publish=x').kind, 'publish');
   assert.equal(kit.parse(config.recoveryOrigin + '?doc=bad#plain').doc.src, 'plain');
+  assert.equal(kit.parse(config.recoveryOrigin + '?report=' + cid).kind, 'report');
+  assert.equal(kit.parse(config.recoveryOrigin + '?report=' + cid).cid, cid);
+  assert.equal(new URL(kit.build(doc, { url: config.recoveryOrigin + '?report=' + cid }).href).searchParams.has('report'), false);
   assert.equal(kit.parse(config.recoveryOrigin + '?example=x').id, 'x');
   assert.equal(kit.parse(config.recoveryOrigin).kind, 'none');
   assert.equal(kit.parse(config.recoveryOrigin + '?w=640&compressed=' + compress('x')).settings.w, '640');
-  for (const suffix of ['#v2.abc', '#v1.invalid!', '#%FF', '?doc=invalid!']) assert.throws(() => kit.parse(config.recoveryOrigin + suffix));
+  for (const suffix of ['#v2.abc', '#v1.invalid!', '#%FF', '?doc=invalid!', '?report=not-a-cid']) assert.throws(() => kit.parse(config.recoveryOrigin + suffix));
   const custom = createUrlState({ config, type, legacyReaders: [(url, { decompress }) => url.hash.startsWith('#custom=') ? { src: decompress(url.hash.slice(8)) } : null] });
   assert.equal(custom.parse(config.recoveryOrigin + '#custom=' + compress('yes')).doc.src, 'yes');
 });

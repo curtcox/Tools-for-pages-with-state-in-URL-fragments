@@ -1,10 +1,22 @@
 import { createDialog, element, download } from '../ui/dialog.js';
 import { createDocuments } from '../core/envelope.js';
-import { REPORT_LIMITS, normalizeReport, serializeReport, reportSizeBreakdown } from './schema.js';
-import { collectEnvironment, processScreenshotBlob, captureDisplayScreenshot, captureAppScreenshot } from './collector.js';
+import { isCID } from '../core/cid.js';
 import {
-  report256tUrl, reportFileName, githubIssueUrl, mailtoUrl,
+  getRuntimeContext,
+  onRuntimeChange,
+  ensureRuntimeCollector,
+  registerCollector,
+  registerFeedbackPanel,
+  unregisterFeedbackPanel,
+} from '../core/runtime-context.js';
+import { REPORT_LIMITS, normalizeReport, serializeReport, reportSizeBreakdown } from './schema.js';
+import { collectEnvironment, collectAsyncEnvironment, processScreenshotBlob, captureDisplayScreenshot, captureAppScreenshot } from './collector.js';
+import { createPasteFeedbackAssistant } from './ai-handoff.js';
+import { openScreenshotAnnotator } from './annotate.js';
+import {
+  report256tUrl, reportViewerUrl, reportFileName, buildReportZip, githubIssueUrl, mailtoUrl,
   quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
+  copyReportRich, openGitHubGist, submitReportWebhook,
 } from './export.js';
 import { createQrSequencePlayer } from './qr-player.js';
 import { createReportViewer } from './viewer.js';
@@ -13,13 +25,16 @@ const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${
 
 /**
  * Standard Feedback / Bug Report & Feature Request panel for any Fragment Kit app.
- * Collects version info, environment, console/error logs, screenshots, optional document snapshot,
- * user notes, and optional AI assistance (passed in via the opt-in AI entry point), and exports
- * identical CID-verified bundles to 256t/HashBin, copy/paste, visible QR code sequences, GitHub Issues,
- * local file, Web Share, mailto:, and optional Subetha notifications.
+ * Collects version info, environment, console/error/network logs, screenshots (with
+ * built-in blackout/blur/highlight annotation), optional document snapshot, user notes,
+ * and AI assistance (auto-wired to live createAi() when present, or zero-network
+ * copy-prompt / paste-JSON handoff otherwise). Exports identical CID-verified bundles
+ * to 256t/HashBin, copy/paste (Markdown, rich HTML, JSON), visible QR code sequences,
+ * unpacked ZIP archive, local JSON file, GitHub Issues & Gist, Web Share, mailto:,
+ * optional Subetha notifications, and optional HTTPS intake webhooks.
  */
 export function createFeedbackPanel({
-  config,
+  config = null,
   type = null,
   urlState = null,
   store = null,
@@ -31,25 +46,79 @@ export function createFeedbackPanel({
   appVersion = null,
   kitVersion = null,
   offlineStatus = null,
-  assistant = null,
+  assistant = undefined,
   services = null,
-  subethaTopic = 'feedback',
-  supportEmail = '',
+  subethaTopic = null,
+  supportEmail = null,
+  webhookUrl = null,
+  webhookHeaders = null,
   shell = null,
   container = null,
   onOpenDocument = null,
   scanner = null,
+  autoOpenReport = true,
+  isDefault = false,
   fetchSource = (...args) => globalThis.fetch(...args),
   document: doc = globalThis.document,
   window: win = globalThis.window,
   navigator: nav = globalThis.navigator,
 } = {}) {
+  const ctx = () => getRuntimeContext(doc);
+  const getConfig = () => config ?? ctx().config ?? {};
+  const getType = () => type ?? ctx().type ?? null;
+  const getUrlState = () => urlState ?? ctx().urlState ?? ctx().hashbinPanel?.urlState ?? null;
+  const getStore = () => store ?? ctx().store ?? ctx().hashbinPanel?.store ?? null;
+  const getSnapshotFn = () => getSnapshot ?? ctx().hashbinPanel?.getSnapshot ?? null;
+  const getOpenDocumentFn = () => onOpenDocument ?? (ctx().hashbinPanel?.onLoad ? (d => ctx().hashbinPanel.onLoad(d, null)) : null);
+  const getServices = () => services ?? ctx().services ?? null;
+  const getCollector = () => {
+    if (collector) return collector;
+    return ctx().collector ?? ensureRuntimeCollector(doc, getConfig());
+  };
+  const getOfflineStatus = () => {
+    if (typeof offlineStatus === 'function') return offlineStatus();
+    if (typeof offlineStatus === 'boolean') return offlineStatus;
+    return ctx().offlineReady;
+  };
+  const getSubethaTopic = () => subethaTopic ?? getConfig()?.feedback?.subethaTopic ?? 'feedback';
+  const getSupportEmail = () => supportEmail ?? getConfig()?.feedback?.supportEmail ?? '';
+  const getWebhookUrl = () => webhookUrl ?? getConfig()?.feedback?.webhookUrl ?? '';
+  const getWebhookHeaders = () => webhookHeaders ?? getConfig()?.feedback?.webhookHeaders ?? {};
+
+  if (collector) registerCollector(collector, doc);
+  else ensureRuntimeCollector(doc, getConfig());
+
+  let pasteAssistant = null;
+  let customAssistant = assistant === false ? false : (assistant ?? null);
+  function getAssistant() {
+    if (customAssistant === false) return null;
+    if (customAssistant) return customAssistant;
+    if (ctx().aiAssistant) return ctx().aiAssistant;
+    pasteAssistant ??= createPasteFeedbackAssistant({ config: getConfig(), type: getType() });
+    return pasteAssistant;
+  }
+
   const host = container ?? shell?.drawer?.body ?? doc?.body;
   const button = element('button', 'Report bug / Feature', { type: 'button', id: 'feedback-open' }, doc);
   host?.append(button);
 
   const viewer = createReportViewer({
-    config, type, store, scanner, getSnapshot, onOpenDocument, fetchSource, document: doc, navigator: nav,
+    config: getConfig(),
+    type: getType(),
+    store: getStore(),
+    scanner,
+    getSnapshot: getSnapshotFn(),
+    onOpenDocument: getOpenDocumentFn(),
+    resolveContext: () => ({
+      config: getConfig(),
+      type: getType(),
+      store: getStore(),
+      getSnapshot: getSnapshotFn(),
+      onOpenDocument: getOpenDocumentFn(),
+    }),
+    fetchSource,
+    document: doc,
+    navigator: nav,
   });
 
   let screenshots = [];
@@ -62,19 +131,22 @@ export function createFeedbackPanel({
   let aiModels = [];
   let aiBusy = false;
   let armedPublish = null;
+  let armedWebhook = null;
   let publishing = false;
   let publishedCid = null;
   let pendingSubethaQuote = null;
   let qrPlayer = null;
   let qrOpen = false;
   let refreshRevision = 0;
+  let latestStorageEstimate = null;
+  let lastHandledPublishedCid = null;
 
   const ui = createDialog('Report bug or request feature', {
     id: 'feedback-dialog',
     document: doc,
     onClose: () => {
       qrPlayer?.stop();
-      assistant?.cancel?.();
+      getAssistant()?.cancel?.();
       disarmPublish();
       pendingSubethaQuote = null;
     },
@@ -111,14 +183,15 @@ export function createFeedbackPanel({
   const sizeLine = element('p', '', { className: 'fk-entry-meta', id: 'feedback-size' }, doc);
 
   const includeDocCheckbox = element('input', null, { type: 'checkbox', id: 'feedback-include-doc' }, doc);
-  includeDocCheckbox.checked = Boolean(getSnapshot);
+  let docCheckboxTouched = false;
+  includeDocCheckbox.checked = Boolean(getSnapshotFn());
   const includeDocLabel = element('label', null, {}, doc);
   includeDocLabel.append(includeDocCheckbox, doc.createTextNode('Include current document snapshot'));
-  if (!getSnapshot) includeDocLabel.hidden = true;
+  includeDocLabel.hidden = !getSnapshotFn();
 
   const logRow = element('div', null, { className: 'fk-feedback-row' }, doc);
   const logFilter = element('select', null, { id: 'feedback-log-filter', 'aria-label': 'Console logs to include' }, doc);
-  for (const [val, text] of [['all', 'All captured logs'], ['errors', 'Errors & warnings only'], ['none', 'No console logs']]) {
+  for (const [val, text] of [['all', 'All captured logs'], ['errors', 'Errors, warnings & network failures'], ['none', 'No console logs']]) {
     logFilter.append(element('option', text, { value: val }, doc));
   }
   const resetLogsBtn = element('button', 'Reset logs', { type: 'button', id: 'feedback-logs-reset' }, doc);
@@ -143,23 +216,23 @@ export function createFeedbackPanel({
   const shotAppBtn = element('button', 'Capture app view', { type: 'button', id: 'feedback-shot-app' }, doc);
   shotAppBtn.hidden = typeof captureScreenshot !== 'function';
   shotBar.append(shotUploadLabel, shotScreenBtn, shotAppBtn);
-  const shotHint = element('p', 'Tip: paste (Ctrl/Cmd+V) or drag-and-drop screenshots anywhere in this dialog.', { className: 'fk-entry-meta' }, doc);
+  const shotHint = element('p', 'Tip: paste (Ctrl/Cmd+V) or drag-and-drop screenshots here. Use Annotate / Redact to black out sensitive info.', { className: 'fk-entry-meta' }, doc);
   const shotList = element('div', null, { className: 'fk-screenshot-list', id: 'feedback-shots' }, doc);
 
   contextSection.append(sizeLine, includeDocLabel, logRow, logsDisclosure, envDisclosure, shotBar, shotHint, shotList);
 
-  // 3. Optional AI Assistant section (only rendered when opt-in assistant is supplied)
+  // 3. AI Assistant section (live AI when createAi() is active, or zero-network paste handoff by default)
   const aiSection = element('div', null, { className: 'fk-feedback-section fk-feedback-ai' }, doc);
-  let aiPicker, aiDestination, aiCostInput, aiConsentCheckbox, aiPromptDetails, aiPromptPre;
+  let aiPicker, aiDestination, aiCostInput, aiConsentLabel, aiConsentCheckbox, aiPromptDetails, aiPromptPre;
   let aiPasteBox, aiCopyPromptBtn, aiReplyInput, aiReviewPasteBtn;
   let aiAnalyzeBtn, aiOptimizeBtn, aiCancelBtn, aiUndoBtn, aiStatus, aiQaArea, aiProposalArea;
-  if (assistant) {
+  if (customAssistant !== false) {
     aiSection.append(element('h3', 'AI report assistant (optional)', {}, doc));
     aiPicker = element('select', null, { id: 'feedback-ai-model', 'aria-label': 'AI model for report assistant' }, doc);
     aiDestination = element('p', '', { className: 'fk-ai-destination' }, doc);
     aiCostInput = element('input', null, { type: 'number', min: '0', step: '0.01', value: '0', 'aria-label': 'Maximum cost for unknown price (USD)' }, doc);
     aiCostInput.hidden = true;
-    const aiConsentLabel = element('label', '', {}, doc);
+    aiConsentLabel = element('label', '', {}, doc);
     aiConsentCheckbox = element('input', null, { type: 'checkbox', id: 'feedback-ai-consent', 'aria-label': 'Allow sending redacted report text to AI' }, doc);
     aiConsentLabel.append(aiConsentCheckbox, doc.createTextNode(' Allow sending redacted report text (no raw screenshot bytes) to the destination above.'));
     aiPromptDetails = element('details', null, {}, doc);
@@ -195,24 +268,26 @@ export function createFeedbackPanel({
 
   const exportButtons = element('div', null, { className: 'fk-feedback-row' }, doc);
   const publishBtn = element('button', 'Save to HashBin (256t)', { type: 'button', id: 'feedback-publish' }, doc);
-  if (!store?.clientId) {
-    publishBtn.disabled = true;
-    publishBtn.title = 'HashBin saving needs a registered client ID.';
-  }
   const copyMdBtn = element('button', 'Copy Markdown', { type: 'button', id: 'feedback-copy-md' }, doc);
+  const copyRichBtn = element('button', 'Copy rich summary', { type: 'button', id: 'feedback-copy-rich' }, doc);
   const copyJsonBtn = element('button', 'Copy JSON', { type: 'button', id: 'feedback-copy-json' }, doc);
   const qrToggleBtn = element('button', 'QR code sequence', { type: 'button', id: 'feedback-qr-toggle' }, doc);
-  const ghBtn = element('button', 'Open GitHub Issue ↗', { type: 'button', id: 'feedback-github' }, doc);
-  if (!config?.repo) ghBtn.hidden = true;
+  const downloadZipBtn = element('button', 'Download ZIP', { type: 'button', id: 'feedback-download-zip' }, doc);
   const downloadBtn = element('button', 'Download JSON', { type: 'button', id: 'feedback-download' }, doc);
+  const ghBtn = element('button', 'Open GitHub Issue ↗', { type: 'button', id: 'feedback-github' }, doc);
+  const gistBtn = element('button', 'Open GitHub Gist ↗', { type: 'button', id: 'feedback-gist' }, doc);
   const webShareBtn = element('button', 'Share…', { type: 'button', id: 'feedback-webshare' }, doc);
   webShareBtn.hidden = typeof nav?.share !== 'function';
   const mailtoBtn = element('button', 'Email (mailto:)', { type: 'button', id: 'feedback-mailto' }, doc);
   const subethaBtn = element('button', 'Send via Subetha', { type: 'button', id: 'feedback-subetha' }, doc);
-  subethaBtn.hidden = !(services?.available && services?.subetha);
+  const webhookBtn = element('button', 'Send to endpoint', { type: 'button', id: 'feedback-webhook' }, doc);
   const viewerBtn = element('button', 'Inspect / Receive report…', { type: 'button', id: 'feedback-open-viewer' }, doc);
 
-  exportButtons.append(publishBtn, copyMdBtn, copyJsonBtn, qrToggleBtn, ghBtn, downloadBtn, webShareBtn, mailtoBtn, subethaBtn, viewerBtn);
+  exportButtons.append(
+    publishBtn, copyMdBtn, copyRichBtn, copyJsonBtn, qrToggleBtn,
+    downloadZipBtn, downloadBtn, ghBtn, gistBtn, webShareBtn, mailtoBtn,
+    subethaBtn, webhookBtn, viewerBtn
+  );
 
   const qrArea = element('div', null, { className: 'fk-feedback-qr-area', id: 'feedback-qr-area' }, doc);
   qrArea.hidden = true;
@@ -225,6 +300,26 @@ export function createFeedbackPanel({
   exportSection.append(exportButtons, publishedEl, statusEl, qrArea);
   ui.body.append(formSection, contextSection, aiSection, exportSection);
 
+  function syncCapabilities() {
+    const liveStore = getStore();
+    if (!armedPublish && !publishing) {
+      publishBtn.disabled = !liveStore?.clientId;
+      publishBtn.title = liveStore?.clientId ? '' : 'HashBin saving needs a registered client ID.';
+    }
+    const hasSnap = Boolean(getSnapshotFn());
+    includeDocLabel.hidden = !hasSnap;
+    if (hasSnap && !docCheckboxTouched) includeDocCheckbox.checked = true;
+    ghBtn.hidden = !getConfig()?.repo;
+    const liveServices = getServices();
+    subethaBtn.hidden = !(liveServices?.available && liveServices?.subetha);
+    const hook = getWebhookUrl();
+    webhookBtn.hidden = !hook;
+    if (hook && !armedWebhook) {
+      try { webhookBtn.title = `Send report to ${new URL(hook).origin}`; } catch { webhookBtn.title = ''; }
+    }
+  }
+  syncCapabilities();
+
   function currentKind() { return featRadio.checked ? 'feature' : 'bug'; }
 
   function updateDetailVisibility() {
@@ -235,11 +330,12 @@ export function createFeedbackPanel({
 
   function currentLogs() {
     if (customLogs !== null) return customLogs;
-    if (!collector) return [];
+    const activeCollector = getCollector();
+    if (!activeCollector) return [];
     const mode = logFilter.value;
     if (mode === 'none') return [];
-    if (mode === 'errors') return collector.entries({ levels: ['error', 'warn', 'exception', 'rejection'] });
-    return collector.entries();
+    if (mode === 'errors') return activeCollector.entries({ levels: ['error', 'warn', 'exception', 'rejection', 'network'] });
+    return activeCollector.entries();
   }
 
   function currentAnswers() {
@@ -257,20 +353,30 @@ export function createFeedbackPanel({
   }
 
   function buildDraft() {
+    const cfg = getConfig();
+    const liveType = getType();
+    const liveUrlState = getUrlState();
+    const snapFn = getSnapshotFn();
+    const activeCollector = getCollector();
     const { app, environment } = collectEnvironment({
-      config, appVersion, kitVersion,
-      offlineStatus: typeof offlineStatus === 'function' ? offlineStatus() : offlineStatus,
+      config: cfg,
+      appVersion,
+      kitVersion,
+      offlineStatus: getOfflineStatus(),
+      storageEstimate: latestStorageEstimate,
       href: win?.location?.href ?? '',
-      document: doc, window: win, navigator: nav,
+      document: doc,
+      window: win,
+      navigator: nav,
     });
     let documentBlock = { included: false };
-    if (includeDocCheckbox.checked && getSnapshot) {
+    if (includeDocCheckbox.checked && snapFn) {
       try {
-        const snap = getSnapshot();
-        const docs = type ? createDocuments(type, config?.maxBytes) : null;
+        const snap = snapFn();
+        const docs = liveType ? createDocuments(liveType, cfg?.maxBytes) : null;
         const envelope = docs ? docs.serialize(snap) : JSON.stringify(snap);
         const docCid = getDocumentCid?.() ?? null;
-        const link = urlState ? urlState.build(snap).href : null;
+        const link = liveUrlState ? liveUrlState.build(snap).href : null;
         documentBlock = {
           included: true,
           envelope,
@@ -294,7 +400,7 @@ export function createFeedbackPanel({
       if (useCaseInput.value.trim()) details.useCase = useCaseInput.value.trim();
       if (criteriaInput.value.trim()) details.acceptanceCriteria = criteriaInput.value.trim();
     }
-    const collectorRedactions = logFilter.value !== 'none' && collector?.redactions ? collector.redactions() : null;
+    const collectorRedactions = logFilter.value !== 'none' && activeCollector?.redactions ? activeCollector.redactions() : null;
     return normalizeReport({
       kind: currentKind(),
       title: titleInput.value.trim(),
@@ -309,17 +415,18 @@ export function createFeedbackPanel({
       qa: currentAnswers(),
       ...(collectorRedactions?.count ? { redactions: collectorRedactions } : {}),
       ...(extra !== undefined ? { extra } : {}),
-    }, { maxBytes: config?.maxBytes, redact: true });
+    }, { maxBytes: cfg?.maxBytes, redact: true });
   }
 
   function disarmPublish() {
     armedPublish = null;
+    armedWebhook = null;
     pendingSubethaQuote = null;
-    if (store?.clientId) {
-      publishBtn.textContent = 'Save to HashBin (256t)';
-      publishBtn.disabled = false;
-    }
+    const liveStore = getStore();
+    publishBtn.textContent = 'Save to HashBin (256t)';
+    publishBtn.disabled = !liveStore?.clientId;
     if (!subethaBtn.hidden) subethaBtn.textContent = 'Send via Subetha';
+    if (!webhookBtn.hidden) webhookBtn.textContent = 'Send to endpoint';
   }
 
   function renderPublished(cidValue) {
@@ -331,6 +438,15 @@ export function createFeedbackPanel({
     const copy = element('button', 'Copy 256t link', { type: 'button' }, doc);
     copy.onclick = () => nav?.clipboard?.writeText(url).then(() => { statusEl.textContent = '256t link copied.'; }, e => { statusEl.textContent = e.message; });
     publishedEl.append(element('strong', 'Saved to 256t: ', {}, doc), link, copy);
+    const baseHref = win?.location?.href || getConfig()?.canonicalOrigin || '';
+    if (baseHref) {
+      try {
+        const viewerHref = reportViewerUrl(cidValue, { baseUrl: baseHref });
+        const copyViewer = element('button', 'Copy viewer link', { type: 'button', id: 'feedback-copy-viewer-link' }, doc);
+        copyViewer.onclick = () => nav?.clipboard?.writeText(viewerHref).then(() => { statusEl.textContent = 'App report-viewer link copied.'; }, e => { statusEl.textContent = e.message; });
+        publishedEl.append(copyViewer);
+      } catch { /* ignore non-http base */ }
+    }
   }
 
   function renderScreenshots() {
@@ -341,9 +457,25 @@ export function createFeedbackPanel({
       const caption = element('input', null, { type: 'text', value: shot.caption ?? '', placeholder: 'Optional caption', 'aria-label': `Caption for ${shot.name}` }, doc);
       caption.oninput = () => { screenshots[idx].caption = caption.value; changed(); };
       const meta = element('p', `${shot.name}${shot.width && shot.height ? ` · ${shot.width}×${shot.height}` : ''} · ${formatBytes(shot.bytes)}`, { className: 'fk-entry-meta' }, doc);
+      const actions = element('div', null, { className: 'fk-entry-actions' }, doc);
+      const annotateBtn = element('button', 'Annotate / Redact', { type: 'button', className: 'fk-screenshot-annotate' }, doc);
+      annotateBtn.onclick = () => {
+        try {
+          openScreenshotAnnotator(screenshots[idx], {
+            document: doc,
+            onSave: updated => {
+              screenshots[idx] = updated;
+              renderScreenshots();
+              changed();
+              statusEl.textContent = `Updated ${updated.name} (${formatBytes(updated.bytes)}).`;
+            },
+          });
+        } catch (error) { statusEl.textContent = error.message; }
+      };
       const remove = element('button', 'Remove', { type: 'button' }, doc);
       remove.onclick = () => { screenshots.splice(idx, 1); renderScreenshots(); changed(); };
-      card.append(img, meta, caption, remove);
+      actions.append(annotateBtn, remove);
+      card.append(img, meta, caption, actions);
       shotList.append(card);
     });
   }
@@ -377,14 +509,15 @@ export function createFeedbackPanel({
     publishedCid = null;
     publishedEl.replaceChildren();
     refreshPreview();
-    if (assistant) refreshAiDestination();
+    if (getAssistant()) refreshAiDestination();
   }
 
   async function refreshQr() {
+    const cfg = getConfig();
     if (!qrPlayer) {
       qrPlayer = createQrSequencePlayer({
         container: qrPlayerHost,
-        slug: config?.slug || 'report',
+        slug: cfg?.slug || 'report',
         onPresetChange: () => { void refreshQr(); },
         document: doc,
         window: win,
@@ -394,7 +527,7 @@ export function createFeedbackPanel({
     try {
       const draft = buildDraft();
       const omitScreenshots = !qrIncludeShots.checked;
-      const { payload } = await serializeReport(draft, { maxBytes: config?.maxBytes, omitScreenshots, redact: true });
+      const { payload } = await serializeReport(draft, { maxBytes: cfg?.maxBytes, omitScreenshots, redact: true });
       if (current !== refreshRevision) return;
       await qrPlayer.setPayload(payload, { preset: qrPlayer.presetSelect.value, autoPlay: true });
     } catch (error) {
@@ -422,7 +555,7 @@ export function createFeedbackPanel({
   // Event wiring for form & context controls
   for (const input of [bugRadio, featRadio]) input.onchange = () => { updateDetailVisibility(); changed(); };
   for (const input of [titleInput, summaryInput, notesInput, stepsInput, expectedInput, actualInput, useCaseInput, criteriaInput]) input.oninput = changed;
-  includeDocCheckbox.onchange = changed;
+  includeDocCheckbox.onchange = () => { docCheckboxTouched = true; changed(); };
   logFilter.onchange = () => { customLogs = null; changed(); };
   resetLogsBtn.onclick = () => { customLogs = null; changed(); };
 
@@ -467,13 +600,14 @@ export function createFeedbackPanel({
     if (imgs.length) void addImageFiles(imgs);
   });
 
-  // Optional AI assistant wiring
+  // AI assistant wiring (live createAi() or zero-network paste handoff)
   const selectedAiModel = () => aiModels.find(m => m.ref === aiPicker?.value) ?? null;
 
   async function refreshAiModels() {
-    if (!assistant) return;
+    const active = getAssistant();
+    if (!active || !aiPicker) return;
     const prev = aiPicker.value;
-    aiModels = await assistant.ai.models({ capability: 'generate' });
+    aiModels = await active.ai.models({ capability: 'generate' });
     aiPicker.replaceChildren();
     for (const model of aiModels) {
       aiPicker.append(element('option', `${model.name ?? model.ref}${model.pinned ? '' : ' (unpinned)'}`, { value: model.ref }, doc));
@@ -483,12 +617,19 @@ export function createFeedbackPanel({
   }
 
   function refreshAiDestination() {
-    if (!assistant) return;
+    const active = getAssistant();
+    if (!active || !aiPicker) return;
     const model = selectedAiModel();
+    const isPaste = Boolean(model?.ref?.startsWith('paste:')) || active.mode === 'paste';
     aiConsentCheckbox.checked = false;
-    aiCostInput.hidden = Boolean(model?.prices);
-    aiPasteBox.hidden = !aiPicker.value.startsWith('paste:');
-    aiDestination.textContent = model ? `${model.destination} · review and consent before sending.` : 'Choose an enabled AI model.';
+    aiConsentLabel.hidden = isPaste;
+    aiCostInput.hidden = isPaste || Boolean(model?.prices);
+    aiPasteBox.hidden = !isPaste;
+    aiDestination.textContent = model
+      ? isPaste
+        ? `${model.destination}. No network requests or API keys are used.`
+        : `${model.destination} · review and consent before sending.`
+      : 'Choose an enabled AI model.';
   }
 
   function renderAnalysis(analysis) {
@@ -573,18 +714,19 @@ export function createFeedbackPanel({
     aiProposalArea.append(card);
   }
 
-  if (assistant) {
+  if (customAssistant !== false) {
     aiPicker.onchange = refreshAiDestination;
     async function runAiAction(kind) {
-      if (aiBusy) return;
+      const active = getAssistant();
+      if (aiBusy || !active) return;
       const model = selectedAiModel();
       if (!model) { aiStatus.textContent = 'Choose an enabled AI model first.'; return; }
       const draft = buildDraft();
-      if (model.ref.startsWith('paste:')) {
+      if (model.ref.startsWith('paste:') || active.mode === 'paste') {
         try {
           aiSession = kind === 'analyze'
-            ? await assistant.prepareAnalysis(draft)
-            : await assistant.prepareOptimization(draft, currentAnswers());
+            ? await active.prepareAnalysis(draft)
+            : await active.prepareOptimization(draft, currentAnswers());
           aiPromptPre.textContent = aiSession.prompt;
           aiStatus.textContent = `Prompt ready (${formatBytes(new TextEncoder().encode(aiSession.prompt).byteLength)}). Copy it, run in your chat, and paste the JSON reply below.`;
         } catch (error) { aiStatus.textContent = error.message; }
@@ -599,19 +741,19 @@ export function createFeedbackPanel({
       aiCancelBtn.hidden = false;
       aiStatus.textContent = kind === 'analyze' ? 'Analyzing report completeness…' : 'Optimizing and pruning report…';
       try {
-        assistant.ai.consent(model.destination, true);
+        active.ai.consent(model.destination, true);
         const opts = {
           report: draft,
           model: model.ref,
           ...(model.prices ? {} : { confirmedCost: Number(aiCostInput.value) }),
         };
         if (kind === 'analyze') {
-          const res = await assistant.analyze(opts);
+          const res = await active.analyze(opts);
           aiPromptPre.textContent = res.session.prompt;
           renderAnalysis(res);
           aiStatus.textContent = 'Completeness check ready. Answer any helpful questions, then optionally Optimize & prune.';
         } else {
-          const res = await assistant.optimize({ ...opts, answers: currentAnswers() });
+          const res = await active.optimize({ ...opts, answers: currentAnswers() });
           aiPromptPre.textContent = res.session.prompt;
           renderProposal(res);
           aiStatus.textContent = 'Optimization ready. Review changes before applying.';
@@ -627,7 +769,7 @@ export function createFeedbackPanel({
 
     aiAnalyzeBtn.onclick = () => { void runAiAction('analyze'); };
     aiOptimizeBtn.onclick = () => { void runAiAction('optimize'); };
-    aiCancelBtn.onclick = () => { assistant.cancel(); aiStatus.textContent = 'AI request cancelled.'; };
+    aiCancelBtn.onclick = () => { getAssistant()?.cancel?.(); aiStatus.textContent = 'AI request cancelled.'; };
     aiCopyPromptBtn.onclick = async () => {
       if (!aiSession) { aiStatus.textContent = 'Click Check completeness or Optimize & prune first to prepare a prompt.'; return; }
       try {
@@ -636,13 +778,14 @@ export function createFeedbackPanel({
       } catch (error) { aiStatus.textContent = error.message; }
     };
     aiReviewPasteBtn.onclick = () => {
-      if (!aiSession) { aiStatus.textContent = 'Prepare a prompt first.'; return; }
+      const active = getAssistant();
+      if (!aiSession || !active) { aiStatus.textContent = 'Prepare a prompt first.'; return; }
       try {
         if (aiSession.kind === 'analyze') {
-          renderAnalysis(assistant.reviewAnalysis(aiSession, aiReplyInput.value));
+          renderAnalysis(active.reviewAnalysis(aiSession, aiReplyInput.value));
           aiStatus.textContent = 'Pasted analysis reviewed.';
         } else {
-          renderProposal(assistant.reviewOptimization(aiSession, aiReplyInput.value));
+          renderProposal(active.reviewOptimization(aiSession, aiReplyInput.value));
           aiStatus.textContent = 'Pasted optimization reviewed. Apply explicitly if it looks good.';
         }
       } catch (error) { aiStatus.textContent = error.message; }
@@ -664,11 +807,13 @@ export function createFeedbackPanel({
 
   // Export button handlers
   publishBtn.onclick = () => {
-    if (publishing || !store?.clientId) return;
+    const liveStore = getStore();
+    if (publishing || !liveStore?.clientId) return;
+    const cfg = getConfig();
     if (!armedPublish) {
       publishBtn.disabled = true;
       statusEl.textContent = 'Preparing 256t report bundle…';
-      Promise.all([serializeReport(buildDraft(), { maxBytes: config?.maxBytes }), store.init()]).then(([bundle]) => {
+      Promise.all([serializeReport(buildDraft(), { maxBytes: cfg?.maxBytes }), liveStore.init()]).then(([bundle]) => {
         armedPublish = {
           payload: bundle.payload,
           cid: bundle.cid,
@@ -686,9 +831,10 @@ export function createFeedbackPanel({
     }
     // Synchronous call inside click handler so popup is never blocked.
     try {
-      const ctx = armedPublish;
-      const snap = getSnapshot ? getSnapshot() : null;
-      const pending = store.publish(ctx.payload, snap, { kind: 'report', cid: ctx.cid, fileName: ctx.fileName, contentType: ctx.contentType });
+      const ctxPublish = armedPublish;
+      const snapFn = getSnapshotFn();
+      const snap = snapFn ? snapFn() : null;
+      const pending = liveStore.publish(ctxPublish.payload, snap, { kind: 'report', cid: ctxPublish.cid, fileName: ctxPublish.fileName, contentType: ctxPublish.contentType });
       publishing = true;
       publishBtn.disabled = true;
       statusEl.textContent = 'Waiting for approval on HashBin…';
@@ -709,15 +855,27 @@ export function createFeedbackPanel({
 
   copyMdBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
       await copyReportMarkdown(bundle.report, { cid: publishedCid, clipboard: nav?.clipboard });
       statusEl.textContent = 'Markdown report copied to clipboard.';
     } catch (error) { statusEl.textContent = error.message; }
   };
 
+  copyRichBtn.onclick = async () => {
+    try {
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
+      let viewerHref = null;
+      if (publishedCid) {
+        try { viewerHref = reportViewerUrl(publishedCid, { baseUrl: win?.location?.href || getConfig()?.canonicalOrigin || '' }); } catch { /* ignore */ }
+      }
+      const res = await copyReportRich(bundle.report, { cid: publishedCid, viewerUrl: viewerHref, clipboard: nav?.clipboard });
+      statusEl.textContent = res.mode === 'rich' ? 'Rich HTML & Markdown summary copied.' : 'Markdown summary copied.';
+    } catch (error) { statusEl.textContent = error.message; }
+  };
+
   copyJsonBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
       await copyReportJson(bundle.payload, { clipboard: nav?.clipboard });
       statusEl.textContent = `Full report JSON copied (${formatBytes(bundle.bytes)}, CID ${bundle.cid.slice(0, 14)}…).`;
     } catch (error) { statusEl.textContent = error.message; }
@@ -727,7 +885,6 @@ export function createFeedbackPanel({
     qrOpen = !qrOpen;
     qrArea.hidden = !qrOpen;
     if (qrOpen) {
-      // Default screenshots off in QR when they add heavy frame count (>10 KiB), user can opt in.
       const shotBytes = screenshots.reduce((sum, s) => sum + s.bytes, 0);
       qrIncludeShots.checked = screenshots.length > 0 && shotBytes <= 10 * 1024;
       qrIncludeShotsLabel.hidden = screenshots.length === 0;
@@ -738,26 +895,45 @@ export function createFeedbackPanel({
   };
   qrIncludeShots.onchange = () => { if (qrOpen) void refreshQr(); };
 
-  ghBtn.onclick = async () => {
+  downloadZipBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
-      const href = githubIssueUrl(bundle.report, { cid: publishedCid, repo: config.repo });
-      win?.open?.(href, '_blank', 'noopener,noreferrer');
-      statusEl.textContent = publishedCid ? 'Opened GitHub Issue with 256t report link.' : 'Opened GitHub Issue (tip: publish to 256t or attach the JSON file for full logs & screenshots).';
+      const cfg = getConfig();
+      const bundle = await serializeReport(buildDraft(), { maxBytes: cfg?.maxBytes });
+      const zip = buildReportZip(bundle.report, { cid: publishedCid ?? bundle.cid, payload: bundle.payload, maxBytes: cfg?.maxBytes });
+      download(new Blob([zip.bytes], { type: 'application/zip' }), zip.fileName);
+      statusEl.textContent = `Downloaded ${zip.fileName} (${formatBytes(zip.bytes.byteLength)}, ${zip.files.length} files).`;
     } catch (error) { statusEl.textContent = error.message; }
   };
 
   downloadBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
       download(new Blob([bundle.payload], { type: 'application/json' }), reportFileName(bundle.report, bundle.cid));
       statusEl.textContent = `Downloaded ${reportFileName(bundle.report, bundle.cid)} (${formatBytes(bundle.bytes)}).`;
     } catch (error) { statusEl.textContent = error.message; }
   };
 
+  ghBtn.onclick = async () => {
+    try {
+      const cfg = getConfig();
+      const bundle = await serializeReport(buildDraft(), { maxBytes: cfg?.maxBytes });
+      const href = githubIssueUrl(bundle.report, { cid: publishedCid, repo: cfg.repo });
+      win?.open?.(href, '_blank', 'noopener,noreferrer');
+      statusEl.textContent = publishedCid ? 'Opened GitHub Issue with 256t report link.' : 'Opened GitHub Issue (tip: publish to 256t or attach the ZIP/JSON file for full logs & screenshots).';
+    } catch (error) { statusEl.textContent = error.message; }
+  };
+
+  gistBtn.onclick = async () => {
+    try {
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
+      const res = await openGitHubGist(bundle.report, { cid: publishedCid, clipboard: nav?.clipboard, window: win });
+      statusEl.textContent = res.copied ? 'Markdown copied and opened GitHub Gist in a new tab.' : 'Opened GitHub Gist in a new tab.';
+    } catch (error) { statusEl.textContent = error.message; }
+  };
+
   webShareBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
       const res = await shareReport(bundle.report, { cid: publishedCid, payload: bundle.payload, fileName: reportFileName(bundle.report, bundle.cid), navigator: nav });
       statusEl.textContent = `Shared report (${res.mode}).`;
     } catch (error) {
@@ -767,31 +943,33 @@ export function createFeedbackPanel({
 
   mailtoBtn.onclick = async () => {
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
-      const href = mailtoUrl(bundle.report, { cid: publishedCid, to: supportEmail });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
+      const href = mailtoUrl(bundle.report, { cid: publishedCid, to: getSupportEmail() });
       win?.open?.(href, '_blank', 'noopener,noreferrer');
       statusEl.textContent = 'Opened email draft.';
     } catch (error) { statusEl.textContent = error.message; }
   };
 
   subethaBtn.onclick = async () => {
-    if (!services?.available || !services.subetha) return;
+    const liveServices = getServices();
+    if (!liveServices?.available || !liveServices.subetha) return;
+    const topic = getSubethaTopic();
     try {
-      const bundle = await serializeReport(buildDraft(), { maxBytes: config?.maxBytes });
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
       if (!pendingSubethaQuote) {
         subethaBtn.disabled = true;
         statusEl.textContent = 'Quoting Subetha send…';
-        const quoted = await quoteSubethaReport({ services, topic: subethaTopic, report: bundle.report, cid: publishedCid });
+        const quoted = await quoteSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid });
         pendingSubethaQuote = { cost: quoted.quote.cost, bundle };
         subethaBtn.textContent = `Confirm Subetha send ($${Number(quoted.quote.cost ?? 0).toFixed(4)})`;
         subethaBtn.disabled = false;
-        statusEl.textContent = `Quoted $${Number(quoted.quote.cost ?? 0).toFixed(4)} to notify topic "${subethaTopic}". Click again to confirm.`;
+        statusEl.textContent = `Quoted $${Number(quoted.quote.cost ?? 0).toFixed(4)} to notify topic "${topic}". Click again to confirm.`;
         return;
       }
       const { cost } = pendingSubethaQuote;
       pendingSubethaQuote = null;
       subethaBtn.disabled = true;
-      const sent = await sendSubethaReport({ services, topic: subethaTopic, report: bundle.report, cid: publishedCid, confirmedCost: cost });
+      const sent = await sendSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid, confirmedCost: cost });
       subethaBtn.textContent = 'Send via Subetha';
       subethaBtn.disabled = false;
       statusEl.textContent = `Notification sent via Subetha${sent?.id ? ` (id ${sent.id})` : ''}.`;
@@ -803,16 +981,55 @@ export function createFeedbackPanel({
     }
   };
 
+  webhookBtn.onclick = async () => {
+    const hookUrl = getWebhookUrl();
+    if (!hookUrl) return;
+    try {
+      const origin = new URL(hookUrl).origin;
+      const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
+      if (!armedWebhook) {
+        armedWebhook = { bundle, hookUrl };
+        webhookBtn.textContent = `Confirm send to ${origin}`;
+        statusEl.textContent = `Ready to send redacted report (${formatBytes(bundle.bytes)}) to ${origin}. Click again to confirm.`;
+        return;
+      }
+      armedWebhook = null;
+      webhookBtn.disabled = true;
+      statusEl.textContent = `Sending report to ${origin}…`;
+      await submitReportWebhook(hookUrl, {
+        report: bundle.report,
+        cid: publishedCid,
+        headers: getWebhookHeaders(),
+        fetchSource,
+      });
+      webhookBtn.textContent = 'Send to endpoint';
+      webhookBtn.disabled = false;
+      statusEl.textContent = `Report submitted to ${origin}.`;
+    } catch (error) {
+      armedWebhook = null;
+      webhookBtn.textContent = 'Send to endpoint';
+      webhookBtn.disabled = false;
+      statusEl.textContent = error.message;
+    }
+  };
+
   viewerBtn.onclick = () => { ui.dialog.close(); viewer.open(); };
 
   function open({ kind = 'bug' } = {}) {
     button.closest?.('dialog')?.close?.();
     if (kind === 'feature') featRadio.checked = true;
     else bugRadio.checked = true;
+    syncCapabilities();
     updateDetailVisibility();
     disarmPublish();
     refreshPreview();
-    if (assistant) void refreshAiModels();
+    if (getAssistant()) void refreshAiModels();
+    void collectAsyncEnvironment({ navigator: nav }).then(({ storage }) => {
+      if (storage) {
+        latestStorageEstimate = storage;
+        if (ui.dialog.open) refreshPreview();
+      }
+    });
     ui.open();
     titleInput.focus();
   }
@@ -823,14 +1040,26 @@ export function createFeedbackPanel({
   async function published(result) {
     if (!result || result.kind !== 'report') return;
     if (result.error) { statusEl.textContent = result.error; return; }
-    if (result.cid) {
+    if (result.cid && result.cid !== lastHandledPublishedCid) {
+      lastHandledPublishedCid = result.cid;
       renderPublished(result.cid);
       statusEl.textContent = `Report saved to 256t: ${report256tUrl(result.cid)}`;
       ui.open();
     }
   }
 
-  return Object.freeze({
+  function setAssistant(nextAssistant) {
+    customAssistant = nextAssistant === false ? false : (nextAssistant ?? null);
+    if (aiSection) aiSection.hidden = customAssistant === false;
+    if (getAssistant()) void refreshAiModels();
+  }
+
+  const unsubscribeRuntime = onRuntimeChange((_ctx, change) => {
+    syncCapabilities();
+    if (change === 'ai' && getAssistant()) void refreshAiModels();
+  }, doc);
+
+  const api = Object.freeze({
     button,
     dialog: ui.dialog,
     viewer,
@@ -838,13 +1067,40 @@ export function createFeedbackPanel({
     openViewer: cidVal => viewer.open(cidVal),
     published,
     buildDraft,
+    setAssistant,
     refreshModels: refreshAiModels,
     destroy() {
+      unsubscribeRuntime();
+      unregisterFeedbackPanel(api, doc);
       qrPlayer?.destroy();
-      assistant?.cancel?.();
+      getAssistant()?.cancel?.();
       viewer.destroy();
       ui.destroy();
       button.remove();
     },
   });
+
+  registerFeedbackPanel(api, { explicit: !isDefault }, doc);
+
+  // Auto-open the verified Report Viewer when the page was opened with ?report=<cid>.
+  if (autoOpenReport && win?.location?.search) {
+    try {
+      const params = new URLSearchParams(win.location.search);
+      if (params.has('report')) {
+        const rawCid = (params.get('report') ?? '').trim();
+        if (isCID(rawCid)) {
+          queueMicrotask(() => { if (ui.dialog.isConnected) viewer.open(rawCid); });
+        } else {
+          queueMicrotask(() => {
+            if (ui.dialog.isConnected) {
+              viewer.open();
+              void viewer.loadByCid(rawCid);
+            }
+          });
+        }
+      }
+    } catch { /* ignore invalid search */ }
+  }
+
+  return api;
 }

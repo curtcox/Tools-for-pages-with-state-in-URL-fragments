@@ -6,7 +6,7 @@ import { createDocuments } from '../core/envelope.js';
 import { QrScanner } from '../qr/scan.js';
 import { createQrSequenceReceiver } from '../qr/sequence.js';
 import { parseReportBundle, formatReportMarkdown, decodeBase64Bytes } from './schema.js';
-import { report256tUrl, reportFileName, githubIssueUrl, copyReportMarkdown } from './export.js';
+import { report256tUrl, reportViewerUrl, reportFileName, buildReportZip, githubIssueUrl, copyReportMarkdown } from './export.js';
 
 const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 
@@ -23,11 +23,13 @@ export function createReportViewer({
   scanner = null,
   getSnapshot = null,
   onOpenDocument = null,
+  resolveContext = null,
   fetchSource = (...args) => globalThis.fetch(...args),
   maxBytes = config.maxBytes ?? MAX_BYTES,
   document: doc = globalThis.document,
   navigator: nav = globalThis.navigator,
 } = {}) {
+  const ctx = () => resolveContext ? resolveContext() : { config, type, store, getSnapshot, onOpenDocument };
   const qrScanner = scanner ?? new QrScanner({ document: doc, navigator: nav });
   const receiver = createQrSequenceReceiver({ maxBytes });
   let cameraController = null, revision = 0, currentReport = null, currentPayload = null, currentCid = null, publishing = false;
@@ -160,20 +162,26 @@ export function createReportViewer({
     header.append(cidLine);
 
     // Actions row
+    const live = ctx();
+    const liveType = live.type ?? type;
+    const liveStore = live.store ?? store;
+    const liveGetSnapshot = live.getSnapshot ?? getSnapshot;
+    const liveOnOpen = live.onOpenDocument ?? onOpenDocument;
+    const liveConfig = live.config ?? config;
     const actions = element('div', null, { className: 'fk-entry-actions' }, doc);
-    if (onOpenDocument && type && report.document?.included && report.document.envelope) {
+    if (liveOnOpen && liveType && report.document?.included && report.document.envelope) {
       const openDocBtn = element('button', 'Open captured document in app', { type: 'button', id: 'feedback-viewer-open-doc' }, doc);
       openDocBtn.onclick = async () => {
         try {
-          const docs = createDocuments(type, maxBytes);
+          const docs = createDocuments(liveType, maxBytes);
           const parsed = docs.parse(report.document.envelope);
-          await onOpenDocument(parsed, report);
+          await liveOnOpen(parsed, report);
           ui.dialog.close();
         } catch (error) { setStatus(`Could not open captured document: ${error.message}`); }
       };
       actions.append(openDocBtn);
     }
-    if (store?.clientId) {
+    if (liveStore?.clientId) {
       const pubBtn = element('button', 'Publish to HashBin (256t)', { type: 'button', id: 'feedback-viewer-publish' }, doc);
       let armed = false;
       pubBtn.onclick = () => {
@@ -181,7 +189,7 @@ export function createReportViewer({
         if (!armed) {
           pubBtn.disabled = true;
           setStatus('Preparing HashBin save…');
-          store.init().then(() => {
+          liveStore.init().then(() => {
             armed = true;
             pubBtn.textContent = 'Approve on HashBin';
             pubBtn.disabled = false;
@@ -190,8 +198,8 @@ export function createReportViewer({
           return;
         }
         try {
-          const snap = getSnapshot ? getSnapshot() : null;
-          const pending = store.publish(payloadText, snap, { kind: 'report', cid: cidValue, fileName: reportFileName(report, cidValue), contentType: 'application/json' });
+          const snap = liveGetSnapshot ? liveGetSnapshot() : null;
+          const pending = liveStore.publish(payloadText, snap, { kind: 'report', cid: cidValue, fileName: reportFileName(report, cidValue), contentType: 'application/json' });
           publishing = true; pubBtn.disabled = true;
           setStatus('Waiting for approval on HashBin…');
           pending.then(result => {
@@ -209,8 +217,25 @@ export function createReportViewer({
       .then(() => setStatus('Markdown summary copied.'), error => setStatus(error.message));
     const dlBtn = element('button', 'Download JSON', { type: 'button' }, doc);
     dlBtn.onclick = () => download(new Blob([payloadText], { type: 'application/json' }), reportFileName(report, cidValue));
-    actions.append(copyMdBtn, dlBtn);
-    const repo = report.app?.repo || config.repo;
+    const dlZipBtn = element('button', 'Download ZIP', { type: 'button', id: 'feedback-viewer-download-zip' }, doc);
+    dlZipBtn.onclick = () => {
+      try {
+        const zip = buildReportZip(report, { cid: cidValue, payload: payloadText, maxBytes });
+        download(new Blob([zip.bytes], { type: 'application/zip' }), zip.fileName);
+        setStatus(`Downloaded ${zip.fileName}.`);
+      } catch (error) { setStatus(error.message); }
+    };
+    actions.append(copyMdBtn, dlBtn, dlZipBtn);
+    const baseHref = doc?.defaultView?.location?.href || liveConfig?.canonicalOrigin || '';
+    if (baseHref) {
+      try {
+        const viewerHref = reportViewerUrl(cidValue, { baseUrl: baseHref });
+        const copyViewerBtn = element('button', 'Copy viewer link', { type: 'button' }, doc);
+        copyViewerBtn.onclick = () => nav?.clipboard?.writeText(viewerHref).then(() => setStatus('Viewer link copied.'), error => setStatus(error.message));
+        actions.append(copyViewerBtn);
+      } catch { /* ignore non-http base */ }
+    }
+    const repo = report.app?.repo || liveConfig?.repo;
     if (repo) {
       try {
         const gh = element('a', 'Open GitHub Issue ↗', { href: githubIssueUrl(report, { cid: cidValue, repo }), target: '_blank', rel: 'noopener noreferrer' }, doc);
