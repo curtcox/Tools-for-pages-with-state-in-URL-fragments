@@ -98,7 +98,10 @@ parse only on the configured content origin. `HashBinStore` resolves names at
 `<contentBase><cid>` and passes both bases to the SDK (`baseUrl`, `contentBaseUrl`); library
 and report loads use the content base too. `loadContent` takes `{contentBase}` (default
 256t.us). `retireLegacyTokens()` still revokes at hashbin.org, where those tokens came from.
-Report links built by the feedback module still name 256t.us. There is no fallback between
+The feedback panel and Report Viewer build report links on the content base: `report256tUrl`,
+`formatReportMarkdown`, `formatReportHtml`, `githubIssueUrl`, `mailtoUrl`, the Subetha, share,
+clipboard, Gist and webhook helpers and `buildReportZip` take `{contentBase}` (default 256t.us).
+There is no fallback between
 providers: an app that configures its own instance never reaches hashbin.org or 256t.us
 through the store.
 

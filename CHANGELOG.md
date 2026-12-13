@@ -8,6 +8,9 @@
   and configures the SDK with them, and library and report loads use the content base.
   New exports: `validateHashbinConfig`, `HASHBIN_SERVICE_BASE`, `HASHBIN_CONTENT_BASE`;
   `loadContent` takes `{contentBase}` and `alias` takes `{contentHost}`.
+- Feedback report links name the configured content base: the panel and Report Viewer pass
+  `config.hashbin.contentBase`, and `report256tUrl`, `formatReportMarkdown` and the other export
+  helpers take `{contentBase}` (default 256t.us).
 - Under `prefers-reduced-motion`, `kit.css` turns transitions off (`transition: none`) instead of
   shortening them to .01ms. The short duration started a transition on every style change of every
   element, because `transition-property` defaults to `all`; Linux WebKit could leave those running

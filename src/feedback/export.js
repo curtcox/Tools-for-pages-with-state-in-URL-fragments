@@ -1,4 +1,5 @@
 import { isCID } from '../core/cid.js';
+import { HASHBIN_CONTENT_BASE } from '../core/config.js';
 import { ReportError, formatReportMarkdown } from './schema.js';
 import { buildReportZip, reportZipFileName } from './zip.js';
 
@@ -6,9 +7,10 @@ export { buildReportZip, reportZipFileName };
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 
-export function report256tUrl(cid) {
+/** The report's link on the 256t content origin: `contentBase` is the app's `config.hashbin.contentBase` (default 256t.us). */
+export function report256tUrl(cid, { contentBase } = {}) {
   if (!isCID(cid)) throw new ReportError('invalid', 'Invalid 256t CID.');
-  return `https://256t.us/${cid}`;
+  return `${contentBase ?? HASHBIN_CONTENT_BASE}${cid}`;
 }
 
 /** Build a direct shareable app link that opens the built-in Report Viewer for a verified 256t report CID. */
@@ -34,14 +36,14 @@ export function reportFileName(report, cid = null) {
 }
 
 /** Build a pre-filled GitHub New Issue URL using config.repo and optional 256t CID. */
-export function githubIssueUrl(report, { cid = null, repo = report.app?.repo, labels = null, maxUrlLength = 6000 } = {}) {
+export function githubIssueUrl(report, { cid = null, contentBase, repo = report.app?.repo, labels = null, maxUrlLength = 6000 } = {}) {
   if (typeof repo !== 'string' || !REPO.test(repo)) throw new ReportError('invalid', 'A valid GitHub repository (owner/repo) is required.');
   const base = `https://github.com/${repo}/issues/new`;
   const kindLabel = report.kind === 'feature' ? 'enhancement' : 'bug';
   const labelList = Array.isArray(labels) && labels.length ? labels.join(',') : kindLabel;
   const title = report.title || (report.kind === 'feature' ? 'Feature request' : 'Bug report');
 
-  let body = formatReportMarkdown(report, { cid, maxLogLines: cid ? 12 : 25 });
+  let body = formatReportMarkdown(report, { cid, contentBase, maxLogLines: cid ? 12 : 25 });
   const build = text => {
     const params = new URLSearchParams({ title, labels: labelList, body: text });
     return `${base}?${params.toString()}`;
@@ -50,7 +52,7 @@ export function githubIssueUrl(report, { cid = null, repo = report.app?.repo, la
   if (url.length > maxUrlLength) {
     // Keep the top (256t CID link + metadata + summary + notes) intact and trim tail cleanly.
     const note = cid && isCID(cid)
-      ? `\n\n…*(truncated to fit URL; full context, logs, and screenshots are in ${report256tUrl(cid)})*`
+      ? `\n\n…*(truncated to fit URL; full context, logs, and screenshots are in ${report256tUrl(cid, { contentBase })})*`
       : '\n\n…*(truncated to fit URL; attach the exported .fk-report.json file for full logs and screenshots)*';
     let low = 0, high = body.length;
     while (low < high) {
@@ -64,17 +66,17 @@ export function githubIssueUrl(report, { cid = null, repo = report.app?.repo, la
 }
 
 /** Build a bounded mailto: URL containing the 256t CID and concise report summary. */
-export function mailtoUrl(report, { cid = null, to = '', maxUrlLength = 2000 } = {}) {
+export function mailtoUrl(report, { cid = null, contentBase, to = '', maxUrlLength = 2000 } = {}) {
   const recipient = String(to ?? '').trim();
   if (recipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new ReportError('invalid', 'Invalid recipient email address.');
   const appName = report.app?.name || report.app?.slug || 'App';
   const kindLabel = report.kind === 'feature' ? 'Feature' : 'Bug';
   const subject = `[${appName} ${kindLabel}] ${report.title || 'Report'}`.slice(0, 160);
-  const bodyFull = formatReportMarkdown(report, { cid, maxLogLines: 10 });
+  const bodyFull = formatReportMarkdown(report, { cid, contentBase, maxLogLines: 10 });
   const build = body => `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   let url = build(bodyFull);
   if (url.length > maxUrlLength) {
-    const suffix = cid && isCID(cid) ? `\n\nFull report: ${report256tUrl(cid)}` : '\n\n(Attach exported .fk-report.json for full details.)';
+    const suffix = cid && isCID(cid) ? `\n\nFull report: ${report256tUrl(cid, { contentBase })}` : '\n\n(Attach exported .fk-report.json for full details.)';
     let low = 0, high = bodyFull.length;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
@@ -87,12 +89,12 @@ export function mailtoUrl(report, { cid = null, to = '', maxUrlLength = 2000 } =
 }
 
 /** Build a compact, bounded Subetha notification payload referencing the 256t CID. */
-export function buildSubethaReportPayload(report, { cid = null } = {}) {
+export function buildSubethaReportPayload(report, { cid = null, contentBase } = {}) {
   const appName = report.app?.name || report.app?.slug || 'App';
   const kind = report.kind === 'feature' ? 'Feature' : 'Bug';
   const title = `[${appName} ${kind}] ${report.title || 'Report'}`.slice(0, 256);
   const parts = [];
-  if (cid && isCID(cid)) parts.push(`256t: ${report256tUrl(cid)}`);
+  if (cid && isCID(cid)) parts.push(`256t: ${report256tUrl(cid, { contentBase })}`);
   if (report.summary) parts.push(report.summary);
   else if (report.notes) parts.push(report.notes);
   if (report.app?.appVersion || report.app?.kitVersion) {
@@ -104,25 +106,25 @@ export function buildSubethaReportPayload(report, { cid = null } = {}) {
   return { title, message };
 }
 
-export async function quoteSubethaReport({ services, topic, report, cid = null }) {
+export async function quoteSubethaReport({ services, topic, report, cid = null, contentBase }) {
   if (!services?.available || !services.subetha) throw new ReportError('unsupported', 'Subetha service is unavailable on this deployment.');
-  const payload = buildSubethaReportPayload(report, { cid });
+  const payload = buildSubethaReportPayload(report, { cid, contentBase });
   const quote = await services.quote('subetha.send', topic, payload);
   return { quote, payload };
 }
 
-export async function sendSubethaReport({ services, topic, report, cid = null, confirmedCost, signal } = {}) {
+export async function sendSubethaReport({ services, topic, report, cid = null, contentBase, confirmedCost, signal } = {}) {
   if (!services?.available || !services.subetha) throw new ReportError('unsupported', 'Subetha service is unavailable on this deployment.');
-  const payload = buildSubethaReportPayload(report, { cid });
+  const payload = buildSubethaReportPayload(report, { cid, contentBase });
   return services.subetha.send(topic, payload, { confirmedCost, signal });
 }
 
 /** Share via Web Share API (256t URL and/or report JSON File when supported). */
-export async function shareReport(report, { cid = null, payload = null, fileName = null, navigator: nav = globalThis.navigator } = {}) {
+export async function shareReport(report, { cid = null, contentBase, payload = null, fileName = null, navigator: nav = globalThis.navigator } = {}) {
   if (typeof nav?.share !== 'function') throw new ReportError('unsupported', 'Web Share is unavailable in this browser.');
   const title = report.title || (report.kind === 'feature' ? 'Feature request' : 'Bug report');
   const text = report.summary || report.notes?.slice(0, 400) || title;
-  const shareData = { title, text, ...(cid && isCID(cid) ? { url: report256tUrl(cid) } : {}) };
+  const shareData = { title, text, ...(cid && isCID(cid) ? { url: report256tUrl(cid, { contentBase }) } : {}) };
   if (payload && typeof File === 'function' && typeof nav.canShare === 'function') {
     const file = new File([payload], fileName ?? reportFileName(report, cid), { type: 'application/json' });
     if (nav.canShare({ files: [file] })) {
@@ -139,9 +141,9 @@ export async function copyReportJson(payload, { clipboard = globalThis.navigator
   await clipboard.writeText(payload);
 }
 
-export async function copyReportMarkdown(report, { cid = null, clipboard = globalThis.navigator?.clipboard } = {}) {
+export async function copyReportMarkdown(report, { cid = null, contentBase, clipboard = globalThis.navigator?.clipboard } = {}) {
   if (!clipboard?.writeText) throw new ReportError('unsupported', 'Clipboard copy is unavailable in this browser.');
-  await clipboard.writeText(formatReportMarkdown(report, { cid }));
+  await clipboard.writeText(formatReportMarkdown(report, { cid, contentBase }));
 }
 
 function escapeHtml(text) {
@@ -154,11 +156,11 @@ function escapeHtml(text) {
 }
 
 /** Render a safely escaped HTML summary of a report suitable for rich clipboard copy. */
-export function formatReportHtml(report, { cid = null, viewerUrl = null } = {}) {
+export function formatReportHtml(report, { cid = null, contentBase, viewerUrl = null } = {}) {
   const kindLabel = report.kind === 'feature' ? 'Feature Request' : 'Bug Report';
   const parts = [`<h1>[${escapeHtml(kindLabel)}] ${escapeHtml(report.title || 'Untitled report')}</h1>`, '<ul>'];
   if (cid && isCID(cid)) {
-    const href = report256tUrl(cid);
+    const href = report256tUrl(cid, { contentBase });
     parts.push(`<li><strong>256t Report Bundle:</strong> <a href="${escapeHtml(href)}">${escapeHtml(href)}</a></li>`);
   }
   if (viewerUrl) {
@@ -186,13 +188,14 @@ export function formatReportHtml(report, { cid = null, viewerUrl = null } = {}) 
 /** Copy both escaped HTML and plain Markdown to the clipboard (falls back to plain Markdown). */
 export async function copyReportRich(report, {
   cid = null,
+  contentBase,
   viewerUrl = null,
   clipboard = globalThis.navigator?.clipboard,
   ClipboardItem: ItemCtor = globalThis.ClipboardItem,
 } = {}) {
-  const markdown = formatReportMarkdown(report, { cid });
+  const markdown = formatReportMarkdown(report, { cid, contentBase });
   if (clipboard?.write && typeof ItemCtor === 'function') {
-    const html = formatReportHtml(report, { cid, viewerUrl });
+    const html = formatReportHtml(report, { cid, contentBase, viewerUrl });
     try {
       await clipboard.write([new ItemCtor({
         'text/html': new Blob([html], { type: 'text/html' }),
@@ -209,13 +212,14 @@ export async function copyReportRich(report, {
 /** Copy report Markdown and open GitHub Gist in a new tab with no credentials held on this origin. */
 export async function openGitHubGist(report, {
   cid = null,
+  contentBase,
   clipboard = globalThis.navigator?.clipboard,
   window: win = globalThis.window,
 } = {}) {
   let copied = false;
   if (clipboard?.writeText) {
     try {
-      await clipboard.writeText(formatReportMarkdown(report, { cid }));
+      await clipboard.writeText(formatReportMarkdown(report, { cid, contentBase }));
       copied = true;
     } catch { /* best-effort copy */ }
   }
@@ -230,6 +234,7 @@ export async function openGitHubGist(report, {
 export async function submitReportWebhook(urlInput, {
   report,
   cid = null,
+  contentBase,
   headers = {},
   fetchSource = (...args) => globalThis.fetch(...args),
   signal,
@@ -249,9 +254,9 @@ export async function submitReportWebhook(urlInput, {
     format: 'fragment-kit-report-submission',
     version: 1,
     cid: cid && isCID(cid) ? cid : null,
-    url: cid && isCID(cid) ? report256tUrl(cid) : null,
+    url: cid && isCID(cid) ? report256tUrl(cid, { contentBase }) : null,
     report,
-    markdown: formatReportMarkdown(report, { cid }),
+    markdown: formatReportMarkdown(report, { cid, contentBase }),
   });
   const response = await fetchSource(url.href, {
     method: 'POST',

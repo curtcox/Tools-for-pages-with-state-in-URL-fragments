@@ -30,6 +30,7 @@ export function createReportViewer({
   navigator: nav = globalThis.navigator,
 } = {}) {
   const ctx = () => resolveContext ? resolveContext() : { config, type, store, getSnapshot, onOpenDocument };
+  const contentBase = () => (ctx()?.config ?? config)?.hashbin?.contentBase;
   const qrScanner = scanner ?? new QrScanner({ document: doc, navigator: nav });
   const receiver = createQrSequenceReceiver({ maxBytes });
   let cameraController = null, revision = 0, currentReport = null, currentPayload = null, currentCid = null, publishing = false;
@@ -52,7 +53,7 @@ export function createReportViewer({
   // Source controls
   const sourceBox = element('div', null, { className: 'fk-feedback-section' }, doc);
   const cidRow = element('div', null, { className: 'fk-feedback-row' }, doc);
-  const cidInput = element('input', null, { type: 'text', id: 'feedback-viewer-cid', placeholder: '256t CID or https://256t.us/… link', 'aria-label': 'Report 256t CID or link' }, doc);
+  const cidInput = element('input', null, { type: 'text', id: 'feedback-viewer-cid', placeholder: `256t CID or ${contentBase() ?? 'https://256t.us/'}… link`, 'aria-label': 'Report 256t CID or link' }, doc);
   const loadCidBtn = element('button', 'Load CID', { type: 'button', id: 'feedback-viewer-load-cid' }, doc);
   cidRow.append(cidInput, loadCidBtn);
 
@@ -126,11 +127,11 @@ export function createReportViewer({
 
   async function loadByCid(input) {
     const value = parseCid(input, config.allowedHosts ?? ['hashbin.org', '256t.us']) ?? (isCID(String(input).trim()) ? String(input).trim() : null);
-    if (!value) { setStatus('Enter a valid 256t CID or https://256t.us/… link.'); return; }
+    if (!value) { setStatus(`Enter a valid 256t CID or ${contentBase() ?? 'https://256t.us/'}… link.`); return; }
     const current = ++revision;
     setStatus('Loading and verifying report from 256t…');
     try {
-      const content = await loadContent(value, { maxBytes, fetchSource, selfHosted: config.selfHosted, contentBase: config.hashbin?.contentBase });
+      const content = await loadContent(value, { maxBytes, fetchSource, selfHosted: config.selfHosted, contentBase: contentBase() });
       if (current !== revision) return;
       await displayPayload(content, { expectedCid: value });
     } catch (error) {
@@ -157,7 +158,7 @@ export function createReportViewer({
     const cidLine = element('p', '', { className: 'fk-entry-meta' }, doc);
     cidLine.append(
       doc.createTextNode('256t CID: '),
-      element('a', cidValue, { href: report256tUrl(cidValue), target: '_blank', rel: 'noopener noreferrer' }, doc)
+      element('a', cidValue, { href: report256tUrl(cidValue, { contentBase: contentBase() }), target: '_blank', rel: 'noopener noreferrer' }, doc)
     );
     header.append(cidLine);
 
@@ -204,7 +205,7 @@ export function createReportViewer({
           setStatus('Waiting for approval on HashBin…');
           pending.then(result => {
             if (result.redirected) return;
-            setStatus(`Published to 256t: ${report256tUrl(result.cid)}`);
+            setStatus(`Published to 256t: ${report256tUrl(result.cid, { contentBase: contentBase() })}`);
             pubBtn.textContent = 'Published';
           }, error => { setStatus(error.message); pubBtn.disabled = false; })
             .finally(() => { publishing = false; });
@@ -213,14 +214,14 @@ export function createReportViewer({
       actions.append(pubBtn);
     }
     const copyMdBtn = element('button', 'Copy Markdown', { type: 'button' }, doc);
-    copyMdBtn.onclick = () => copyReportMarkdown(report, { cid: cidValue, clipboard: nav?.clipboard })
+    copyMdBtn.onclick = () => copyReportMarkdown(report, { cid: cidValue, contentBase: contentBase(), clipboard: nav?.clipboard })
       .then(() => setStatus('Markdown summary copied.'), error => setStatus(error.message));
     const dlBtn = element('button', 'Download JSON', { type: 'button' }, doc);
     dlBtn.onclick = () => download(new Blob([payloadText], { type: 'application/json' }), reportFileName(report, cidValue));
     const dlZipBtn = element('button', 'Download ZIP', { type: 'button', id: 'feedback-viewer-download-zip' }, doc);
     dlZipBtn.onclick = () => {
       try {
-        const zip = buildReportZip(report, { cid: cidValue, payload: payloadText, maxBytes });
+        const zip = buildReportZip(report, { cid: cidValue, contentBase: contentBase(), payload: payloadText, maxBytes });
         download(new Blob([zip.bytes], { type: 'application/zip' }), zip.fileName);
         setStatus(`Downloaded ${zip.fileName}.`);
       } catch (error) { setStatus(error.message); }
@@ -238,7 +239,7 @@ export function createReportViewer({
     const repo = report.app?.repo || liveConfig?.repo;
     if (repo) {
       try {
-        const gh = element('a', 'Open GitHub Issue ↗', { href: githubIssueUrl(report, { cid: cidValue, repo }), target: '_blank', rel: 'noopener noreferrer' }, doc);
+        const gh = element('a', 'Open GitHub Issue ↗', { href: githubIssueUrl(report, { cid: cidValue, contentBase: contentBase(), repo }), target: '_blank', rel: 'noopener noreferrer' }, doc);
         actions.append(gh);
       } catch { /* ignore invalid repo */ }
     }

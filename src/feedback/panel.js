@@ -66,6 +66,7 @@ export function createFeedbackPanel({
   const ctx = () => getRuntimeContext(doc);
   const getConfig = () => config ?? ctx().config ?? {};
   const getType = () => type ?? ctx().type ?? null;
+  const contentBase = () => getConfig().hashbin?.contentBase;
   const getUrlState = () => urlState ?? ctx().urlState ?? ctx().hashbinPanel?.urlState ?? null;
   const getStore = () => store ?? ctx().store ?? ctx().hashbinPanel?.store ?? null;
   const getSnapshotFn = () => getSnapshot ?? ctx().hashbinPanel?.getSnapshot ?? null;
@@ -433,7 +434,7 @@ export function createFeedbackPanel({
     publishedCid = cidValue;
     publishedEl.replaceChildren();
     if (!cidValue) return;
-    const url = report256tUrl(cidValue);
+    const url = report256tUrl(cidValue, { contentBase: contentBase() });
     const link = element('a', url, { href: url, target: '_blank', rel: 'noopener noreferrer' }, doc);
     const copy = element('button', 'Copy 256t link', { type: 'button' }, doc);
     copy.onclick = () => nav?.clipboard?.writeText(url).then(() => { statusEl.textContent = '256t link copied.'; }, e => { statusEl.textContent = e.message; });
@@ -856,7 +857,7 @@ export function createFeedbackPanel({
   copyMdBtn.onclick = async () => {
     try {
       const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
-      await copyReportMarkdown(bundle.report, { cid: publishedCid, clipboard: nav?.clipboard });
+      await copyReportMarkdown(bundle.report, { cid: publishedCid, contentBase: contentBase(), clipboard: nav?.clipboard });
       statusEl.textContent = 'Markdown report copied to clipboard.';
     } catch (error) { statusEl.textContent = error.message; }
   };
@@ -868,7 +869,7 @@ export function createFeedbackPanel({
       if (publishedCid) {
         try { viewerHref = reportViewerUrl(publishedCid, { baseUrl: win?.location?.href || getConfig()?.canonicalOrigin || '' }); } catch { /* ignore */ }
       }
-      const res = await copyReportRich(bundle.report, { cid: publishedCid, viewerUrl: viewerHref, clipboard: nav?.clipboard });
+      const res = await copyReportRich(bundle.report, { cid: publishedCid, contentBase: contentBase(), viewerUrl: viewerHref, clipboard: nav?.clipboard });
       statusEl.textContent = res.mode === 'rich' ? 'Rich HTML & Markdown summary copied.' : 'Markdown summary copied.';
     } catch (error) { statusEl.textContent = error.message; }
   };
@@ -899,7 +900,7 @@ export function createFeedbackPanel({
     try {
       const cfg = getConfig();
       const bundle = await serializeReport(buildDraft(), { maxBytes: cfg?.maxBytes });
-      const zip = buildReportZip(bundle.report, { cid: publishedCid ?? bundle.cid, payload: bundle.payload, maxBytes: cfg?.maxBytes });
+      const zip = buildReportZip(bundle.report, { cid: publishedCid ?? bundle.cid, contentBase: contentBase(), payload: bundle.payload, maxBytes: cfg?.maxBytes });
       download(new Blob([zip.bytes], { type: 'application/zip' }), zip.fileName);
       statusEl.textContent = `Downloaded ${zip.fileName} (${formatBytes(zip.bytes.byteLength)}, ${zip.files.length} files).`;
     } catch (error) { statusEl.textContent = error.message; }
@@ -917,7 +918,7 @@ export function createFeedbackPanel({
     try {
       const cfg = getConfig();
       const bundle = await serializeReport(buildDraft(), { maxBytes: cfg?.maxBytes });
-      const href = githubIssueUrl(bundle.report, { cid: publishedCid, repo: cfg.repo });
+      const href = githubIssueUrl(bundle.report, { cid: publishedCid, contentBase: contentBase(), repo: cfg.repo });
       win?.open?.(href, '_blank', 'noopener,noreferrer');
       statusEl.textContent = publishedCid ? 'Opened GitHub Issue with 256t report link.' : 'Opened GitHub Issue (tip: publish to 256t or attach the ZIP/JSON file for full logs & screenshots).';
     } catch (error) { statusEl.textContent = error.message; }
@@ -926,7 +927,7 @@ export function createFeedbackPanel({
   gistBtn.onclick = async () => {
     try {
       const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
-      const res = await openGitHubGist(bundle.report, { cid: publishedCid, clipboard: nav?.clipboard, window: win });
+      const res = await openGitHubGist(bundle.report, { cid: publishedCid, contentBase: contentBase(), clipboard: nav?.clipboard, window: win });
       statusEl.textContent = res.copied ? 'Markdown copied and opened GitHub Gist in a new tab.' : 'Opened GitHub Gist in a new tab.';
     } catch (error) { statusEl.textContent = error.message; }
   };
@@ -934,7 +935,7 @@ export function createFeedbackPanel({
   webShareBtn.onclick = async () => {
     try {
       const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
-      const res = await shareReport(bundle.report, { cid: publishedCid, payload: bundle.payload, fileName: reportFileName(bundle.report, bundle.cid), navigator: nav });
+      const res = await shareReport(bundle.report, { cid: publishedCid, contentBase: contentBase(), payload: bundle.payload, fileName: reportFileName(bundle.report, bundle.cid), navigator: nav });
       statusEl.textContent = `Shared report (${res.mode}).`;
     } catch (error) {
       if (error?.name !== 'AbortError') statusEl.textContent = error.message;
@@ -944,7 +945,7 @@ export function createFeedbackPanel({
   mailtoBtn.onclick = async () => {
     try {
       const bundle = await serializeReport(buildDraft(), { maxBytes: getConfig()?.maxBytes });
-      const href = mailtoUrl(bundle.report, { cid: publishedCid, to: getSupportEmail() });
+      const href = mailtoUrl(bundle.report, { cid: publishedCid, contentBase: contentBase(), to: getSupportEmail() });
       win?.open?.(href, '_blank', 'noopener,noreferrer');
       statusEl.textContent = 'Opened email draft.';
     } catch (error) { statusEl.textContent = error.message; }
@@ -959,7 +960,7 @@ export function createFeedbackPanel({
       if (!pendingSubethaQuote) {
         subethaBtn.disabled = true;
         statusEl.textContent = 'Quoting Subetha send…';
-        const quoted = await quoteSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid });
+        const quoted = await quoteSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid, contentBase: contentBase() });
         pendingSubethaQuote = { cost: quoted.quote.cost, bundle };
         subethaBtn.textContent = `Confirm Subetha send ($${Number(quoted.quote.cost ?? 0).toFixed(4)})`;
         subethaBtn.disabled = false;
@@ -969,7 +970,7 @@ export function createFeedbackPanel({
       const { cost } = pendingSubethaQuote;
       pendingSubethaQuote = null;
       subethaBtn.disabled = true;
-      const sent = await sendSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid, confirmedCost: cost });
+      const sent = await sendSubethaReport({ services: liveServices, topic, report: bundle.report, cid: publishedCid, contentBase: contentBase(), confirmedCost: cost });
       subethaBtn.textContent = 'Send via Subetha';
       subethaBtn.disabled = false;
       statusEl.textContent = `Notification sent via Subetha${sent?.id ? ` (id ${sent.id})` : ''}.`;
@@ -999,6 +1000,7 @@ export function createFeedbackPanel({
       await submitReportWebhook(hookUrl, {
         report: bundle.report,
         cid: publishedCid,
+        contentBase: contentBase(),
         headers: getWebhookHeaders(),
         fetchSource,
       });
@@ -1043,7 +1045,7 @@ export function createFeedbackPanel({
     if (result.cid && result.cid !== lastHandledPublishedCid) {
       lastHandledPublishedCid = result.cid;
       renderPublished(result.cid);
-      statusEl.textContent = `Report saved to 256t: ${report256tUrl(result.cid)}`;
+      statusEl.textContent = `Report saved to 256t: ${report256tUrl(result.cid, { contentBase: contentBase() })}`;
       ui.open();
     }
   }

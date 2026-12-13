@@ -124,7 +124,7 @@ export function reportZipFileName(report, cid = null) {
  * Package a normalized report into a ready-to-share unpacked ZIP archive containing
  * report.md, report.json, console.log, document.json, and decoded screenshots/*.
  */
-export function buildReportZip(reportInput, { cid = null, payload = null, maxBytes = MAX_BYTES } = {}) {
+export function buildReportZip(reportInput, { cid = null, contentBase, payload = null, maxBytes = MAX_BYTES } = {}) {
   const report = normalizeReport(reportInput, { maxBytes, redact: false });
   const jsonText = payload ?? bounded(JSON.stringify(report), maxBytes);
   const files = [];
@@ -145,7 +145,7 @@ export function buildReportZip(reportInput, { cid = null, payload = null, maxByt
   if (report.document?.included && report.document.envelope) {
     files.push({ name: 'document.json', data: toBytes(report.document.envelope) });
   }
-  const markdown = formatReportMarkdown(report, { cid, maxLogLines: report.logs.length || 40, screenshotPaths }) + '\n';
+  const markdown = formatReportMarkdown(report, { cid, contentBase, maxLogLines: report.logs.length || 40, screenshotPaths }) + '\n';
   files.unshift({ name: 'report.md', data: toBytes(markdown) });
 
   const bytes = createZip(files, { maxBytes: maxBytes * 2 + 1024 * 1024, date: new Date(report.createdAt) });

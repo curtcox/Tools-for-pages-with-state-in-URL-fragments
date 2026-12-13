@@ -405,13 +405,13 @@ export function reportSizeBreakdown(report) {
 }
 
 /** Format a human- and agent-readable Markdown summary of a report bundle. */
-export function formatReportMarkdown(report, { cid = null, maxLogLines = 40, screenshotPaths = null } = {}) {
+export function formatReportMarkdown(report, { cid = null, contentBase = 'https://256t.us/', maxLogLines = 40, screenshotPaths = null } = {}) {
   const kindLabel = report.kind === 'feature' ? 'Feature Request' : 'Bug Report';
   const lines = [];
   lines.push(`# [${kindLabel}] ${report.title || 'Untitled report'}`);
   lines.push('');
   if (cid && isCID(cid)) {
-    lines.push(`- **256t Report Bundle:** https://256t.us/${cid}`);
+    lines.push(`- **256t Report Bundle:** ${contentBase ?? 'https://256t.us/'}${cid}`);
     lines.push(`- **CID:** \`${cid}\``);
   }
   lines.push(`- **Type:** ${report.kind}`);

@@ -252,6 +252,37 @@ test('export helpers build bounded GitHub Issue, mailto, Subetha, Web Share, Mar
   assert.match(copied[1], /Support SVG export/);
 });
 
+test('every report link names the configured content base, and 256t.us only by default', async () => {
+  const { report, payload, cid } = await serializeReport({ kind: 'bug', title: 'Broken', summary: 'It broke.', notes: 'x'.repeat(4000), app: { slug: config.slug, name: config.name, repo: config.repo } });
+  const contentBase = createConfig({ ...config, hashbin: { contentBase: 'https://content.example' } }).hashbin.contentBase;
+  const own = `https://content.example/${cid}`;
+  assert.equal(report256tUrl(cid, { contentBase }), own);
+  assert.equal(report256tUrl(cid, { contentBase: null }), `https://256t.us/${cid}`);
+  const texts = [
+    formatReportMarkdown(report, { cid, contentBase }),
+    decodeURIComponent(githubIssueUrl(report, { cid, contentBase, maxUrlLength: 1200 })),
+    decodeURIComponent(mailtoUrl(report, { cid, contentBase, maxUrlLength: 900 })),
+    buildSubethaReportPayload(report, { cid, contentBase }).message,
+    formatReportHtml(report, { cid, contentBase }),
+    new TextDecoder().decode(buildReportZip(report, { cid, contentBase, payload }).bytes),
+  ];
+  for (const text of texts) { assert.ok(text.includes(own), text.slice(0, 200)); assert.ok(!text.includes('256t.us'), text.slice(0, 200)); }
+  const shared = [];
+  await shareReport(report, { cid, contentBase, navigator: { canShare: () => false, share: async data => shared.push(data) } });
+  assert.equal(shared[0].url, own);
+  const copied = [];
+  await copyReportMarkdown(report, { cid, contentBase, clipboard: { writeText: async t => copied.push(t) } });
+  await copyReportRich(report, { cid, contentBase, clipboard: { writeText: async t => copied.push(t) } });
+  await openGitHubGist(report, { cid, contentBase, clipboard: { writeText: async t => copied.push(t) }, window: { open() {} } });
+  assert.equal(copied.length, 3); assert.ok(copied.every(t => t.includes(own) && !t.includes('256t.us')));
+  const sent = [];
+  await sendSubethaReport({ services: { available: true, subetha: { send: async (topic, body) => sent.push(body) } }, topic: 'feedback', report, cid, contentBase, confirmedCost: 0.001 });
+  assert.ok(sent[0].message.includes(own));
+  let body;
+  await submitReportWebhook('https://intake.example.test/reports', { report, cid, contentBase, fetchSource: async (url, init) => { body = JSON.parse(init.body); return new Response('{}'); } });
+  assert.equal(body.url, own); assert.ok(body.markdown.includes(own));
+});
+
 test('unpackReport fetches a verified 256t CID or local file and extracts markdown, logs, doc, and screenshots', async () => {
   const { payload, cid } = await serializeReport({
     kind: 'bug',
