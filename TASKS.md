@@ -89,8 +89,21 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Configure HashBin's service and content bases instead of always allowing `hashbin.org` and `256t.us` ^service-bases who:claude done:2026-12-13
   §3.3.4, §6.4. Several apps' own deviations wait on this.
   hashbin: {serviceBase, contentBase} config drives allowedHosts, HashBinStore (names, links, loads, SDK) and library/report loads; npm test 417 pass, check pass, browsers 271 pass + 1 flaky AI-host test (20/20 alone)
-- [/] Audit this repository in full against PRINCIPLES.md ^audit-self who:claude
+- [x] Audit this repository in full against PRINCIPLES.md ^audit-self who:claude done:2026-12-13
   Its deviations so far were found while auditing the fleet (2026-12-09).
+  Audited main 2026-12-13: six deviations declared in AGENTS.md with tasks ^service-origins, ^ai-content-base, ^publish-disclosure, ^release-source, ^r1-callbacks, ^app-manifests; §4 and service-operation rules N/A
 - [x] Build feedback report links on the configured content base instead of 256t.us ^report-content-base who:claude done:2026-12-13
   report256tUrl and formatReportMarkdown take no config; thread config.hashbin.contentBase through the feedback module (§6.4).
   Panel and Report Viewer pass config.hashbin.contentBase; report256tUrl, formatReportMarkdown and export helpers take {contentBase}; npm test 418 pass, check pass, browsers 271 pass + 1 pre-existing failure (^ai-host-iphone-flake)
+- [ ] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins
+  §3.3.4, §3.2.3. Origins are constants in src/connect/ (config.js, cronly.js, notjustme.js, p2pmfa.js, transport.js) and src/offline/sw-push.js; the frame enforces the same list, so DBA must accept configured origins too.
+- [ ] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base
+  §6.4. loadManifest (via src/ai/client.js) and loadSuite/loadReport (src/ai/ui/compare.js) get no allowedHosts or contentBase from the app config.
+- [ ] Say before a HashBin save that anyone with the CID or link can read it ^publish-disclosure
+  §10.1. src/hashbin/panel.js and the feedback panel's Save to HashBin; reports can include logs, environment, screenshots and the document.
+- [ ] Let vendor-sync and kit-check take the release repository instead of fixing this one ^release-source
+  §3.2.1, §3.2.3. Fixed URLs in tools/vendor-sync.mjs (lines 38, 90) and .github/workflows/kit-check.yml.
+- [ ] Implement #r1. return-URL callbacks from spec/r1-callbacks.md ^r1-callbacks
+  §7.8. Keep #hashbin_publish= as a legacy reader (§7.8.3); API in docs/contracts.md.
+- [ ] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests
+  §7.9. The registry is replaceable by configuration (§7.9.2); manifests never cause code to load (§7.9.3).

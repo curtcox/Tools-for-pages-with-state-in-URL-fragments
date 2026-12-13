@@ -32,9 +32,33 @@ per-app consent and budgets, with no silent connection fallback.
 
 ## Deviations from PRINCIPLES.md
 
-Found while auditing the fleet (2026-12-09); this repository itself has not had a full audit (task `^audit-self`).
+From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`). §4 (pricing)
+and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
+client library that runs no service and takes no payments.
 
-None open.
+- **§3.3.4, §3.2.3** The shared services' origins are fixed in code: the DBA frame must be one of
+  devicebasedauth.org's frame releases (`services.dba.frame` accepts other URLs only on loopback
+  HTTP), and cronly, SubEtha (including the push acknowledgement in `src/offline/sw-push.js`),
+  HashBin's service account, notjustme.us and app.p2pmfa.org are constants in `src/connect/`. An
+  app cannot point at a self-hosted instance of any of them. The DBA frame enforces the same
+  origin list, so the change needs DBA's side too. Plan: configuration for each service origin,
+  matched by the frame's allowlist. Task: `^service-origins`.
+- **§6.4, §3.3.4** AI model manifests and evaluation reports (`src/ai/browser/manifest.js`,
+  `src/ai/eval/load.js`) load from 256t.us and accept links only on 256t.us, 256t.org and
+  hashbin.org; they ignore `config.hashbin`. Plan: pass the app's content base and allowed hosts
+  from the AI client and UI. Task: `^ai-content-base`.
+- **§10.1** Saving to HashBin, from the document panel and the feedback panel, shows size, price
+  and retention but not that anyone with the CID or link can read the saved bytes. A report can
+  carry logs, environment details, screenshots and the document. Plan: say so before approval.
+  Task: `^publish-disclosure`.
+- **§3.2.1, §3.2.3** `tools/vendor-sync.mjs` and `.github/workflows/kit-check.yml` fetch release
+  manifests and tarballs from this repository's GitHub releases by a fixed URL, so a fork of the
+  kit cannot serve its own releases to apps without changing code. Plan: take the release
+  repository as an option or input, defaulting to this one. Task: `^release-source`.
+- **§7.8, §7.9** `#r1.` callbacks, `256t-app.json` capability manifests and the registry are
+  specified in `spec/` but not implemented; only the legacy `#hashbin_publish=` callback is
+  built. Plan: implement them in a release, with their API in `docs/contracts.md`. Tasks:
+  `^r1-callbacks`, `^app-manifests`.
 
 ## Work tracking
 
