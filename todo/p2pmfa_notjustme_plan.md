@@ -169,6 +169,8 @@ No `approve` or `manage` from a kit app; those stay on notjustme.us.
 
 ## Phases
 
+Open work from this plan is tracked in [TASKS.md](../TASKS.md).
+
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
 | C0 | kit | ✅ N1–N5 accepted 2026-12-06. ✅ Draft contract written 2026-12-06: "Services, Slice C" in `docs/contracts.md` (pending operations, `services.notjustme`, P2PMFA handoffs, signed-link fragment). Draft only; not implemented | — |

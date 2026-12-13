@@ -254,6 +254,8 @@ disables saving with the existing message ("never invent one").
 
 ## 6. Phases
 
+Open work from this plan is tracked in [TASKS.md](../TASKS.md).
+
 Each phase ends with green unit tests and a short CHANGELOG entry. Phases 1–8 happen here; phase 9 is the migrations.
 
 | Phase | Work | Done when |

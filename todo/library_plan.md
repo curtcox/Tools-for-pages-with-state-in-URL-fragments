@@ -100,6 +100,8 @@ to Library import.
 
 ## Phases
 
+Open work from this plan is tracked in [TASKS.md](../TASKS.md).
+
 0. **Storage evaluation.** Compare localStorage, IndexedDB, OPFS and Cache API in
    Chromium, Firefox and WebKit (including private modes): quota and visible quota
    errors, transactions, multi-tab behaviour, eviction and `navigator.storage.persist()`,

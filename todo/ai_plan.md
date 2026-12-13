@@ -6,6 +6,8 @@ and its 25-case suite are published and verified. Python and R adoption are
 deployed and verified on their canonical and recovery sites. Remaining
 manual device/provider coverage is listed below; it is not represented as passed.
 
+Open work from this plan is tracked in [TASKS.md](../TASKS.md).
+
 ### Remaining nine-client rollout
 
 Completed on main with all source, workflow, live-provider, browser and deployed-byte evidence recorded in [fleet_ai_plan.md](fleet_ai_plan.md) and [fleet_ai_acceptance.json](fleet_ai_acceptance.json). Shared cap: $10; current used/reserved: $0.487922008. This completes client adoption; unmeasured provider/device coverage below remains unverified.

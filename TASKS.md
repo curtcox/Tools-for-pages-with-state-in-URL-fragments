@@ -1,0 +1,89 @@
+# Fragment Kit: work
+
+The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md):
+the only record of what is done and what is left. The plans in [todo/](todo/) hold the designs, decisions
+and evidence: [master_plan.md](todo/master_plan.md), [ai_plan.md](todo/ai_plan.md),
+[library_plan.md](todo/library_plan.md), [services_plan.md](todo/services_plan.md) and
+[p2pmfa_notjustme_plan.md](todo/p2pmfa_notjustme_plan.md). [rollout-status.md](todo/rollout-status.md)
+records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md](AGENTS.md).
+
+Kit v0.8.1 is published (2026-12-08); all twelve clients pin it on `main` and serve it on their
+recovery origins.
+
+- @curt Owner can:decide,review,release,secrets,ops,legal
+- @claude Coding agent can:js,css,html,tests,docs
+- @dba devicebasedauth.org, in ../device-based-auth
+- @hashbin HashBin, in ../hashbin.org
+- @p2pmfa P2PMFA, in ../P2PMFA
+- @notjustme notjustme.us, in ../not-just-me
+
+## Shared tools
+
+From the master plan's "Phases". v0.1.0 was tagged at phase 8.
+
+- [x] Baseline: golden URL corpus for all ten apps ^baseline done:2026-11-04
+- [x] Core: config, bytes, compression, envelope, CID, URL state, storage, scheduler ^core done:2026-11-04
+- [x] HashBin store and panel, with a mock HashBin and the SDK vendored with SRI ^hashbin done:2026-11-04
+- [x] QR encode, scan and accept, with vendored jsQR ^qr done:2026-11-04
+- [x] Drafts and sharing ^drafts done:2026-11-04
+- [x] Offline: service worker core, client, offline assets ^offline done:2026-11-04
+- [x] Shell and mobile ^shell done:2026-11-04
+- [x] Gallery, docs site and demo app ^gallery done:2026-11-04
+- [x] Actions and tooling: reusable workflows, `vendor-sync`, `check`, contract suites, v0.1.0 ^tooling done:2026-11-04
+- [x] Migrations: all ten apps on the kit ^migrations done:2026-11-05
+- [ ] Decide how client pin updates are opened: a fine-grained token stored here for a scheduled "kit update" workflow, or `vendor-sync` by hand ^kit-update-automation needs:decide who:curt
+  From the master plan's "Risks and open items".
+
+## AI
+
+- [x] Opt-in AI entry point, AI host, evaluation suites; released through v0.4.3 ^ai done:2026-11-08
+- [x] All eleven client editors ship opt-in AI on canonical and recovery sites ^ai-fleet done:2026-11-12
+- [ ] Measure the coverage still unverified: native Safari, GPU and on-device R comparisons, other R providers ^ai-unverified needs:ops who:curt
+  Listed in todo/ai_plan.md; nothing there is represented as passed.
+
+## Library
+
+- [x] Local library: named documents, history, export and import; released in 0.5.0 and rolled out to every client ^library done:2026-11-20
+
+## Services
+
+Slice A (todo/services_plan.md): cronly and subetha through devicebasedauth.org. Released in 0.7.0,
+since 0.6.0 was tagged but never published.
+
+- [x] A0–A4: services contract, DBA frame, cronly and subetha endpoints, the kit's `src/connect/` ^services-a0-a4 done:2026-11-28
+- [x] A5: demo connect panel against fakes, docs, release (0.7.0) ^services-a5 done:2026-12-07
+- [ ] A6: services deployed, with the owner's cronly deposit and paid run and DBA acceptance ^services-a6 needs:ops who:curt #external
+  Not checked live when this list was made (2026-12-12). cronly one-time runs are live since 2026-12-06.
+- [ ] A7: Pages Online pilot: pin, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin ^services-a7 after:services-a6
+  No client has adopted the services entry point yet.
+
+Slice B (later; refresh the plan before starting).
+
+- [ ] HashBin uploads through DBA (`connect/hashbin.js`) ^services-hashbin-dba
+  - [ ] HashBin S24 owner steps ^hashbin-s24 who:hashbin #external
+- [ ] Direct routes: `connect/oauth.js`, cronly as an OAuth resource server, subetha public PKCE clients ^services-direct
+  - [ ] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt
+
+Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in 0.7.0.
+
+- [x] C0–C1: decisions N1–N5, draft contract, asks filed in DBA, not-just-me and P2PMFA ^slice-c-plan done:2026-12-06
+- [x] C2–C4 and C7: gated operations, notjustme.us client, P2PMFA handoffs and signed-link reader; released in 0.7.0 ^slice-c-kit done:2026-12-07
+- [ ] C5: the other repositories' asks ^slice-c-asks
+  Tracked in each repository's own TASKS.md.
+  - [ ] DBA: `B20`, FK1–FK5 (FK1 and FK5 built, not pushed; pushing DBA `main` deploys production) ^slice-c-dba who:dba #external
+  - [ ] not-just-me: K1–K5, and `dba-fk5` there ^slice-c-notjustme who:notjustme #external
+  - [ ] P2PMFA: FK1–FK2 (built, not deployed) ^slice-c-p2pmfa who:p2pmfa #external
+- [ ] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal
+  - [ ] notjustme.us V-5 (its K5, which waits on that repository's owner) ^notjustme-k5 who:notjustme #external
+- [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
+- [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
+
+## Ecosystem principles
+
+One task per declared deviation's plan (AGENTS.md, "Deviations from PRINCIPLES.md"). When a task is
+done, remove its deviation from AGENTS.md in the same commit.
+
+- [ ] Configure HashBin's service and content bases instead of always allowing `hashbin.org` and `256t.us` ^service-bases
+  §3.3.4, §6.4. Several apps' own deviations wait on this.
+- [ ] Audit this repository in full against PRINCIPLES.md ^audit-self
+  Its deviations so far were found while auditing the fleet (2026-12-09).

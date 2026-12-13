@@ -285,6 +285,8 @@ Carried over from the 2026-11-22 plan, to be refreshed before starting:
 
 ## Phases (Slice A)
 
+Open work from this plan is tracked in [TASKS.md](../TASKS.md).
+
 | # | Repo | Work | Depends on |
 | --- | --- | --- | --- |
 | A0 | kit, DBA | ✅ drafted 2026-11-28: kit services contract (now the "Services" section of `docs/contracts.md`, from 0.6.0) and DBA `spec/frame.md` (S16) | — |
