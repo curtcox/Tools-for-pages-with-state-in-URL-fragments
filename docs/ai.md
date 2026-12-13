@@ -164,7 +164,10 @@ spending enforcement and cancellation; the kit supplies no billed server.
 
 Use `parseSuite`, `validateReferences`, `runEval`, `createReport`, `loadSuite`,
 `parseReport`, `loadReport` and `createCompareModels`. Suites/reports are at most
-1 MiB and are data only. Each change case requires a known-good passing and a
+1 MiB and are data only. `loadSuite` and `loadReport` take `contentOptions(config)` so links
+and loads use the app's configured hosts and content base (`createCompareModels` does this with its
+`config` option or the app's registered config); without options they accept 256t.us, 256t.org and
+hashbin.org links and load from 256t.us. Each change case requires a known-good passing and a
 known-bad failing reference. Named site checks execute only trusted consumer
 functions, preferably inside the existing sandbox. The data-only regex check
 intentionally has no grouping/repetition/backreferences; use a site check for more.

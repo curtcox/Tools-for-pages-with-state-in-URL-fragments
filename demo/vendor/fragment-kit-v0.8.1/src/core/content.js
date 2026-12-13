@@ -30,3 +30,16 @@ export async function loadContent(cid, { maxBytes, fetchSource = globalThis.fetc
   const content = await readResponse(response, length);
   await verify(cid, content); return content;
 }
+
+/**
+ * Where an app's verified content comes from, as `loadContent` and CID-link parsers take it: the configured
+ * allowed hosts, 256t content base and self-hosted copies. Fields the config lacks are left out, so callers
+ * keep their own defaults.
+ */
+export function contentOptions(config) {
+  const out = {};
+  if (config?.allowedHosts) out.allowedHosts = config.allowedHosts;
+  if (config?.hashbin?.contentBase) out.contentBase = config.hashbin.contentBase;
+  if (config?.selfHosted) out.selfHosted = config.selfHosted;
+  return out;
+}

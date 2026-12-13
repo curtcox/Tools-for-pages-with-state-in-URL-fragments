@@ -1,5 +1,6 @@
 import { createWeightStore } from './browser/weights.js';
 import { loadManifest } from './browser/manifest.js';
+import { contentOptions } from '../core/content.js';
 import { createBrowserEngine } from './browser/engine.js';
 import { AiError } from './errors.js';
 import { validateAiConfig } from '../core/config.js';
@@ -72,7 +73,7 @@ export async function createAi({ config, type, href, getAuthorization, fetchSour
     disconnect(route) { connection?.disconnect(route); consent.clear(); for (const c of controllers) c.abort(); for (const item of browserModels.values()) item.engine?.destroy(); },
     async loadModel(value, options = {}) {
       if (!allowed.has('browser')) throw new Error('Browser models are not enabled.');
-      const { cid, manifest } = deployment.connection === 'host' ? await getConnection().loadModel(value, options) : await loadManifest(value, { ...options, fetchSource });
+      const { cid, manifest } = deployment.connection === 'host' ? await getConnection().loadModel(value, options) : await loadManifest(value, { ...contentOptions(config), ...options, fetchSource });
       const ref = `256t:${cid}`;
       const entry = modelEntry({ ref, name: manifest.name, capabilities: [...new Set([...manifest.capabilities,'decide'])], destination: 'This device', pinned: true, prices: { input: 0, output: 0 }, contextTokens: manifest.contextTokens });
       browserModels.set(ref, { manifest, ...(deployment.connection === 'host' ? { remote: true } : { engine: createBrowserEngine({ manifest, cid, weights: weights() }) }) }); catalog.set(ref, entry);

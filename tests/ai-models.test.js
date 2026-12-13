@@ -36,3 +36,22 @@ test('browser worker is terminated promptly on cancellation, including while loa
   const controller = new AbortController(), pending = engine.generate({ messages: [{ role: 'user', content: 'Hi' }], maxTokens: 10, signal: controller.signal });
   while (!instance) await new Promise(r => setImmediate(r)); controller.abort(); await assert.rejects(pending, /abort/i); assert.equal(instance.terminated, true);
 });
+test('model manifests and evaluation reports load from the app\'s configured content base and hosts', async () => {
+  const { createAi, loadReport } = await import('../src/ai/index.js');
+  const { createConfig, contentOptions } = await import('../src/index.js');
+  const { config } = await import('../testing/fixtures/helpers.js');
+  const own = createConfig({ ...config, hashbin: { contentBase: 'https://content.example' } });
+  assert.deepEqual(contentOptions(own), { allowedHosts: own.allowedHosts, contentBase: 'https://content.example/' });
+  assert.deepEqual(contentOptions(undefined), {});
+  const manifest = JSON.stringify(await fixture()), cid = await computeCID(manifest), seen = [];
+  const fetchSource = async url => { seen.push(String(url)); return new Response(manifest); };
+  const ai = await createAi({ config: { ...own, ai: { deployments: { [own.canonicalOrigin]: { connection: 'direct' } }, routes: ['browser'] } }, href: own.canonicalOrigin, fetchSource, type: { type: 't', normalize: v => v } });
+  assert.equal((await ai.loadModel(`https://content.example/${cid}`)).cid, cid);
+  assert.deepEqual(seen, [`https://content.example/${cid}`]);
+  await assert.rejects(ai.loadModel(`https://256t.us/${cid}`), /valid model manifest/);
+  ai.destroy();
+  const urls = [];
+  await assert.rejects(loadReport(`https://content.example/${cid}`, { ...contentOptions(own), fetchSource: async url => { urls.push(String(url)); return new Response(manifest); } }));
+  assert.deepEqual(urls, [`https://content.example/${cid}`], 'the report is fetched from the configured content base (it is not a report, so parsing fails)');
+  await assert.rejects(loadReport(`https://256t.us/${cid}`, contentOptions(own)), /valid evaluation CID/);
+});

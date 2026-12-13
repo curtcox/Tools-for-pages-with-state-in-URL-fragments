@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- AI model manifests (`ai.loadModel`) and evaluation reports opened in `createCompareModels` use
+  the app's configured allowed hosts and content base. New export `contentOptions(config)`;
+  `createCompareModels` takes an optional `config`.
 - Self-hosted shared services: `services.dba.frame` accepts another DBA instance's frame (any
   exact HTTPS URL; devicebasedauth.org URLs must still be listed releases), and `cronly`,
   `subetha`, `hashbin` and `notjustme` take an optional exact `origin`, whose host is the DBA

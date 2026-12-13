@@ -96,7 +96,9 @@ field throws. `createConfig` always sets a frozen `config.hashbin` with both bas
 parse only on the configured content origin. `HashBinStore` resolves names at
 `<serviceBase>api/aliases/<name>/resolve`, recognizes `<contentBase>@name` links, loads from
 `<contentBase><cid>` and passes both bases to the SDK (`baseUrl`, `contentBaseUrl`); library
-and report loads use the content base too. `loadContent` takes `{contentBase}` (default
+and report loads use the content base too, as do AI model manifests (`ai.loadModel`) and evaluation
+reports opened in `createCompareModels`. `contentOptions(config)` gives `{allowedHosts, contentBase,
+selfHosted}` from an app config for `loadContent`, `loadSuite`, `loadReport` and `loadManifest`. `loadContent` takes `{contentBase}` (default
 256t.us). `retireLegacyTokens()` still revokes at hashbin.org, where those tokens came from.
 The feedback panel and Report Viewer build report links on the content base: `report256tUrl`,
 `formatReportMarkdown`, `formatReportHtml`, `githubIssueUrl`, `mailtoUrl`, the Subetha, share,

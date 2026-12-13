@@ -36,10 +36,6 @@ From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`)
 and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
 client library that runs no service and takes no payments.
 
-- **§6.4, §3.3.4** AI model manifests and evaluation reports (`src/ai/browser/manifest.js`,
-  `src/ai/eval/load.js`) load from 256t.us and accept links only on 256t.us, 256t.org and
-  hashbin.org; they ignore `config.hashbin`. Plan: pass the app's content base and allowed hosts
-  from the AI client and UI. Task: `^ai-content-base`.
 - **§10.1** Saving to HashBin, from the document panel and the feedback panel, shows size, price
   and retention but not that anyone with the CID or link can read the saved bytes. A report can
   carry logs, environment details, screenshots and the document. Plan: say so before approval.
