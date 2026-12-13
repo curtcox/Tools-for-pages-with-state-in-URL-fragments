@@ -7,7 +7,6 @@
   `services.hosts`, `hostText` and `serviceHosts`; `frameError(code, host)` and
   `paidAction({hosts})` take the host. Specs that matched the old text against a fake frame now
   expect its host.
-
 - `256t-app.json` capability manifests and registries (spec/256t-app.md): `createAppRegistry`,
   `fetchAppManifest`, `loadAppRegistry` and the checks underneath. New config field
   `apps: {registry}`, checked by `createConfig`; the default `KIT_APP_REGISTRY` is empty.
