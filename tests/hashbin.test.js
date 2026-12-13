@@ -166,3 +166,22 @@ test('HashBin names resolve anonymously to a CID that is then loaded and verifie
   assert.equal(typeof loaded.retrieveContent, 'function');
   assert.match(String(new HashBinStore({ config, type }).loadSDK), /hashbin-sdk-v0\.7\.0/);
 });
+test('a configured HashBin instance and content origin replace hashbin.org and 256t.us everywhere the store reaches', async () => {
+  const { createConfig } = await import('../src/index.js');
+  const own = createConfig({ ...config, hashbin: { serviceBase: 'https://bin.example/', contentBase: 'https://content.example/' } });
+  const payload = 'z'.repeat(100), cid = await computeCID(payload), seen = [];
+  const fetchSource = async url => { seen.push(url); return url.includes('/api/aliases/') ? Response.json({ cid }) : new Response(payload); };
+  const instance = store({ config: own, fetchSource });
+  assert.equal(instance.cid(`https://content.example/${cid}`), cid);
+  assert.equal(instance.cid(`https://256t.us/${cid}`), null);
+  assert.equal(instance.alias('https://content.example/a/@notes'), 'notes');
+  assert.equal(instance.alias('https://256t.us/@notes'), null);
+  assert.equal((await instance.load('https://content.example/@notes')).src, payload);
+  assert.deepEqual(seen, ['https://bin.example/api/aliases/notes/resolve', `https://content.example/${cid}`]);
+  class HashBinClient { constructor(options) { this.options = options; } }
+  const client = await store({ config: own, clientId: 'id', loadSDK: async () => ({ HashBinClient }) }).init();
+  assert.equal(client.options.baseUrl, 'https://bin.example');
+  assert.equal(client.options.contentBaseUrl, 'https://content.example');
+  const defaults = await store({ clientId: 'id', loadSDK: async () => ({ HashBinClient }) }).init();
+  assert.deepEqual([defaults.options.baseUrl, defaults.options.contentBaseUrl], ['https://hashbin.org', 'https://256t.us']);
+});

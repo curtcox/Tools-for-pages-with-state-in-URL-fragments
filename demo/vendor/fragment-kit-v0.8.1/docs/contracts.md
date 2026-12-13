@@ -77,13 +77,30 @@ return the snapshot on cancellation as well as success. Original transaction byt
 `cancelLoad()` on edits/navigation. Explicit loads must never ask to replace a
 draft. `published(hash)` handles the redirect restoration.
 
-HashBin names (`@name`, `https://256t.us/@name`, `https://256t.us/a/@name`; `alias(input)`
-returns the lowercase name or null) are mutable. `store.resolve(input)` returns the CID for a
+HashBin names (`@name`, `https://256t.us/@name`, `https://256t.us/a/@name`; `alias(input,
+{contentHost})` returns the lowercase name or null) are mutable. `store.resolve(input)` returns the CID for a
 CID, saved link or name; a name is resolved anonymously at
-`https://hashbin.org/api/aliases/<name>/resolve` (credentials omitted, response bounded to
+`https://hashbin.org/api/aliases/<name>/resolve` (or the configured service base; credentials omitted, response bounded to
 4 KiB), so only global names resolve there. The panel then loads, verifies and links the
 document by that CID, never by the name. Expired (410), suspended (451) and unknown names fail
 visibly.
+
+### HashBin instance and content origin
+
+`hashbin` in the app config names the HashBin instance and the 256t content origin:
+`"hashbin": {"serviceBase": "https://bin.example/", "contentBase": "https://content.example/"}`.
+Each is optional and defaults to `https://hashbin.org/` and `https://256t.us/`; each must be an
+HTTPS origin with no port, path, query or fragment (`validateHashbinConfig`), and any other
+field throws. `createConfig` always sets a frozen `config.hashbin` with both bases, and
+`config.allowedHosts` holds their hosts in place of hashbin.org and 256t.us, so saved links
+parse only on the configured content origin. `HashBinStore` resolves names at
+`<serviceBase>api/aliases/<name>/resolve`, recognizes `<contentBase>@name` links, loads from
+`<contentBase><cid>` and passes both bases to the SDK (`baseUrl`, `contentBaseUrl`); library
+and report loads use the content base too. `loadContent` takes `{contentBase}` (default
+256t.us). `retireLegacyTokens()` still revokes at hashbin.org, where those tokens came from.
+Report links built by the feedback module still name 256t.us. There is no fallback between
+providers: an app that configures its own instance never reaches hashbin.org or 256t.us
+through the store.
 
 ### Self-hosted 256t content
 

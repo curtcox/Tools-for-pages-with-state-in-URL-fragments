@@ -35,6 +35,20 @@ test('config validates origins, prefixes, and meta fallback without inventing a 
   assert.equal(isAppURL('https://curtcox.github.io/test/index.html#x', config), true);
   for (const change of [{ storagePrefix: '' }, { docs: 'javascript:alert(1)' }, { canonicalOrigin: 'https://x/no-slash' }, { maxBytes: -1 }]) assert.throws(() => createConfig({ ...config, ...change }));
 });
+
+test('HashBin service and content bases default to hashbin.org and 256t.us and replace them when configured', () => {
+  assert.deepEqual({ ...config.hashbin }, { serviceBase: 'https://hashbin.org/', contentBase: 'https://256t.us/' });
+  assert.ok(config.allowedHosts.includes('hashbin.org') && config.allowedHosts.includes('256t.us'));
+  const own = createConfig({ ...config, hashbin: { serviceBase: 'https://bin.example', contentBase: 'https://content.example/' } });
+  assert.deepEqual({ ...own.hashbin }, { serviceBase: 'https://bin.example/', contentBase: 'https://content.example/' });
+  assert.ok(Object.isFrozen(own.hashbin));
+  assert.ok(own.allowedHosts.includes('bin.example') && own.allowedHosts.includes('content.example'));
+  assert.ok(!own.allowedHosts.includes('hashbin.org') && !own.allowedHosts.includes('256t.us'));
+  assert.equal(createConfig({ ...config, hashbin: { contentBase: 'https://content.example' } }).hashbin.serviceBase, 'https://hashbin.org/');
+  for (const hashbin of [null, [], { other: 'x' }, { serviceBase: 1 }, { serviceBase: 'http://bin.example/' }, { serviceBase: 'https://bin.example:8443/' },
+    { serviceBase: 'https://bin.example/path/' }, { contentBase: 'https://content.example/?x' }, { contentBase: 'https://content.example/#x' },
+    { contentBase: 'https://user@content.example/' }, { contentBase: 'javascript:alert(1)' }]) assert.throws(() => createConfig({ ...config, hashbin }), /HashBin/, JSON.stringify(hashbin));
+});
 test('UTF-8, canonical base64url and byte bounds', () => {
   for (const value of ['', 'hello', '😀 café 日本語', 'x'.repeat(20000)]) assert.equal(text(decode64(encode64(bytes(value)))), value);
   for (const invalid of ['A', '+/==', '_x']) assert.throws(() => decode64(invalid));

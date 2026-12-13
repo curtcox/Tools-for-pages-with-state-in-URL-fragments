@@ -22,11 +22,12 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   }
   const maxBytes = input.maxBytes ?? MAX_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid maxBytes.');
-  const frozen = Object.freeze({ ...input, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
+  const hashbin = validateHashbinConfig(input.hashbin);
+  const frozen = Object.freeze({ ...input, hashbin, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
     hashbinClientId: input.hashbinClientId ?? document?.querySelector('meta[name="hashbin-client-id"]')?.content ?? '',
     docs: safeURL(input.docs, canonicalOrigin).href, gallery: safeURL(input.gallery, canonicalOrigin).href,
     storagePrefix: input.storagePrefix.replace(/:$/, ''),
-    allowedHosts: Object.freeze([...new Set(['hashbin.org', '256t.us', new URL(canonicalOrigin).hostname, new URL(recoveryOrigin).hostname])]) });
+    allowedHosts: Object.freeze([...new Set([new URL(hashbin.serviceBase).hostname, new URL(hashbin.contentBase).hostname, new URL(canonicalOrigin).hostname, new URL(recoveryOrigin).hostname])]) });
   registerConfig(frozen, document);
   return frozen;
 }
@@ -41,6 +42,28 @@ export function isAppURL(input, config) {
     const expected = new URL(base);
     return url.origin === expected.origin && [expected.pathname, expected.pathname + 'index.html'].includes(url.pathname);
   });
+}
+
+export const HASHBIN_SERVICE_BASE = 'https://hashbin.org/';
+export const HASHBIN_CONTENT_BASE = 'https://256t.us/';
+
+/**
+ * `hashbin: { serviceBase, contentBase }`: the HashBin instance that publishes and resolves names,
+ * and the 256t origin that serves content. Each is an HTTPS origin with no port, path, query or
+ * fragment, so saved links on it parse as CIDs. Undefined fields mean hashbin.org and 256t.us.
+ */
+export function validateHashbinConfig(hashbin) {
+  if (hashbin === undefined) hashbin = {};
+  if (!hashbin || typeof hashbin !== 'object' || Array.isArray(hashbin) || Object.keys(hashbin).some(k => !['serviceBase', 'contentBase'].includes(k))) throw new Error('Invalid HashBin configuration field.');
+  const base = (value, fallback, key) => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'string') throw new Error(`Invalid HashBin ${key}.`);
+    let url;
+    try { url = safeURL(value); } catch { throw new Error(`Invalid HashBin ${key}.`); }
+    if (url.protocol !== 'https:' || url.port || url.pathname !== '/' || url.search || url.hash || value.includes('?') || value.includes('#')) throw new Error(`HashBin ${key} must be an HTTPS origin with no port, path, query or fragment.`);
+    return url.href;
+  };
+  return Object.freeze({ serviceBase: base(hashbin.serviceBase, HASHBIN_SERVICE_BASE, 'serviceBase'), contentBase: base(hashbin.contentBase, HASHBIN_CONTENT_BASE, 'contentBase') });
 }
 
 /**

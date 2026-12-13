@@ -27,10 +27,12 @@ export class HashBinStore {
     })]); } finally { this.timers.clearTimeout(timer); }
   }
   cid(input) { return cid(input, this.config.allowedHosts); }
-  alias(input) { return alias(input); }
+  alias(input) { return alias(input, { contentHost: new URL(this.bases.contentBase).hostname }); }
+  /** The configured HashBin service and 256t content bases (hashbin.org and 256t.us unless the app config says otherwise). */
+  get bases() { return this.config.hashbin ?? { serviceBase: 'https://hashbin.org/', contentBase: 'https://256t.us/' }; }
   /**
    * The CID for a CID, a saved link, or a HashBin alias (`@name`, `https://256t.us/@name`).
-   * Aliases are resolved anonymously, so only global names resolve; the result is a CID to pin.
+   * Aliases are resolved anonymously at the configured service base, so only global names resolve; the result is a CID to pin.
    */
   async resolve(input) {
     const direct = this.cid(input);
@@ -38,7 +40,7 @@ export class HashBinStore {
     const name = this.alias(input);
     if (!name) throw new Error('Enter a valid HashBin CID, saved link or @name.');
     return this.bounded(async signal => {
-      const response = await this.fetchSource(`https://hashbin.org/api/aliases/${name}/resolve`, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+      const response = await this.fetchSource(`${this.bases.serviceBase}api/aliases/${name}/resolve`, { signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
       if (!response.ok) throw new Error({ 404: `HashBin has no name @${name}.`, 410: `The HashBin name @${name} has expired.`, 451: `The HashBin name @${name} is suspended.` }[response.status] ?? `HashBin name lookup failed (HTTP ${response.status}).`);
       let data;
       try { data = JSON.parse(text(await readResponse(response, 4096))); } catch { throw new Error('HashBin sent an invalid name lookup.'); }
@@ -52,7 +54,7 @@ export class HashBinStore {
     const length = cidLength(value);
     if (length > this.config.maxBytes) throw new Error('Saved source exceeds the 5 MiB limit.');
     return this.bounded(async signal => {
-      const content = await loadContent(value, { maxBytes: this.config.maxBytes, fetchSource: this.fetchSource, signal, selfHosted: this.config.selfHosted });
+      const content = await loadContent(value, { maxBytes: this.config.maxBytes, fetchSource: this.fetchSource, signal, selfHosted: this.config.selfHosted, contentBase: this.bases.contentBase });
       return this.documents.parse(text(content));
     });
   }
@@ -62,7 +64,7 @@ export class HashBinStore {
     if (!this.initializing) this.initializing = this.bounded(async () => {
       const { HashBinClient } = await this.loadSDK();
       return new HashBinClient({ clientId: this.clientId, redirectUri: this.redirectUri,
-        baseUrl: 'https://hashbin.org', contentBaseUrl: 'https://256t.us', storage: this.storage,
+        baseUrl: this.bases.serviceBase.replace(/\/$/, ''), contentBaseUrl: this.bases.contentBase.replace(/\/$/, ''), storage: this.storage,
         transactionStorage: this.transactionStorage, fetch: this.fetchSource,
         ...(this.config.selfHosted ? { selfHosted: this.config.selfHosted } : {}) });
     }).then(client => (this.client = client)).finally(() => { this.initializing = null; });

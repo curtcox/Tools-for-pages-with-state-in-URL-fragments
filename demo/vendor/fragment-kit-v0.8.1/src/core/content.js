@@ -7,9 +7,10 @@ const OPTIONS = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 
 /**
  * Fetch verified data, independent of a document adapter. With `selfHosted` (app config or a
  * source), a listed CID is read from the app's own copy first; a missing, unreachable or
- * mismatched copy falls back to `url` (256t.us).
+ * mismatched copy falls back to `url`, by default `<contentBase><cid>` (contentBase defaults to
+ * https://256t.us/; pass the app's `config.hashbin.contentBase`).
  */
-export async function loadContent(cid, { maxBytes, fetchSource = globalThis.fetch, url = `https://256t.us/${cid}`, signal, headers, selfHosted } = {}) {
+export async function loadContent(cid, { maxBytes, fetchSource = globalThis.fetch, contentBase = 'https://256t.us/', url = `${contentBase}${cid}`, signal, headers, selfHosted } = {}) {
   if (!isCID(cid)) throw new Error('Invalid CID.');
   const length = cidLength(cid);
   if (!Number.isSafeInteger(maxBytes) || length > maxBytes) throw new Error('Saved source exceeds the byte limit.');
@@ -21,7 +22,7 @@ export async function loadContent(cid, { maxBytes, fetchSource = globalThis.fetc
       if (response.ok) { const content = await readResponse(response, length); await verify(cid, content); return content; }
     } catch (error) {
       if (signal?.aborted) throw error;
-      // Fall back to 256t.us.
+      // Fall back to the content host.
     }
   }
   const response = await fetchSource(url, { signal, headers, ...OPTIONS });

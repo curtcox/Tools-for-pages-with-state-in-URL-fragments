@@ -34,10 +34,7 @@ per-app consent and budgets, with no silent connection fallback.
 
 Found while auditing the fleet (2026-12-09); this repository itself has not had a full audit (task `^audit-self`).
 
-- **§3.3.4, §6.4** `hashbin.org` and `256t.us` are always allowed hosts (`src/core/config.js`), and
-  they are fixed as `HashBinStore`'s service and content bases (`src/hashbin/store.js`). An app or
-  fork therefore cannot point at another HashBin or 256t provider through configuration; several
-  apps' own deviations wait on this. Plan: add configuration for the service and content bases. Task: `^service-bases`.
+None open.
 
 ## Work tracking
 
