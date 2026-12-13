@@ -98,7 +98,7 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins who:claude done:2026-12-13
   §3.3.4, §3.2.3. Origins are constants in src/connect/ (config.js, cronly.js, notjustme.js, p2pmfa.js, transport.js) and src/offline/sw-push.js; the frame enforces the same list, so DBA must accept configured origins too.
   Owner chose instance config: services.dba.frame takes another DBA instance's frame, each service an exact origin (audience = host), p2pmfa.origin, push ackOrigin; npm test 420 pass, check pass, browsers 272 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [ ] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base
+- [/] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base who:claude
   §6.4. loadManifest (via src/ai/client.js) and loadSuite/loadReport (src/ai/ui/compare.js) get no allowedHosts or contentBase from the app config.
 - [ ] Say before a HashBin save that anyone with the CID or link can read it ^publish-disclosure
   §10.1. src/hashbin/panel.js and the feedback panel's Save to HashBin; reports can include logs, environment, screenshots and the document.
