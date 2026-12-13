@@ -88,5 +88,5 @@ done, remove its deviation from AGENTS.md in the same commit.
   hashbin: {serviceBase, contentBase} config drives allowedHosts, HashBinStore (names, links, loads, SDK) and library/report loads; npm test 417 pass, check pass, browsers 271 pass + 1 flaky AI-host test (20/20 alone)
 - [ ] Audit this repository in full against PRINCIPLES.md ^audit-self
   Its deviations so far were found while auditing the fleet (2026-12-09).
-- [ ] Build feedback report links on the configured content base instead of 256t.us ^report-content-base
+- [/] Build feedback report links on the configured content base instead of 256t.us ^report-content-base who:claude
   report256tUrl and formatReportMarkdown take no config; thread config.hashbin.contentBase through the feedback module (§6.4).
