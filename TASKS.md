@@ -110,7 +110,7 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Implement #r1. return-URL callbacks from spec/r1-callbacks.md ^r1-callbacks who:claude done:2026-12-13
   §7.8. Keep #hashbin_publish= as a legacy reader (§7.8.3); API in docs/contracts.md.
   src/core/callbacks.js (createCallbacks, takeCallbackRequest, callbackResponse) passes spec/vectors/r1.json; parse kind 'callback'; demo refuses unrequested answers; npm test 426 pass, check pass, browsers 277 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [ ] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests
+- [/] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests who:claude
   §7.9. The registry is replaceable by configuration (§7.9.2); manifests never cause code to load (§7.9.3).
 - [ ] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages
   After ^service-origins, about 40 fixed messages in src/connect/ (dba.js FRAME_ERRORS, transport.js, gated.js, ui/) still say devicebasedauth.org, cronly.org or notjustme.us; the dialog, consent and hand-offs already name the configured hosts.
