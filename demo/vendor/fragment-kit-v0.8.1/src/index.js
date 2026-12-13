@@ -7,6 +7,7 @@ export * from './core/cid.js';
 export * from './core/content.js';
 export * from './core/self-hosted.js';
 export * from './core/url-state.js';
+export * from './core/callbacks.js';
 export * from './core/storage.js';
 export * from './core/scheduler.js';
 export * from './hashbin/store.js';

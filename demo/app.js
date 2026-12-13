@@ -1,6 +1,6 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel } from './vendor/fragment-kit-v0.8.1/src/index.js';
+  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel, createCallbacks } from './vendor/fragment-kit-v0.8.1/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
 import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.8.1/src/connect/index.js';
@@ -12,6 +12,7 @@ let ask, tabs, feedback;
 
 
 const source = document.getElementById('source'), theme = document.getElementById('theme');
+const callbacks = createCallbacks({ config });
 const preview = document.getElementById('note-preview'), status = document.getElementById('app-status');
 const snapshot = () => type.normalize({ src: source.value, notes: { theme: theme.value } });
 const fingerprint = () => JSON.stringify(snapshot());
@@ -73,6 +74,13 @@ async function navigate(href = location.href) {
     if (intent.kind === 'publish') {
       const result = await hashbin.published(intent.hash);
       if (result?.snapshot && result.error) history.replaceState(null, '', urlState.build(result.snapshot).href);
+      return;
+    }
+    if (intent.kind === 'callback') {
+      // A `#r1.` answer. This demo asks no other app for results, so one arriving here is refused visibly
+      // (no pending request) and the current document stays as it is.
+      const answer = callbacks.accept(intent.hash);
+      status.textContent = `${new URL(answer.from).host} answered ${answer.verb}.`;
       return;
     }
     if (intent.kind === 'report') {

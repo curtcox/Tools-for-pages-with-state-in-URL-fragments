@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `#r1.` return-URL callbacks (spec/r1-callbacks.md): `createCallbacks` for the asking app
+  (`request`, `accept`, `cancel`), `takeCallbackRequest` and `callbackResponse` for the answering
+  app, and the checks underneath. `parse` returns `kind: 'callback'` for `#r1.` links, so an
+  app that does not handle that kind now sees a new intent instead of a percent-encoded document;
+  `scrub` removes `return` and `verb` as well as `state`. `#hashbin_publish=` is unchanged.
 - `tools/vendor-sync.mjs` takes `--repo owner/name` for the release repository it downloads from
   and checks `--published` against, and `kit-check.yml` takes a `release-repository` input, both
   defaulting to this repository, so a fork of the kit can serve its own releases. New exports

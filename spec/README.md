@@ -7,7 +7,7 @@ describes its API and links back here.
 
 | Spec | Status | Vectors |
 | --- | --- | --- |
-| [Return-URL callbacks (`#r1.`)](r1-callbacks.md) | Specified, not implemented | [r1.json](vectors/r1.json) |
+| [Return-URL callbacks (`#r1.`)](r1-callbacks.md) | Implemented in Fragment Kit `main` (unreleased): `src/core/callbacks.js` | [r1.json](vectors/r1.json) |
 | [App capability manifests and registries (`256t-app.json`)](256t-app.md) | Specified, not implemented | [256t-app.json](vectors/256t-app.json) |
 
 [`reference/deep-links.mjs`](reference/deep-links.mjs) is a data-only reference validator.

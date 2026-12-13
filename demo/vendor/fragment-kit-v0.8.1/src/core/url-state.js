@@ -3,11 +3,12 @@ import { compress as defaultCompress, decompress as defaultDecompress } from './
 import { isCID } from './cid.js';
 import { createDocuments } from './envelope.js';
 import { registerUrlState } from './runtime-context.js';
+import { parseCallbackFragment } from './callbacks.js';
 
 /** A P2PMFA signed-link token (P2PMFA spec/link-v1.md, draft): opaque here; only P2PMFA verifies it. */
 export const LINK_SIGNATURE = /^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$/;
 const SIGNATURE_MAX = 'P2PMFA-LINK1.'.length + 1024;
-const staleKeys = ['example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
+const staleKeys = ['example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'return', 'verb', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
 export function createUrlState({ config, type, compress = defaultCompress, decompress = defaultDecompress,
   legacyReaders = [], legacyWriter, history = globalThis.history, location = globalThis.location, timers = globalThis, delay = 300 }) {
   const documents = createDocuments(type, config.maxBytes);
@@ -30,6 +31,8 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     const settings = Object.fromEntries((type.settingsKeys ?? []).filter(key => params.has(key)).map(key => [key, params.get(key)]));
     const common = { run: params.get('run') !== '0', view: params.get('view') ?? undefined, settings };
     if (new URLSearchParams(hash).has('hashbin_publish')) return { ...common, kind: 'publish', hash: url.hash };
+    // `#r1.` return-URL callback (spec/r1-callbacks.md). It carries no signature; createCallbacks().accept checks it.
+    if (url.hash.startsWith('#r1.')) return { ...common, kind: 'callback', hash: url.hash, callback: parseCallbackFragment(url.hash) };
     if (isCID(hash)) return signed({ ...common, kind: 'cid', cid: hash });
     if (hash.startsWith('v1.')) {
       const payload = unpack(hash.slice(3));

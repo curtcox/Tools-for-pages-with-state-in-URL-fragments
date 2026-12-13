@@ -263,7 +263,7 @@ build on it.
 | Mechanism | Shape | Status |
 | --- | --- | --- |
 | **Open-with by URL** (primary) | App A builds app B's URL containing state (`#v1.…` or `#<CID>`), and B opens it. One-way. | Works today |
-| **Return-URL callbacks** | A opens B with a return URL. B delivers the result in A's fragment as `#r1.…` ([§7.8](#78-return-url-callbacks-r1)). | Specified in [spec/r1-callbacks.md](spec/r1-callbacks.md); only the legacy `#hashbin_publish=` is built |
+| **Return-URL callbacks** | A opens B with a return URL. B delivers the result in A's fragment as `#r1.…` ([§7.8](#78-return-url-callbacks-r1)). | Specified in [spec/r1-callbacks.md](spec/r1-callbacks.md). Fragment Kit's `main` implements it (`createCallbacks`, unreleased); HashBin still answers with the legacy `#hashbin_publish=` |
 | **Embed protocol** | A embeds B's dedicated `/embed` view, using a versioned MessagePort protocol | Proposed ([CLIENT-REUSE.md §5](CLIENT-REUSE.md)) |
 | **Capability manifests** | Each app serves `<base URL>.well-known/256t-app.json`, listed in a registry ([§7.9](#79-capability-manifests)) | Specified in [spec/256t-app.md](spec/256t-app.md); not served by any app yet |
 
@@ -498,8 +498,9 @@ recur across repositories and are best decided once.
   (`hashbin: {serviceBase, contentBase}`), each shared service's origin and the DBA frame, so an
   app can use a self-hosted instance paired with its own DBA frame. devicebasedauth.org's frames
   still list only the default sites.
-- **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9)** are specified in
-  [spec/](spec/README.md) but not implemented.
+- **`#r1.` callbacks (§7.8)** are implemented on Fragment Kit's `main` (unreleased); no app or
+  service sends or answers them yet.
+- **`256t-app.json` manifests (§7.9)** are specified in [spec/](spec/README.md) but not implemented.
 
 ---
 
@@ -539,3 +540,4 @@ The decisions are made (see the decision record). What remains is specification 
 | 2026-12-09 | Privacy by disclosure and revocation rather than restriction. AI rules apply ecosystem-wide. Binfire is progressive enhancement only. Domains are configuration, and app repositories are forkable. |
 | 2026-12-13 | Fleet status (§13.5) updated after Fragment Kit's own audit: HashBin and 256t bases are configurable on its `main`; other service origins are not. Its deviations are in its `AGENTS.md`. |
 | 2026-12-13 | Fleet status (§13.5): Fragment Kit's `main` also configures each shared service's origin and accepts another DBA instance's frame (owner's choice: instance configuration). |
+| 2026-12-13 | Fleet status (§7.8, §13.5): Fragment Kit's `main` implements `#r1.` callbacks for both sides, unreleased. |

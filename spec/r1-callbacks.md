@@ -1,6 +1,7 @@
 # Return-URL callbacks (`#r1.`), version 1
 
-Status: **specified, not implemented** in any app or in a Fragment Kit release. Rule source:
+Status: **implemented on Fragment Kit's `main`** (`src/core/callbacks.js`, see
+[docs/contracts.md](../docs/contracts.md#return-url-callbacks-r1)), not yet in a release or any app. Rule source:
 [PRINCIPLES.md §7.8](../PRINCIPLES.md#78-return-url-callbacks-r1). Vectors:
 [vectors/r1.json](vectors/r1.json). Reference validator:
 [reference/deep-links.mjs](reference/deep-links.mjs), tested by

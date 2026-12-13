@@ -13,7 +13,8 @@ document validation and sandbox isolation remain application responsibilities.
 Invalid explicit URLs throw: consumers display the error and keep the current
 document. They must not silently open defaults or drafts.
 
-Precedence: publish callback, CID, versioned fragment, registered legacy fragment,
+Precedence: publish callback (`#hashbin_publish=`, then `#r1.`, which parses as `kind: 'callback'`
+with `hash` and the checked `callback` payload), CID, versioned fragment, registered legacy fragment,
 `src=`/`h1=`, percent-encoded source/document, `doc` query, `compressed` query,
 example, default. A consumer resolves examples and then replaces the URL with
 `build(doc).href`. `write` debounces `history.replaceState` for 300 ms; call
@@ -33,6 +34,28 @@ source/example/OAuth parameters and declared settings, preserving unrelated
 query parameters. Passing `{run:false, view, url}` controls presentation/base.
 Unreleased on `main` (planned 0.7.0): parse reads an optional P2PMFA signature after CID and `v1.` fragments; see
 "Signed links" under Services, Slice C.
+
+## Return-URL callbacks (`#r1.`)
+
+Unreleased on `main` (spec/r1-callbacks.md, PRINCIPLES.md §7.8). App A asks:
+`const callbacks = createCallbacks({config})`, then `callbacks.request(targetUrl, {verb, returnUrl})`
+returns `{href, state}` to navigate to. It records the pending request (origin, verb, expiry, at
+most one hour) in the app-prefixed `sessionStorage` key `r1:<state>`; `returnUrl` defaults to the
+current page and never carries its fragment. When `parse` returns `kind: 'callback'`,
+`callbacks.accept(intent.hash)` checks the request and uses it up (even when a check fails), and
+returns `{from, verb, result}` or throws a `CallbackError` whose `code` is the spec's
+(`state_mismatch`, `from_mismatch`, `verb_mismatch`, `expired`, or a parse code). The consumer
+removes the fragment, validates `result.ok` with its own validators and applies it only by user
+action; on an error the current document stays.
+
+App B answers: `takeCallbackRequest()` reads `return`, `state` and `verb` and removes them with
+`history.replaceState` before anything else, returning `{return, state, verb, origin}` or null (an
+invalid request is removed, then thrown). From a user action, `callbackResponse(request, {from,
+result, verb, allowedOrigins, approved})` returns the URL to navigate to; it refuses a return origin
+not in `allowedOrigins` unless `approved` after showing `request.origin`. `result` is exactly one of
+`{ok}`, `{cancelled: true}` or `{error: {code, message}}`; over 12,288 bytes of JSON throws `size`
+(return a CID). `parseCallbackRequest`, `parseCallbackFragment`, `buildCallbackFragment` and
+`checkCallbackPayload` are the underlying checks. `scrub` removes `return`, `state` and `verb`.
 
 ## DocumentType
 

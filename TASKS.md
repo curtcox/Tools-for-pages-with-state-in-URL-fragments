@@ -107,8 +107,9 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Let vendor-sync and kit-check take the release repository instead of fixing this one ^release-source who:claude done:2026-12-13
   §3.2.1, §3.2.3. Fixed URLs in tools/vendor-sync.mjs (lines 38, 90) and .github/workflows/kit-check.yml.
   vendor-sync --repo owner/name and kit-check release-repository input (default this repo; release.yml passes github.repository); live --published check of the v0.8.1 tag passes; npm test 422 pass, check pass, browsers 272 pass
-- [/] Implement #r1. return-URL callbacks from spec/r1-callbacks.md ^r1-callbacks who:claude
+- [x] Implement #r1. return-URL callbacks from spec/r1-callbacks.md ^r1-callbacks who:claude done:2026-12-13
   §7.8. Keep #hashbin_publish= as a legacy reader (§7.8.3); API in docs/contracts.md.
+  src/core/callbacks.js (createCallbacks, takeCallbackRequest, callbackResponse) passes spec/vectors/r1.json; parse kind 'callback'; demo refuses unrequested answers; npm test 426 pass, check pass, browsers 277 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
 - [ ] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests
   §7.9. The registry is replaceable by configuration (§7.9.2); manifests never cause code to load (§7.9.3).
 - [ ] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages
