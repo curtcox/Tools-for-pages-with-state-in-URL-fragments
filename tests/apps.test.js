@@ -67,3 +67,24 @@ test('a registry pinned by CID loads verified from the content base', async () =
   assert.equal(registry.apps[0].name, 'PythonOnline'); assert.deepEqual(urls, [`https://content.example/${cid}`]);
   await assert.rejects(loadAppRegistry(cid, { fetchSource: async () => new Response(body + ' ') }));
 });
+
+test('Open with… offers registry apps that take this document and says what is sent and kept', async () => {
+  const { openWithChoices, createUrlState, decompress } = await import('../src/index.js');
+  const { type } = await import('../testing/fixtures/helpers.js');
+  const app = (name, origin, extra = {}) => ({ format: '256t-app', version: 1, name, origin, path: '/app/', opens: ['v1'], operations: ['inspect'], documents: [{ type: 'test', versions: [1], maxBytes: 1000 }], ...extra });
+  const registry = createAppRegistry({ registry: { format: '256t-registry', version: 1, apps: [
+    app('Other', 'https://other.example'), app('Self', 'https://test.hashbin.page', { path: '/' }), app('CID only', 'https://cid.example', { opens: ['cid'] }),
+    app('Tiny', 'https://tiny.example', { documents: [{ type: 'test', versions: [1], maxBytes: 10 }] }), app('Wrong type', 'https://wrong.example', { documents: [{ type: 'python', versions: [1], maxBytes: 1000 }] }),
+  ] } });
+  const urlState = createUrlState({ config, type, legacyWriter: () => 'https://test.hashbin.page/?legacy=1', history: { replaceState() {} }, location: { href: config.canonicalOrigin } });
+  const doc = type.normalize({ src: 'hello', test: { width: 640 } });
+  const choices = openWithChoices({ registry, urlState, type, doc, exclude: [config.canonicalOrigin + 'index.html?x=1'] });
+  assert.deepEqual(choices.map(c => c.app.name), ['Other']);
+  const [choice] = choices, url = new URL(choice.href);
+  assert.equal(url.origin + url.pathname, 'https://other.example/app/');
+  assert.equal(url.searchParams.get('run'), '0', 'nothing runs on arrival');
+  assert.match(url.hash, /^#v1\./, 'a #v1. link even when this app writes legacy links');
+  assert.deepEqual(JSON.parse(decompress(url.hash.slice(4))).test, { width: 640 });
+  assert.equal(choice.host, 'other.example/app/');
+  assert.match(choice.sends, /whole document \(\d+ bytes\)/); assert.match(choice.lost[0], /settings \(w\)/);
+});

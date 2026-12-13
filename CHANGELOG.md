@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Open with…" chooser: `createOpenWithDialog` and `openWithChoices` offer the configured
+  registry's apps that take the current document, say what is sent and what stays, and open a
+  `run=0` `#v1.` copy in a new tab on click. `build` takes `legacy: false`. The demo lists itself
+  at its other loopback address during development.
 - Services error messages and panel text name the configured DBA frame host and service hosts
   instead of devicebasedauth.org, cronly.org, subetha.us, hashbin.org and notjustme.us. New
   `services.hosts`, `hostText` and `serviceHosts`; `frameError(code, host)` and

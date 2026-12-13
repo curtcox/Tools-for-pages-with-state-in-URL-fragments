@@ -77,7 +77,8 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     // JSON-string encoding disambiguates source that itself resembles an envelope.
     const payload = type.isDefault?.(doc) ? JSON.stringify(doc.src) : documents.serialize(doc);
     url.hash = 'v1.' + compress(payload);
-    const href = legacyWriter ? new URL(legacyWriter(doc, { url: scrub(url.href), run: opts.run, view: opts.view, compress, documents })).href : url.href;
+    // `legacy: false` writes `#v1.` even with a legacyWriter, for links to other apps (Open with…).
+    const href = legacyWriter && opts.legacy !== false ? new URL(legacyWriter(doc, { url: scrub(url.href), run: opts.run, view: opts.view, compress, documents })).href : url.href;
     url.hash = encodeURIComponent(documents.serialize(doc));
     return Object.freeze({ href, plain: url.href, qrCandidate: href, long: href, fallback: href });
   }

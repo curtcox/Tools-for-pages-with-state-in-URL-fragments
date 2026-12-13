@@ -1,6 +1,6 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel, createCallbacks } from './vendor/fragment-kit-v0.8.1/src/index.js';
+  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel, createCallbacks, createOpenWithDialog } from './vendor/fragment-kit-v0.8.1/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
 import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.8.1/src/connect/index.js';
@@ -20,6 +20,7 @@ let savedQR = null, pendingQrSave = false;
 const shell = createShell({ config, actions: [
   ...(config.ai ? [{ label: 'Ask', id: 'ask-open', onClick: () => { tabs.select(2); ask.open(); } }] : []),
   { label: 'Share', id: 'share-open', onClick: () => share.open() },
+  { label: 'Open with…', id: 'open-with-open', extra: true, onClick: () => openWith.open() },
   { label: 'QR code', id: 'qr-open', onClick: () => qr.open(savedQR?.fingerprint === fingerprint() ? savedQR.href : urlState.build(snapshot()).href) },
   { label: 'Download', extra: true, onClick: () => download(new Blob([urlState.documents.serialize(snapshot())], { type: 'application/json' }), 'notes.json') },
 ] });
@@ -52,6 +53,7 @@ const hashbin = new HashBinPanel({ store, urlState, getSnapshot: snapshot, getFi
 const library = await openLibrary({ config, type }).catch(error => { status.textContent = error.message; return null; });
 if (library) libraryPanel = createLibraryPanel({ library, store, urlState, getSnapshot: snapshot, getFingerprint: fingerprint, shell, drafts,
   onLoad: doc => { ++loadRevision; hashbin.cancelLoad(); urlState.cancel(); apply(doc); history.replaceState(null, '', urlState.build(doc).href); } });
+const openWith = createOpenWithDialog({ config, urlState, type, getSnapshot: snapshot });
 const share = createShareDialog({ urlState, getSnapshot: snapshot, onSave: () => hashbin.openSave() });
 const qr = createQrDialog({ config, urlState, onLoad: outcome => outcome.kind === 'cid' ? hashbin.load(outcome.cid) : navigate(outcome.href),
   onSave: () => { pendingQrSave = true; qr.dialog.close(); void hashbin.openSave(); } });

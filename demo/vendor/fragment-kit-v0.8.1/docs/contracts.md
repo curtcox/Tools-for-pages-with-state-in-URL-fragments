@@ -74,8 +74,14 @@ listed, changed}`; the registry's copy stays in use until the user accepts the c
 `accept` (for this session) or the registry is updated. `checkAppManifest`,
 `parseAppManifest`, `checkAppRegistry`, `parseAppRegistry`, `appBaseUrl` and `appManifestUrl`
 are the checks underneath; failures throw `AppManifestError` with the spec vectors' `code`.
-A chooser built on this must say which app will open the content, what is sent and what is lost
-before acting; the kit has no chooser yet.
+`createOpenWithDialog({config, urlState, type, getSnapshot})` is the "Open with…" chooser
+(spec T4). It lists registry apps whose `documents` take this type at version 1 and this size and
+that open `v1`, leaving out this app's own addresses. For each it names the app and its address,
+says the whole document is sent in the link's fragment, what stays here (this app's settings,
+drafts, library and history) and that it opens without running. A click opens
+`<origin><path>?run=0#v1.…` in a new tab with no opener or referrer; `build(doc, {legacy: false})`
+writes that `#v1.` link even for apps with a `legacyWriter`. `openWithChoices` returns the same
+data without a dialog. Nothing is fetched.
 
 ## DocumentType
 

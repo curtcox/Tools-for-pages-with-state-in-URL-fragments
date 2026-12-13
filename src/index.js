@@ -15,6 +15,7 @@ export * from './hashbin/store.js';
 export * from './hashbin/panel.js';
 export * from './share/shortener.js';
 export * from './share/share-dialog.js';
+export * from './share/open-with.js';
 export * from './qr/encode.js';
 export * from './qr/scan.js';
 export * from './qr/accept.js';

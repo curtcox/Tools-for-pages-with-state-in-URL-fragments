@@ -20,3 +20,22 @@ test('shortener failure keeps the source URL ready to copy', async ({ page, cont
   await expect(page.locator(adapter.shareDialog)).toContainText('HTTP 503');
   await expect(page.locator(adapter.shareLink)).toHaveValue(original);
 });
+
+test('Open with… names the app, what is sent and what stays, then opens a copy in a new tab without running', async ({ page, context }) => {
+  test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Reference demo registry');
+  await ready(page); await adapter.edit(page, sourceText('Open me elsewhere'));
+  await clickControl(page, '#open-with-open');
+  const list = page.locator('#open-with-list');
+  await expect(list).toContainText('Fragment Notes — localhost:8000/demo/');
+  await expect(list).toContainText('Sends: The whole document');
+  await expect(list).toContainText('Stays here:');
+  await expect(list).toContainText('It opens without running.');
+  const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'Open in Fragment Notes at localhost:8000/demo/' }).click()]);
+  const url = new URL(popup.url());
+  expect(url.origin + url.pathname).toBe('http://localhost:8000/demo/');
+  expect(url.searchParams.get('run')).toBe('0');
+  expect(url.hash.startsWith('#v1.')).toBe(true);
+  await popup.locator(adapter.ready).waitFor();
+  await expectSource(popup, 'Open me elsewhere');
+  await expect(page.locator('#open-with-status')).toHaveText('Opened Fragment Notes in a new tab.');
+});

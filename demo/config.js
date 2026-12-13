@@ -1,5 +1,13 @@
 import { createConfig, createUrlState } from './vendor/fragment-kit-v0.8.1/src/index.js';
-export const config = createConfig({ slug: 'fragment-notes', name: 'Fragment Notes', storagePrefix: 'fragment-notes',
+// Development only: on loopback, the registry lists this demo at its other loopback address, so
+// Open with… has an app to offer. Deployed, the kit's own (empty) registry applies.
+const loopback = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);
+const otherHost = globalThis.location?.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+const devApps = loopback ? { registry: { format: '256t-registry', version: 1, name: 'development', apps: [{
+  format: '256t-app', version: 1, name: 'Fragment Notes', description: 'This demo, served at its other loopback address.',
+  origin: `http://${otherHost}:${globalThis.location.port}`, path: '/demo/', opens: ['v1', 'cid'], operations: ['inspect'],
+  documents: [{ type: 'notes', versions: [1], maxBytes: 5242880 }] }] } } : undefined;
+export const config = createConfig({ slug: 'fragment-notes', apps: devApps, name: 'Fragment Notes', storagePrefix: 'fragment-notes',
   canonicalOrigin: 'https://curtcox.github.io/Tools-for-pages-with-state-in-URL-fragments/demo/',
   recoveryOrigin: 'https://curtcox.github.io/Tools-for-pages-with-state-in-URL-fragments/demo/',
   repo: 'curtcox/Tools-for-pages-with-state-in-URL-fragments', docs: '../docs/', gallery: 'gallery.html', hashbinClientId: '', documentType: 'notes',
