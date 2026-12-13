@@ -111,6 +111,8 @@ test('feedback publishes as detached report to HashBin without replacing editor 
   await expect(publishBtn).toBeEnabled();
   await publishBtn.click();
   await expect(publishBtn).toHaveText('Approve on HashBin');
+  // §10.1: who can read the report, and what it holds, is said before it is published.
+  await expect(page.locator('#feedback-status')).toContainText('Anyone with the 256t link or CID can read the whole report');
   await publishBtn.click();
 
   await expect(page.locator('#feedback-published a')).toHaveAttribute('href', /^https:\/\/256t\.us\/[\w-]{8,94}$/);

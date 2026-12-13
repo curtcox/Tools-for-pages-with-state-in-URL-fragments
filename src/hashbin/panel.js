@@ -49,7 +49,7 @@ export class HashBinPanel {
       this.fingerprint = this.getFingerprint();
       await this.store.init();
       if (revision !== this.dialogRevision) return;
-      this.message.textContent = `${bytes(this.payload).length} bytes. HashBin shows the retention, exact price and your balance, and you approve the save on hashbin.org. This editor never holds your HashBin sign-in.`;
+      this.message.textContent = `${bytes(this.payload).length} bytes. Anyone with the saved link or its CID can read this document; it is served from ${this.store.hosts.content}. HashBin shows the retention, exact price and your balance, and you approve the save on ${this.store.hosts.service}. This editor never holds your HashBin sign-in.`;
       this.confirm.disabled = false;
     } catch (error) { if (revision === this.dialogRevision) this.message.textContent = error.message; }
   }

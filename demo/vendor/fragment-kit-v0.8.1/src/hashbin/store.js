@@ -30,6 +30,8 @@ export class HashBinStore {
   alias(input) { return alias(input, { contentHost: new URL(this.bases.contentBase).hostname }); }
   /** The configured HashBin service and 256t content bases (hashbin.org and 256t.us unless the app config says otherwise). */
   get bases() { return this.config.hashbin ?? { serviceBase: 'https://hashbin.org/', contentBase: 'https://256t.us/' }; }
+  /** The hosts to name to people: where saves are approved, and where saved bytes are served. */
+  get hosts() { return { service: new URL(this.bases.serviceBase).host, content: new URL(this.bases.contentBase).host }; }
   /**
    * The CID for a CID, a saved link, or a HashBin alias (`@name`, `https://256t.us/@name`).
    * Aliases are resolved anonymously at the configured service base, so only global names resolve; the result is a CID to pin.

@@ -101,8 +101,9 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base who:claude done:2026-12-13
   §6.4. loadManifest (via src/ai/client.js) and loadSuite/loadReport (src/ai/ui/compare.js) get no allowedHosts or contentBase from the app config.
   ai.loadModel and createCompareModels report loads use contentOptions(config); npm test 421 pass, check pass, browsers 272 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [/] Say before a HashBin save that anyone with the CID or link can read it ^publish-disclosure who:claude
+- [x] Say before a HashBin save that anyone with the CID or link can read it ^publish-disclosure who:claude done:2026-12-13
   §10.1. src/hashbin/panel.js and the feedback panel's Save to HashBin; reports can include logs, environment, screenshots and the document.
+  HashBin, feedback and library panels say anyone with the link/CID can read a save before approval and name configured hosts; npm test 421 pass, check pass, browsers 272 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
 - [ ] Let vendor-sync and kit-check take the release repository instead of fixing this one ^release-source
   §3.2.1, §3.2.3. Fixed URLs in tools/vendor-sync.mjs (lines 38, 90) and .github/workflows/kit-check.yml.
 - [ ] Implement #r1. return-URL callbacks from spec/r1-callbacks.md ^r1-callbacks

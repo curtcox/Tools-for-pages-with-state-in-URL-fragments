@@ -422,7 +422,7 @@ export class LibraryPanel {
     if (!this.exportDialog) {
       this.exportDialog = createDialog('Export library', { id: 'library-export-dialog', document });
       const body = this.exportDialog.body;
-      body.append(element('p', 'An export contains the document contents you select plus the names, descriptions and timestamps kept here. Anyone with the file or CID can read them. Publishing sends the export to hashbin.org and stores it on 256t.us.', {}, document));
+      body.append(element('p', `An export contains the document contents you select plus the names, descriptions and timestamps kept here. Anyone with the file or CID can read them. Publishing sends the export to ${this.store?.hosts?.service ?? 'hashbin.org'} and stores it on ${this.store?.hosts?.content ?? '256t.us'}.`, {}, document));
       this.exportScope = element('div', null, { className: 'fk-export-scope', id: 'library-export-scope' }, document);
       this.exportModes = element('div', null, { className: 'fk-export-modes', role: 'radiogroup', 'aria-label': 'Export form' }, document);
       for (const [value, label] of Object.entries(MODES)) {
@@ -474,7 +474,7 @@ export class LibraryPanel {
       const [result] = await Promise.all([this.library.exportCatalog({ mode, entries: selected, omitUnpublished }), this.store.init()]);
       const cid = await computeCID(result.payload);
       this.exportMissing.replaceChildren();
-      this.exportMessage.textContent = `${result.entries} document${result.entries === 1 ? '' : 's'}, ${formatBytes(result.bytes)}. HashBin shows the retention and exact price; you approve on hashbin.org.`;
+      this.exportMessage.textContent = `${result.entries} document${result.entries === 1 ? '' : 's'}, ${formatBytes(result.bytes)}. Anyone with its CID can read it. HashBin shows the retention and exact price; you approve on ${this.store.hosts?.service ?? 'hashbin.org'}.`;
       this.exportArmed = { kind: 'library', payload: result.payload, cid, fileName: result.fileName, contentType: result.contentType };
       this.armPublish(this.publishButton, this.exportArmed);
     } catch (error) { this.publishButton.disabled = false; this.exportMessage.textContent = ''; this.showExportError(error, omitUnpublished); }

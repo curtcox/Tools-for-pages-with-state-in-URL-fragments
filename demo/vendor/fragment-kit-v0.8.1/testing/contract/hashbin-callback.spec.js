@@ -33,7 +33,10 @@ test('publish mock approves, cancels and restores redirect snapshots', async ({ 
   expect(await page.evaluate(() => window.__publishEntered)).toBe(true);
   await page.locator('#hashbin-dialog .fk-close').click();
   await page.evaluate(() => { window.__publishMode = 'cancel'; });
-  await page.locator('#hashbin-save').click(); await expect(page.locator('#hashbin-confirm')).toBeEnabled(); await page.locator('#hashbin-confirm').click();
+  await page.locator('#hashbin-save').click(); await expect(page.locator('#hashbin-confirm')).toBeEnabled();
+  // §10.1: who can read a save is said before it is approved.
+  await expect(page.locator('#hashbin-message')).toContainText('Anyone with the saved link or its CID can read this document');
+  await page.locator('#hashbin-confirm').click();
   await expect(page.locator('#hashbin-message')).toContainText('cancelled');
   await page.locator('#hashbin-dialog .fk-close').click();
   await page.evaluate(() => { window.__publishMode = 'redirect'; });

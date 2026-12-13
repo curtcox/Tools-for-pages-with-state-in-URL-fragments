@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Before a HashBin save is approved, the HashBin, feedback and library panels say that anyone
+  with the link or CID can read what is saved (for a report: with any document, logs, environment
+  details and screenshots) and name the configured hosts instead of hashbin.org and 256t.us.
+  New `HashBinStore.hosts`.
 - AI model manifests (`ai.loadModel`) and evaluation reports opened in `createCompareModels` use
   the app's configured allowed hosts and content base. New export `contentOptions(config)`;
   `createCompareModels` takes an optional `config`.

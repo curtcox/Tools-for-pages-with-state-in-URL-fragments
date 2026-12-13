@@ -36,10 +36,6 @@ From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`)
 and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
 client library that runs no service and takes no payments.
 
-- **§10.1** Saving to HashBin, from the document panel and the feedback panel, shows size, price
-  and retention but not that anyone with the CID or link can read the saved bytes. A report can
-  carry logs, environment details, screenshots and the document. Plan: say so before approval.
-  Task: `^publish-disclosure`.
 - **§3.2.1, §3.2.3** `tools/vendor-sync.mjs` and `.github/workflows/kit-check.yml` fetch release
   manifests and tarballs from this repository's GitHub releases by a fixed URL, so a fork of the
   kit cannot serve its own releases to apps without changing code. Plan: take the release

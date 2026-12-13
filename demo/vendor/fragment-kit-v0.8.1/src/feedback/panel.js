@@ -823,7 +823,7 @@ export function createFeedbackPanel({
         };
         publishBtn.textContent = 'Approve on HashBin';
         publishBtn.disabled = false;
-        statusEl.textContent = `Ready (${formatBytes(bundle.bytes)}). HashBin shows retention and price; click Approve on HashBin to publish.`;
+        statusEl.textContent = `Ready (${formatBytes(bundle.bytes)}). Anyone with the 256t link or CID can read the whole report, including any document, logs, environment details and screenshots it holds; it is served from ${liveStore.hosts?.content ?? '256t.us'}. HashBin shows retention and price; click Approve on HashBin to publish.`;
       }, error => {
         statusEl.textContent = error.message;
         publishBtn.disabled = false;

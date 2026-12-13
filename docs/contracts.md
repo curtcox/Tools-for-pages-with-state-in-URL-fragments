@@ -72,6 +72,11 @@ blocked popups use its redirect/file handoff. A verified CID is recorded only
 when the editor fingerprint still matches the saved snapshot. Redirect callbacks
 return the snapshot on cancellation as well as success. Original transaction bytes are bounded before decoding and verified against the returned CID; normalized document equality permits older envelope JSON key ordering while rejecting substituted snapshots.
 
+Before a save is approved, the panel says that anyone with the saved link or its CID can read
+it, names the host that serves it and the host where it is approved (`store.hosts`, from the
+configured bases); the feedback panel says the same of a report and what it holds, and the
+library's export does of an export (PRINCIPLES.md §10.1).
+
 `HashBinPanel` supplies these controls. Its options are `store`, `urlState`,
 `getSnapshot`, `getFingerprint`, `onLoad`, `onSaved`, `container`. Call
 `cancelLoad()` on edits/navigation. Explicit loads must never ask to replace a

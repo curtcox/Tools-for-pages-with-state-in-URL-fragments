@@ -173,6 +173,8 @@ test('a configured HashBin instance and content origin replace hashbin.org and 2
   const fetchSource = async url => { seen.push(url); return url.includes('/api/aliases/') ? Response.json({ cid }) : new Response(payload); };
   const instance = store({ config: own, fetchSource });
   assert.equal(instance.cid(`https://content.example/${cid}`), cid);
+  assert.deepEqual(instance.hosts, { service: 'bin.example', content: 'content.example' });
+  assert.deepEqual(store().hosts, { service: 'hashbin.org', content: '256t.us' });
   assert.equal(instance.cid(`https://256t.us/${cid}`), null);
   assert.equal(instance.alias('https://content.example/a/@notes'), 'notes');
   assert.equal(instance.alias('https://256t.us/@notes'), null);
