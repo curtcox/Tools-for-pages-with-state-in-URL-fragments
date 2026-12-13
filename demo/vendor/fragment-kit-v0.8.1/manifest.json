@@ -158,7 +158,7 @@
     "tools/vendor-sync.mjs": "1752e4d840a8081dc2c40349d9ef8f6b2d1357a175d08413a985d8448baae563",
     "testing/contract/adapter.js": "1c47abd97557db951767340f5c5ada7a8d4d16bb427dd629c1311e6d304247ae",
     "testing/contract/ai-change.spec.js": "13d9703bf3497668eca7d0134aad6b2f6e9fb448510f67e9149ffed711823df0",
-    "testing/contract/ai-connections.spec.js": "21bc7509732797f9ae26d57f0b0067c9d9659b102ae899c5cdae791cdbb65a91",
+    "testing/contract/ai-connections.spec.js": "5ad97ebd50867806aa73509d504ba4ec01d80047d27b5b2cd16a76f04bd621ad",
     "testing/contract/ai-eval.spec.js": "3ca078c78da7974cb679172c559e0dde388504663316d4c31b69f7051c8740f1",
     "testing/contract/draft-recovery.spec.js": "d1caae9dea81a3438789e0ece8bf6c66e629243970e16304793fc60253b8541e",
     "testing/contract/feedback.spec.js": "1cc1f40ced7e4d31f9353004980de6f26afc487a366b2b741beb4181f68539e5",
