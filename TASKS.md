@@ -83,7 +83,7 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
 One task per declared deviation's plan (AGENTS.md, "Deviations from PRINCIPLES.md"). When a task is
 done, remove its deviation from AGENTS.md in the same commit.
 
-- [ ] Configure HashBin's service and content bases instead of always allowing `hashbin.org` and `256t.us` ^service-bases
+- [/] Configure HashBin's service and content bases instead of always allowing `hashbin.org` and `256t.us` ^service-bases who:claude
   §3.3.4, §6.4. Several apps' own deviations wait on this.
 - [ ] Audit this repository in full against PRINCIPLES.md ^audit-self
   Its deviations so far were found while auditing the fleet (2026-12-09).
