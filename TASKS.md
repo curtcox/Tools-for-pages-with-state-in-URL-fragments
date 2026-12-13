@@ -95,7 +95,7 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Build feedback report links on the configured content base instead of 256t.us ^report-content-base who:claude done:2026-12-13
   report256tUrl and formatReportMarkdown take no config; thread config.hashbin.contentBase through the feedback module (§6.4).
   Panel and Report Viewer pass config.hashbin.contentBase; report256tUrl, formatReportMarkdown and export helpers take {contentBase}; npm test 418 pass, check pass, browsers 271 pass + 1 pre-existing failure (^ai-host-iphone-flake)
-- [ ] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins
+- [/] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins who:claude
   §3.3.4, §3.2.3. Origins are constants in src/connect/ (config.js, cronly.js, notjustme.js, p2pmfa.js, transport.js) and src/offline/sw-push.js; the frame enforces the same list, so DBA must accept configured origins too.
 - [ ] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base
   §6.4. loadManifest (via src/ai/client.js) and loadSuite/loadReport (src/ai/ui/compare.js) get no allowedHosts or contentBase from the app config.
