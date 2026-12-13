@@ -1,4 +1,4 @@
-import { ServiceError } from './errors.js';
+import { ServiceError, hostText } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 
@@ -50,9 +50,10 @@ const FRAME_CODES = { gate_not_found: 'gate_unknown' };
 export const GATE_STATES = Object.freeze(['waiting', 'ready', 'denied', 'expired', 'cancelled']);
 const FROM_FRAME = { pending: 'waiting', allowed: 'ready', denied: 'denied', expired: 'expired' };
 const GATE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-export const frameError = frameCode => {
+/** A frame error in fixed text; `host` (default devicebasedauth.org) is the configured frame's host. */
+export const frameError = (frameCode, host) => {
   const code = FRAME_CODES[frameCode] ?? frameCode;
-  return new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { service: 'dba' });
+  return new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', hostText(FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { dba: host }), { service: 'dba' });
 };
 
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -103,7 +104,7 @@ function iframeAttachment({ frameUrl, document, timeout }) {
     iframe.style.height = '0px';
     const handlers = {};
     dialog.body.append(note, iframe);
-    const timer = setTimeout(() => { remove(); reject(new ServiceError('unavailable', 'devicebasedauth.org did not load. Check your connection and try again.', { service: 'dba' })); }, timeout);
+    const timer = setTimeout(() => { remove(); reject(new ServiceError('unavailable', `${host} did not load. Check your connection and try again.`, { service: 'dba' })); }, timeout);
     function remove() { clearTimeout(timer); dialog?.destroy(); dialog = null; }
     iframe.addEventListener('load', () => {
       clearTimeout(timer);
@@ -122,6 +123,7 @@ function iframeAttachment({ frameUrl, document, timeout }) {
 export function createDbaFrame({ frameUrl, sites, document = globalThis.document, location = globalThis.location, timeout = 15000, attach } = {}) {
   const attachFrame = attach ?? iframeAttachment({ frameUrl, document, timeout });
   const byPrefix = audiencesByPrefix(sites);
+  const host = new URL(frameUrl).host, dbaError = code => frameError(code, host);
   let session = null, starting = null, chain = Promise.resolve(), waiter = null, status = null;
   const open = new Map();
   let streams = 0;
@@ -142,14 +144,14 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     if (data.type === 'chunk') {
       const entry = open.get(data.id);
       const limit = entry?.stream ? FRAME_LIMITS.chunk : FRAME_LIMITS.buffered;
-      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > limit || (!entry.stream && (entry.received += data.bytes.byteLength) > FRAME_LIMITS.buffered)) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, frameError('response_too_large')); } return; }
+      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > limit || (!entry.stream && (entry.received += data.bytes.byteLength) > FRAME_LIMITS.buffered)) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, dbaError('response_too_large')); } return; }
       try { entry.controller.enqueue(data.bytes); } catch {}
       return;
     }
     if (size(data) > FRAME_LIMITS.control) {
       // Never leave a caller waiting on a reply that was too large to read.
-      if (data.type === 'head' && open.has(data.id)) finishRequest(data.id, frameError('limit_exceeded'));
-      else if (waiter) { waiter.reject(frameError('limit_exceeded')); waiter = null; }
+      if (data.type === 'head' && open.has(data.id)) finishRequest(data.id, dbaError('limit_exceeded'));
+      else if (waiter) { waiter.reject(dbaError('limit_exceeded')); waiter = null; }
       return;
     }
     switch (data.type) {
@@ -174,7 +176,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
         const entry = open.get(data.id);
         if (!entry || entry.head) return;
         const gate = cleanGate({ ...data, state: 'waiting' });
-        const error = gate ? new ServiceError('gate_pending', 'This request is waiting for approval on devicebasedauth.org.', { service: 'dba' }) : frameError('frame');
+        const error = gate ? new ServiceError('gate_pending', `This request is waiting for approval on ${host}.`, { service: 'dba' }) : dbaError('frame');
         if (gate) error.gate = gate;
         finishRequest(data.id, error);
         return;
@@ -183,7 +185,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
       case 'gate_status': { const gate = cleanGate({ ...data, state: FROM_FRAME[data.status] ?? 'expired' }); if (gate) settle('gate', gate); return; }
       case 'gate_cancelled': { const gate = cleanGate({ ...data, state: data.withdrawn === true ? 'cancelled' : 'expired' }); if (gate) settle('gate', gate); return; }
       case 'error': {
-        const error = frameError(data.code);
+        const error = dbaError(data.code);
         if (data.id !== undefined) finishRequest(data.id, error);
         else if (waiter) { waiter.reject(error); waiter = null; }
         if (data.code === 'revoked' || data.code === 'not_connected') status = cleanStatus({ state: data.code === 'revoked' ? 'revoked' : 'none' }, status, byPrefix);
@@ -199,13 +201,13 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
       const attached = await attachFrame();
       const current = { ...attached };
       session = current;
-      attached.handlers && (attached.handlers.onClose = () => { if (waiter?.types.includes('connected')) { waiter.reject(frameError('consent_declined')); waiter = null; } });
+      attached.handlers && (attached.handlers.onClose = () => { if (waiter?.types.includes('connected')) { waiter.reject(dbaError('consent_declined')); waiter = null; } });
       current.port.onmessage = receive;
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new ServiceError('unavailable', 'devicebasedauth.org did not answer. Check your connection and try again.', { service: 'dba' })), timeout);
+        const timer = setTimeout(() => reject(new ServiceError('unavailable', `${host} did not answer. Check your connection and try again.`, { service: 'dba' })), timeout);
         current.onReady = data => {
           clearTimeout(timer); current.onReady = null;
-          if (data.v !== FRAME_VERSION || data.embedder !== location.origin) reject(new ServiceError('frame', 'devicebasedauth.org answered for a different app or protocol.', { service: 'dba' }));
+          if (data.v !== FRAME_VERSION || data.embedder !== location.origin) reject(new ServiceError('frame', `${host} answered for a different app or protocol.`, { service: 'dba' }));
           else { current.release = String(data.release ?? '').slice(0, 32); current.storage = data.storage === 'session' ? 'session' : 'persistent'; resolve(); }
         };
         current.port.postMessage({ type: 'hello' });
@@ -221,25 +223,25 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     const result = chain.then(run, run); chain = result.catch(() => {}); return result;
   }
   function gateControl(type, gateRequest) {
-    if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(frameError('gate_unknown'));
-    if (!session || !REQUEST_STATES.includes(status?.state)) return Promise.reject(frameError('not_connected'));
+    if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(dbaError('gate_unknown'));
+    if (!session || !REQUEST_STATES.includes(status?.state)) return Promise.reject(dbaError('not_connected'));
     return control({ type, gate_request: gateRequest }, ['gate'], value => value.gateRequest === gateRequest);
   }
   async function send(kind, { method, url, headers = {}, body, stream = false, durable = false, signal }, gateRequest) {
     signal?.throwIfAborted();
-    if (!session || !REQUEST_STATES.includes(status?.state)) throw frameError('not_connected');
-    if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw frameError('limit_exceeded');
+    if (!session || !REQUEST_STATES.includes(status?.state)) throw dbaError('not_connected');
+    if (open.size >= FRAME_LIMITS.requests || (stream && streams >= FRAME_LIMITS.streams)) throw dbaError('limit_exceeded');
     // Strings, or bytes for raw uploads (HashBin content); the frame accepts at most 1 MiB.
     if (body instanceof ArrayBuffer) body = new Uint8Array(body);
     const length = typeof body === 'string' ? new TextEncoder().encode(body).length : body instanceof Uint8Array ? body.byteLength : body === undefined ? 0 : Infinity;
-    if (length > FRAME_LIMITS.body || (body !== undefined && method === 'GET')) throw frameError('limit_exceeded');
+    if (length > FRAME_LIMITS.body || (body !== undefined && method === 'GET')) throw dbaError('limit_exceeded');
     let id; do id = randomId(); while (open.has(id) || !ID.test(id));
     const port = session.port;
     const request = { method, url, headers, ...(body !== undefined ? { body } : {}) };
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject, stream, signal, head: false, received: 0 };
       entry.body = new ReadableStream({ start(controller) { entry.controller = controller; }, cancel() { if (open.has(id)) { port.postMessage({ type: 'abort', id }); finishRequest(id); } } });
-      entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? frameError('aborted')); };
+      entry.onAbort = () => { port.postMessage({ type: 'abort', id }); finishRequest(id, signal.reason ?? dbaError('aborted')); };
       open.set(id, entry); if (stream) streams++;
       signal?.addEventListener('abort', entry.onAbort, { once: true });
       port.postMessage(kind === 'resume' ? { type: 'resume', id, gate_request: gateRequest, request } : { type: 'request', id, ...request, ...(stream ? { stream: true } : {}), ...(durable && !stream && durableRelease(session.release) ? { durable: true } : {}) });
@@ -251,6 +253,8 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     session?.remove?.(); session = null; status = null;
   }
   return Object.freeze({
+    /** The configured frame's host, for text that names it. */
+    host,
     get created() { return Boolean(session || starting); },
     get release() { return session?.release ?? null; },
     get storage() { return session?.storage ?? null; },
@@ -275,7 +279,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
      * with `gate_pending` (and `error.gate`) without sending, and once spent the frame no longer knows it.
      */
     resume({ gateRequest, ...options }) {
-      if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(frameError('gate_unknown'));
+      if (typeof gateRequest !== 'string' || !GATE_ID.test(gateRequest)) return Promise.reject(dbaError('gate_unknown'));
       return send('resume', { ...options, stream: false }, gateRequest);
     },
     /** Release 1.4: the current state of a gate request this app made. */
@@ -285,7 +289,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     disconnect() {
       if (!session) return;
       session.port.postMessage({ type: 'disconnect' });
-      fail(frameError('aborted')); status = cleanStatus({ state: 'none' }, status, byPrefix);
+      fail(dbaError('aborted')); status = cleanStatus({ state: 'none' }, status, byPrefix);
     },
     /** Resolves once the frame reports the device revoked; declining rejects with `consent_declined`. */
     async forget() { await control({ type: 'forget' }, ['status'], value => value.state === 'revoked'); return status; },

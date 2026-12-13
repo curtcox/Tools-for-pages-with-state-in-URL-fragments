@@ -1,8 +1,8 @@
 // Opt-in services entry point. The ordinary kit entry never imports it.
 import { validateServicesConfig, servicesDeployment, serviceSite, SERVICES, LEGACY_DBA_FRAME } from './config.js';
-import { ServiceError } from './errors.js';
+import { ServiceError, hostText } from './errors.js';
 import { createDbaFrame, REQUEST_STATES } from './dba.js';
-import { createTransport } from './transport.js';
+import { createTransport, serviceHosts } from './transport.js';
 import { createPaid } from './paid.js';
 import { createCronly } from './cronly.js';
 import { createSubetha } from './subetha.js';
@@ -55,7 +55,8 @@ export const MANIFEST_LIMIT = 8 * 1024;
 /** One composite consent; the issuer monitors the combined cap as well as each site caveat. */
 export function servicesManifest(services, { name, purpose, origin }) {
   // devicebasedauth.org app manifests name only its own sibling sites; an app that uses notjustme.us connects with plain grants.
-  if (services.notjustme) throw new ServiceError('config', 'Invalid services configuration: devicebasedauth.org app manifests cannot include notjustme.us yet; the app connects with plain grants.');
+  if (services.notjustme) throw new ServiceError('config', hostText('Invalid services configuration: devicebasedauth.org app manifests cannot include notjustme.us yet; the app connects with plain grants.',
+    serviceHosts({ host: new URL(services.dba?.frame ?? 'https://devicebasedauth.org/').host }, services.sites)));
   // Whole code points only, so a cut never leaves half a surrogate pair; never blank after trimming.
   const clean = (value, fallback, max) => { let out = ''; for (const c of String(value || '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()) { if (out.length + c.length > max) break; out += c; } return out.trim() || fallback; };
   const manifest = { dba_app: 1, name: clean(name, 'Static web app', 100), origins: [origin],
@@ -124,6 +125,8 @@ export async function createServices({ config, type, href, budget: suppliedBudge
   const unavailable = () => new ServiceError('unavailable', reason);
   const client = {
     available, reason, deployment: deployment ? { ...deployment } : null, budget, cronly, subetha, hashbin, notjustme, push, pending: pendingApi,
+    /** The configured hosts (`dba` and each service), for text that names them. */
+    hosts: transport?.hosts ?? serviceHosts(null, services.sites),
     /** What the consent dialog shows before anything is sent. */
     describe() {
       const destinations = [];

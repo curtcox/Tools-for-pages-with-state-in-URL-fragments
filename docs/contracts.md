@@ -415,6 +415,10 @@ carries `origin` and `audience` on each enabled service and `sites`, the origin 
 of all four; grants, the manifest, requests, consent destinations, link and deposit pages
 (`linkPage`, `depositPage`), cronly hook URLs and notjustme hand-offs use them. Requests never
 fall back to a default instance.
+Error messages and panel text name these hosts too: `services.hosts` is `{dba, cronly, subetha,
+hashbin, notjustme}` (the frame's host and each audience), and `hostText(text, hosts)` swaps
+the default hosts in fixed text for them. Config errors about devicebasedauth.org's own rules
+still name it.
 An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
 it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),

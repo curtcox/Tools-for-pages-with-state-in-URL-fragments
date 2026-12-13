@@ -113,7 +113,8 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests who:claude done:2026-12-13
   §7.9. The registry is replaceable by configuration (§7.9.2); manifests never cause code to load (§7.9.3).
   src/core/apps.js passes spec/vectors/256t-app.json; config apps.registry (empty kit default), createAppRegistry, fetchAppManifest, loadAppRegistry; chooser left as ^registry-chooser; npm test 430 pass, check pass, browsers 277 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [/] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages who:claude
+- [x] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages who:claude done:2026-12-13
   After ^service-origins, about 40 fixed messages in src/connect/ (dba.js FRAME_ERRORS, transport.js, gated.js, ui/) still say devicebasedauth.org, cronly.org or notjustme.us; the dialog, consent and hand-offs already name the configured hosts.
+  Frame, transport, gated, hashbin, notjustme errors and connect panels name services.hosts; npm test 430 pass, check pass, browsers 277 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
 - [ ] Offer an Open with… chooser from the app registry that names the app, what is sent and what is lost ^registry-chooser
   spec/256t-app.md T4 and CLIENT-REUSE.md §3; createAppRegistry().find gives the candidates.

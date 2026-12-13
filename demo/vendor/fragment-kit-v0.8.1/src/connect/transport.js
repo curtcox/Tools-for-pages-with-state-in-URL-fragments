@@ -1,4 +1,4 @@
-import { ServiceError } from './errors.js';
+import { ServiceError, hostText } from './errors.js';
 import { SERVICES, serviceSite } from './config.js';
 import { readResponse } from '../core/bytes.js';
 import { requestDigest, heldError } from './gated.js';
@@ -79,7 +79,14 @@ export function httpError(service, status, json, headers, sites) {
   return error;
 }
 
+/** The hosts text should name: the frame's, and each service's configured audience. */
+export function serviceHosts(frame, sites) {
+  const hosts = { dba: frame?.host ?? 'devicebasedauth.org' };
+  for (const name of Object.keys(SERVICES)) hosts[name] = (sites?.[name] ?? serviceSite(name)).audience;
+  return Object.freeze(hosts);
+}
 export function createTransport({ frame, sites, timeout = 30000, onBalance = () => {}, pending = null }) {
+  const hosts = serviceHosts(frame, sites);
   /**
    * `paid` is the call's reservation. A gate that holds the request (frame release 1.4) turns into a pending operation;
    * a reservation from `paid.reserve(..., {pending})` resumes that operation instead of sending a new request.
@@ -108,7 +115,7 @@ export function createTransport({ frame, sites, timeout = 30000, onBalance = () 
       throw heldError(id);
     }
   }
-  async function send({ service, method = 'GET', path, query, body, raw, contentType, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT, paid }) {
+  async function sendOnce({ service, method = 'GET', path, query, body, raw, contentType, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT, paid }) {
     const info = SERVICES[service] ? (sites?.[service]?.origin ? sites[service] : serviceSite(service)) : null;
     if (!info || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new ServiceError('config', 'Invalid service request.');
     const url = new URL(path, info.origin);
@@ -143,7 +150,12 @@ export function createTransport({ frame, sites, timeout = 30000, onBalance = () 
     if (balance !== null) onBalance(service, balance);
     return { status: response.status, headers: response.headers, json };
   }
-  return Object.freeze({ send });
+  /** Every error from a request names the configured hosts instead of the defaults. */
+  async function send(request) {
+    try { return await sendOnce(request); }
+    catch (error) { if (error instanceof ServiceError) error.message = hostText(error.message, hosts); throw error; }
+  }
+  return Object.freeze({ send, hosts });
 }
 
 /** Bounded NDJSON reader. Each line is limited before it is decoded. */

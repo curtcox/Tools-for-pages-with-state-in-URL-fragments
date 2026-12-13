@@ -1,5 +1,6 @@
 import { element } from '../../ui/dialog.js';
 import { button, field, paidAction, showError } from './common.js';
+import { hostText } from '../errors.js';
 
 const PAUSED = { insufficient_balance: 'paused: add funds on cronly', budget_day: "paused: today's job budget is spent", budget_month: "paused: this month's job budget is spent",
   key_budget_day: "paused: this app's daily limit is spent", key_budget_month: "paused: this app's monthly limit is spent", invalid_auth: 'paused: its devicebasedauth.org credential was revoked or expired; save it again',
@@ -43,8 +44,8 @@ export function createJobsPanel({ services, container, document = globalThis.doc
   }, document);
   const editorActions = element('div', null, { className: 'fk-connect-actions' }, document);
   editorActions.append(explain,
-    paidAction({ label: 'Save action', document, status, quote: () => services.quote('cronly.actions.save', action.input.value.trim(), actionDefinition()), run: cost => cronly.actions.save(action.input.value.trim(), actionDefinition(), { confirmedCost: cost }) }),
-    paidAction({ label: 'Save job', document, status, quote: () => services.quote('cronly.jobs.save', name.input.value.trim(), definition()), run: cost => cronly.jobs.save(name.input.value.trim(), definition(), { confirmedCost: cost }), onDone: () => void refresh() }));
+    paidAction({ hosts: services.hosts, label: 'Save action', document, status, quote: () => services.quote('cronly.actions.save', action.input.value.trim(), actionDefinition()), run: cost => cronly.actions.save(action.input.value.trim(), actionDefinition(), { confirmedCost: cost }) }),
+    paidAction({ hosts: services.hosts, label: 'Save job', document, status, quote: () => services.quote('cronly.jobs.save', name.input.value.trim(), definition()), run: cost => cronly.jobs.save(name.input.value.trim(), definition(), { confirmedCost: cost }), onDone: () => void refresh() }));
   async function history(jobName) {
     try {
       const { items } = await cronly.runs.list({ job: jobName });
@@ -67,26 +68,26 @@ export function createJobsPanel({ services, container, document = globalThis.doc
       const list = await cronly.triggers.list(jobName);
       hooks.replaceChildren(...(list.length ? list.map(t => {
         const item = element('li', `${t.id} · ${t.verify ?? 'plain'} · ${t.rate ?? '—'}/min${t.revoked ? ' · revoked' : ''}`, {}, document);
-        if (!t.revoked) item.append(' ', paidAction({ label: 'Revoke', document, status, quote: () => services.quote('cronly.triggers.revoke', jobName, t.id), run: cost => cronly.triggers.revoke(jobName, t.id, { confirmedCost: cost }), onDone: () => void triggers(jobName) }));
+        if (!t.revoked) item.append(' ', paidAction({ hosts: services.hosts, label: 'Revoke', document, status, quote: () => services.quote('cronly.triggers.revoke', jobName, t.id), run: cost => cronly.triggers.revoke(jobName, t.id, { confirmedCost: cost }), onDone: () => void triggers(jobName) }));
         return item;
       }) : [element('li', 'No triggers.', {}, document)]));
     } catch (error) { showError(status, error, document); }
   }
   function addTrigger(jobName, verify) {
-    return paidAction({ label: verify ? `Add ${verify === 'github' ? 'GitHub' : 'subetha'} trigger` : 'Add trigger', document, status, quote: () => services.quote('cronly.triggers.create', jobName, verify ? { verify } : {}),
+    return paidAction({ hosts: services.hosts, label: verify ? `Add ${verify === 'github' ? 'GitHub' : 'subetha'} trigger` : 'Add trigger', document, status, quote: () => services.quote('cronly.triggers.create', jobName, verify ? { verify } : {}),
       run: cost => cronly.triggers.create(jobName, verify ? { verify } : {}, { confirmedCost: cost }),
       onDone: created => { void triggers(jobName).then(() => { receipt.textContent = `Copy these now; they are not shown again.\nURL: ${created.url ?? '—'}${created.secret ? `\nSecret: ${created.secret}` : ''}`; }); } });
   }
   function row(job) {
-    const paused = job.runtime?.paused ? ` · ${PAUSED[job.runtime.paused] ?? 'paused'}` : job.enabled ? '' : ' · paused';
+    const paused = job.runtime?.paused ? ` · ${hostText(PAUSED[job.runtime.paused] ?? 'paused', services.hosts)}` : job.enabled ? '' : ' · paused';
     const item = element('li', `${job.name} — ${job.cron ?? 'manual'} (${job.timezone})${paused}`, {}, document);
     const tools = element('div', null, { className: 'fk-connect-actions' }, document);
     const toggle = job.enabled ? 'pause' : 'resume';
     // cronly refuses manual runs of paused jobs, so Run now appears only for enabled ones.
-    if (job.enabled) tools.append(paidAction({ label: 'Run now', document, status, quote: () => services.quote('cronly.run', job.name, {}), run: cost => cronly.run(job.name, {}, { confirmedCost: cost }), onDone: () => void history(job.name) }));
+    if (job.enabled) tools.append(paidAction({ hosts: services.hosts, label: 'Run now', document, status, quote: () => services.quote('cronly.run', job.name, {}), run: cost => cronly.run(job.name, {}, { confirmedCost: cost }), onDone: () => void history(job.name) }));
     tools.append(
-      paidAction({ label: job.enabled ? 'Pause' : 'Resume', document, status, quote: () => services.quote(`cronly.jobs.${toggle}`, job.name), run: cost => cronly.jobs[toggle](job.name, { confirmedCost: cost }), onDone: () => void refresh() }),
-      paidAction({ label: 'Remove', document, status, quote: () => services.quote('cronly.jobs.remove', job.name), run: cost => cronly.jobs.remove(job.name, { confirmedCost: cost }), onDone: () => void refresh() }),
+      paidAction({ hosts: services.hosts, label: job.enabled ? 'Pause' : 'Resume', document, status, quote: () => services.quote(`cronly.jobs.${toggle}`, job.name), run: cost => cronly.jobs[toggle](job.name, { confirmedCost: cost }), onDone: () => void refresh() }),
+      paidAction({ hosts: services.hosts, label: 'Remove', document, status, quote: () => services.quote('cronly.jobs.remove', job.name), run: cost => cronly.jobs.remove(job.name, { confirmedCost: cost }), onDone: () => void refresh() }),
       button('History', () => void history(job.name), document, { 'aria-label': `History of ${job.name}` }),
       button('Triggers', () => void triggers(job.name), document, { 'aria-label': `Triggers of ${job.name}` }),
       addTrigger(job.name), addTrigger(job.name, 'github'),
@@ -101,7 +102,7 @@ export function createJobsPanel({ services, container, document = globalThis.doc
     catch (error) { showError(status, error, document); return []; }
   }
   section.append(name.label, action.label, cron.label, timezone.label, url.label, method.label, editorActions, explanation, fires,
-    element('p', 'Scheduled jobs run with this app\'s devicebasedauth.org credential. Forgetting this device, or connecting again with wider access, stops them until you save them again.', { className: 'fk-connect-note' }, document),
+    element('p', `Scheduled jobs run with this app's ${services.hosts?.dba ?? 'devicebasedauth.org'} credential. Forgetting this device, or connecting again with wider access, stops them until you save them again.`, { className: 'fk-connect-note' }, document),
     button('Refresh jobs', () => void refresh(), document), jobs, element('h3', 'Run history', {}, document), runs, element('h3', 'Result', {}, document), result,
     element('h3', 'Triggers', {}, document), hooks, receipt, status);
   return {

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createServices, validateServicesConfig, DBA_FRAME, servicesGrants, servicesManifest } from '../src/connect/index.js';
 import { createNames } from '../src/connect/names.js';
+import { hostText } from '../src/connect/errors.js';
+import { frameError } from '../src/connect/dba.js';
+import { httpError, createTransport } from '../src/connect/transport.js';
 import { createStorage } from '../src/core/storage.js';
 import { createFakeFrameCore } from '../testing/fixtures/fake-dba/frame-core.js';
 import { createFakeCronly } from '../testing/fixtures/services/fake-cronly.js';
@@ -80,6 +83,14 @@ test('a self-hosted DBA frame and service origins replace the default instances 
     await assert.rejects(client.cronly.actions.save('ping', action, { confirmedCost: (await client.quote('cronly.actions.save', 'ping', action)).cost }),
       error => error.code === 'payment_required' && error.depositUrl === 'https://cron.example/app.html#account');
     assert.ok(core.sent.length && !JSON.stringify(core.sent).includes('cronly.org/'), 'nothing goes to the default instance');
+    // ^service-host-messages: text names the configured hosts, not the default instances.
+    assert.deepEqual(client.hosts, { dba: 'dba.example', cronly: 'cron.example', subetha: 'subetha.us', hashbin: 'hashbin.org', notjustme: 'notjustme.us' });
+    assert.equal(frameError('not_connected', 'dba.example').message, 'Connect through dba.example first.');
+    const transport = createTransport({ frame: { host: 'dba.example', audiences: ['cron.example'] }, sites: { notjustme: { origin: 'https://nj.example', audience: 'nj.example' } } });
+    await assert.rejects(transport.send({ service: 'notjustme', path: '/api/requests' }), error => error.code === 'not_granted' && error.message === "This app's dba.example approval does not include nj.example. Connect again to ask for it.");
+    assert.equal(httpError('notjustme', 409, { code: 'job_access_unavailable' }, new Headers(), {}).message.includes('devicebasedauth.org'), true, 'httpError keeps default text; send names hosts');
+    assert.equal(hostText('Approve on devicebasedauth.org, then notjustme.us; app.p2pmfa.org and xcronly.org stay.', { dba: 'dba.example', notjustme: 'nj.example', cronly: 'cron.example' }),
+      'Approve on dba.example, then nj.example; app.p2pmfa.org and xcronly.org stay.');
   } finally { client.destroy(); core.close(); }
 });
 

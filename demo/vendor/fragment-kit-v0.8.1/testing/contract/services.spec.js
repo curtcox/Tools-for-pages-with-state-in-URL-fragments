@@ -154,7 +154,7 @@ test('a paid call a gate holds waits under "Waiting for approval", with no messa
     // Hold the send itself, not its price quote.
     await fakeFrame(page).evaluate(() => window.fakeCore.holdNext({ missing: '2 of 3 approvals' }));
     await confirm.click();
-    await expect(status).toHaveText('Waiting for approval on devicebasedauth.org. See "Waiting for approval".');
+    await expect(status).toHaveText(`Waiting for approval on ${FRAME_HOST}. See "Waiting for approval".`);
   };
   await sendHeld('secret plans for the party');
   // Frame 1.4 sends the summary of what is missing only with gate_status.
@@ -185,7 +185,7 @@ test('an unreachable frame fails visibly with no fallback route', async ({ page,
     try { await services.connect({ consented: true }); return 'connected'; } catch (error) { return `${error.code}: ${error.message}`; }
     finally { try { await services.cronly.jobs.list(); } catch (error) { window.__after = error.code; } services.destroy(); }
   });
-  expect(outcome).toMatch(/^unavailable: devicebasedauth\.org did not (load|answer)/);
+  expect(outcome).toMatch(/^unavailable: 127\.0\.0\.1:9 did not (load|answer)/);
   expect(await page.evaluate(() => window.__after)).toBe('not_connected');
   expect(probe.live).toEqual([]);
 });
