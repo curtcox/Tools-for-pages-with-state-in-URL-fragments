@@ -1,6 +1,7 @@
 import { MAX_BYTES } from './bytes.js';
 import { validateSelfHostedConfig } from './self-hosted.js';
 import { registerConfig } from './runtime-context.js';
+import { validateAppsConfig } from './apps.js';
 
 export function safeURL(value, base) {
   const url = new URL(value, base);
@@ -23,7 +24,7 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   const maxBytes = input.maxBytes ?? MAX_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new Error('Invalid maxBytes.');
   const hashbin = validateHashbinConfig(input.hashbin);
-  const frozen = Object.freeze({ ...input, hashbin, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
+  const frozen = Object.freeze({ ...input, hashbin, ai: validateAiConfig(input.ai), p2pmfa: validateP2pmfaConfig(input.p2pmfa), selfHosted: validateSelfHostedConfig(input.selfHosted), apps: validateAppsConfig(input.apps), feedback: validateFeedbackConfig(input.feedback), canonicalOrigin, recoveryOrigin, maxBytes,
     hashbinClientId: input.hashbinClientId ?? document?.querySelector('meta[name="hashbin-client-id"]')?.content ?? '',
     docs: safeURL(input.docs, canonicalOrigin).href, gallery: safeURL(input.gallery, canonicalOrigin).href,
     storagePrefix: input.storagePrefix.replace(/:$/, ''),

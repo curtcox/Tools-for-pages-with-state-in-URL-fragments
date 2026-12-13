@@ -1,7 +1,8 @@
 # App capability manifests (`256t-app.json`) and registries, version 1
 
-Status: **specified, not implemented**. No app serves a manifest yet, and no registry has been
-published. Rule source: [PRINCIPLES.md §7.9](../PRINCIPLES.md#79-capability-manifests).
+Status: **implemented on Fragment Kit's `main`** (`src/core/apps.js`, see
+[docs/contracts.md](../docs/contracts.md#app-capability-manifests-256t-appjson)), not yet in a release.
+No app serves a manifest yet, and the kit's registry is empty. Rule source: [PRINCIPLES.md §7.9](../PRINCIPLES.md#79-capability-manifests).
 Vectors: [vectors/256t-app.json](vectors/256t-app.json). Reference validator:
 [reference/deep-links.mjs](reference/deep-links.mjs).
 

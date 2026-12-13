@@ -500,7 +500,8 @@ recur across repositories and are best decided once.
   still list only the default sites.
 - **`#r1.` callbacks (§7.8)** are implemented on Fragment Kit's `main` (unreleased); no app or
   service sends or answers them yet.
-- **`256t-app.json` manifests (§7.9)** are specified in [spec/](spec/README.md) but not implemented.
+- **`256t-app.json` manifests (§7.9)** are read and checked by Fragment Kit's `main` (unreleased),
+  with an empty default registry; no app serves a manifest yet.
 
 ---
 
@@ -541,3 +542,4 @@ The decisions are made (see the decision record). What remains is specification 
 | 2026-12-13 | Fleet status (§13.5) updated after Fragment Kit's own audit: HashBin and 256t bases are configurable on its `main`; other service origins are not. Its deviations are in its `AGENTS.md`. |
 | 2026-12-13 | Fleet status (§13.5): Fragment Kit's `main` also configures each shared service's origin and accepts another DBA instance's frame (owner's choice: instance configuration). |
 | 2026-12-13 | Fleet status (§7.8, §13.5): Fragment Kit's `main` implements `#r1.` callbacks for both sides, unreleased. |
+| 2026-12-13 | Fleet status (§7.9, §13.5): Fragment Kit's `main` reads `256t-app.json` manifests and configurable registries, unreleased. |

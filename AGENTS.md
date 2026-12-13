@@ -36,9 +36,7 @@ From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`)
 and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
 client library that runs no service and takes no payments.
 
-- **§7.9** `256t-app.json` capability manifests and the registry are specified in `spec/` but
-  not implemented. Plan: implement them in a release, with their API in `docs/contracts.md`.
-  Task: `^app-manifests`.
+None open.
 
 ## Work tracking
 

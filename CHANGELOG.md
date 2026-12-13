@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `256t-app.json` capability manifests and registries (spec/256t-app.md): `createAppRegistry`,
+  `fetchAppManifest`, `loadAppRegistry` and the checks underneath. New config field
+  `apps: {registry}`, checked by `createConfig`; the default `KIT_APP_REGISTRY` is empty.
 - `#r1.` return-URL callbacks (spec/r1-callbacks.md): `createCallbacks` for the asking app
   (`request`, `accept`, `cancel`), `takeCallbackRequest` and `callbackResponse` for the answering
   app, and the checks underneath. `parse` returns `kind: 'callback'` for `#r1.` links, so an

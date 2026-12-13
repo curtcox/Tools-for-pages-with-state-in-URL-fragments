@@ -57,6 +57,26 @@ not in `allowedOrigins` unless `approved` after showing `request.origin`. `resul
 (return a CID). `parseCallbackRequest`, `parseCallbackFragment`, `buildCallbackFragment` and
 `checkCallbackPayload` are the underlying checks. `scrub` removes `return`, `state` and `verb`.
 
+## App capability manifests (`256t-app.json`)
+
+Unreleased on `main` (spec/256t-app.md, PRINCIPLES.md §7.9). Data only: nothing here loads or
+runs code. `config.apps.registry` is the registry choosers use; `createConfig` checks it, and
+without one it is `KIT_APP_REGISTRY`, which is empty until apps serve manifests. A fork or
+deployment configures its own, or loads one pinned by CID with `loadAppRegistry(cid,
+contentOptions(config))` (verified, at most 1 MiB).
+
+`createAppRegistry({config})` gives `list()`, `get(baseUrl)`, `find({type, version, media,
+bytes, operation, verb})`, `check(baseUrl)` and `accept(manifest)`. `check` fetches the manifest
+of an app whose address the user chose (never one from a document or link) with
+`fetchAppManifest`: `<base>.well-known/256t-app.json`, no redirects or credentials, 64 KiB
+checked before parsing, and the manifest must describe that address. It returns `{fetched,
+listed, changed}`; the registry's copy stays in use until the user accepts the change with
+`accept` (for this session) or the registry is updated. `checkAppManifest`,
+`parseAppManifest`, `checkAppRegistry`, `parseAppRegistry`, `appBaseUrl` and `appManifestUrl`
+are the checks underneath; failures throw `AppManifestError` with the spec vectors' `code`.
+A chooser built on this must say which app will open the content, what is sent and what is lost
+before acting; the kit has no chooser yet.
+
 ## DocumentType
 
 Provide `type`, `normalize(value)`, `isDefault(value)`, `settingsKeys`, `fileName`
