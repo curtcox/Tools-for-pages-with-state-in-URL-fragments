@@ -19,13 +19,14 @@ function tokenOf(value) {
  */
 export function createP2pmfaHandoffs({ config, window = globalThis.window }) {
   const flags = config?.p2pmfa ?? { check: false, signedLinks: false };
+  const origin = flags.origin ?? P2PMFA_ORIGIN;
   const need = flag => { if (!flags[flag]) fail('unavailable', `P2PMFA ${flag === 'check' ? 'checks are' : 'signed links are'} not enabled for this app.`); };
-  const route = (path, params) => `${P2PMFA_ORIGIN}/#/${path}?${new URLSearchParams(params)}`;
+  const route = (path, params) => `${origin}/#/${path}?${new URLSearchParams(params)}`;
   const openTab = url => { window.open(url, '_blank', 'noopener,noreferrer'); return url; };
   let signing = null;
   return Object.freeze({
-    origin: P2PMFA_ORIGIN,
-    enabled: Object.freeze({ ...flags }),
+    origin,
+    enabled: Object.freeze({ check: flags.check === true, signedLinks: flags.signedLinks === true }),
     /** "Check who sent this": P2PMFA's request-bound check for this CID (its FK1, `#/check?cid=`). */
     check(cid) { need('check'); return openTab(route('check', { cid: cidOf(cid) })); },
     /** "Verify in P2PMFA" for a signed link's token (*needs* P2PMFA FK2). */
@@ -48,7 +49,7 @@ export function createP2pmfaHandoffs({ config, window = globalThis.window }) {
         const onAbort = () => signing?.reject(Object.assign(new Error('Signing was cancelled.'), { code: 'aborted' }));
         const done = () => { window.removeEventListener('message', onMessage); signal?.removeEventListener('abort', onAbort); signing = null; };
         const onMessage = event => {
-          if (event.origin !== P2PMFA_ORIGIN || event.source !== tab) return;
+          if (event.origin !== origin || event.source !== tab) return;
           const data = event.data;
           if (!data || typeof data !== 'object' || data.source !== 'p2pmfa' || data.type !== 'link-token' || data.cid !== cid) return;
           if (typeof data.token !== 'string' || !LINK_SIGNATURE.test(data.token)) return;

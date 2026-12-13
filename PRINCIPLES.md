@@ -495,8 +495,9 @@ recur across repositories and are best decided once.
   closest. Self-hosting guides are missing, and Clerk and Stripe are mostly not behind adapters.
 - **Host configuration (§3.2.1, §6.4).** Apps hard-code AI and content hosts in their CSPs.
   Fragment Kit's `main` (not yet released) configures HashBin's service and content bases
-  (`hashbin: {serviceBase, contentBase}`); the other shared services' origins are still fixed in
-  the kit and in DBA's frame.
+  (`hashbin: {serviceBase, contentBase}`), each shared service's origin and the DBA frame, so an
+  app can use a self-hosted instance paired with its own DBA frame. devicebasedauth.org's frames
+  still list only the default sites.
 - **`#r1.` callbacks and `256t-app.json` manifests (§7.8, §7.9)** are specified in
   [spec/](spec/README.md) but not implemented.
 
@@ -537,3 +538,4 @@ The decisions are made (see the decision record). What remains is specification 
 | 2026-12-09 | Existing prices change wherever needed to keep one simple, consistent global pricing model, with no legacy exceptions (§4.2.3a). |
 | 2026-12-09 | Privacy by disclosure and revocation rather than restriction. AI rules apply ecosystem-wide. Binfire is progressive enhancement only. Domains are configuration, and app repositories are forkable. |
 | 2026-12-13 | Fleet status (§13.5) updated after Fragment Kit's own audit: HashBin and 256t bases are configurable on its `main`; other service origins are not. Its deviations are in its `AGENTS.md`. |
+| 2026-12-13 | Fleet status (§13.5): Fragment Kit's `main` also configures each shared service's origin and accepts another DBA instance's frame (owner's choice: instance configuration). |

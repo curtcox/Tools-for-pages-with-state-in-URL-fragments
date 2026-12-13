@@ -1,5 +1,6 @@
 import { ServiceError } from './errors.js';
 import { costOf } from './transport.js';
+import { serviceSite } from './config.js';
 
 const SERVICE = 'notjustme';
 export const NOTJUSTME_ORIGIN = 'https://notjustme.us';
@@ -43,11 +44,12 @@ function requestView(value, secretId) {
  * ephemeral key a request must carry is made here and its private half thrown away at once.
  */
 export function createNotjustme({ transport, paid, frame, config, window = globalThis.window, document = globalThis.document }) {
+  const site = config.origin ? config : serviceSite('notjustme');
   /** Only the configured secrets, and of those only the ones the approved grant still names (`secret:<id>`). */
   function allowed(id) {
     secret(id);
     if (!config.secrets.includes(id)) throw new ServiceError('not_granted', 'This app is not set up to use that secret.', { service: SERVICE });
-    const resources = frame.resources('notjustme.us');
+    const resources = frame.resources(site.audience);
     if (resources && resources.length && !resources.includes(`secret:${id}`)) throw new ServiceError('not_granted', "This app's devicebasedauth.org approval does not include that secret. Connect again to ask for it.", { service: SERVICE });
     return id;
   }
@@ -100,12 +102,12 @@ export function createNotjustme({ transport, paid, frame, config, window = globa
     },
   });
   return Object.freeze({
-    origin: NOTJUSTME_ORIGIN,
+    origin: site.origin,
     requests,
     handoff: Object.freeze({
       /** From a click: opens the request on notjustme.us in a new tab, with nothing else in the URL. */
       approve(id, value) {
-        const url = `${NOTJUSTME_ORIGIN}/app/#/s/${allowed(id)}/r/${digest(value)}`;
+        const url = `${site.origin}/app/#/s/${allowed(id)}/r/${digest(value)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
         return url;
       },

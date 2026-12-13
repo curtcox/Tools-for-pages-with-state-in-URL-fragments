@@ -1,6 +1,7 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
 import { costOf, usd } from './transport.js';
+import { SERVICES } from './config.js';
 
 const SERVICE = 'cronly';
 const NAME = /^[a-z0-9-]{1,64}$/;
@@ -253,7 +254,7 @@ export function createCronly({ transport, paid, config }) {
         const args = [name, value];
         const json = await change('cronly.triggers.create', args, options, prepare('cronly.triggers.create', args));
         const view = triggerView({ id: json.id, rate_per_minute: triggerOptions(value).rate_per_minute });
-        let url = null; try { const parsed = new URL(json.url); if (parsed.origin === 'https://cronly.org' && parsed.pathname.startsWith('/hook/')) url = parsed.href; } catch {}
+        let url = null; try { const parsed = new URL(json.url); if (parsed.origin === (config.origin ?? SERVICES.cronly.origin) && parsed.pathname.startsWith('/hook/')) url = parsed.href; } catch {}
         const secret = text(json.github_secret ?? json.subetha_secret, 256);
         return Object.freeze({ id: view?.id ?? null, rate: view?.rate ?? null, verify: value.verify ?? null, url, ...(secret ? { secret } : {}) });
       }),

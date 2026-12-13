@@ -95,6 +95,17 @@ test('a click acks the message through subetha\'s exact ack link, credential-fre
   }
 });
 
+test('a configured ackOrigin replaces subetha.us, and only that exact origin is acked', async () => {
+  const own = ACK.replace('https://subetha.us', 'https://sub.example');
+  const w = worker({ config: { ackOrigin: 'https://sub.example' } });
+  await w.fire('push', { data: w.payload({ ...message, ack_url: own }) });
+  assert.equal(w.notifications[0].options.data.ack, own);
+  const other = worker({ config: { ackOrigin: 'https://sub.example' } });
+  await other.fire('push', { data: other.payload({ ...message, ack_url: ACK }) });
+  assert.equal(other.notifications[0].options.data.ack, undefined, 'the default instance is not acked');
+  for (const ackOrigin of ['http://sub.example', 'https://sub.example/', 'https://sub.example/x', 'https://user@sub.example', 7]) assert.throws(() => worker({ config: { ackOrigin } }), /ack origin/, String(ackOrigin));
+});
+
 test('encrypted messages never show their ciphertext, even in text mode', async () => {
   const w = worker({ config: { notification: 'text' } });
   await w.fire('push', { data: w.payload({ ...message, title: 'cipher-title', message: 'Q2lwaGVydGV4dA==', enc: { alg: 'xchacha20poly1305', kid: 'k', nonce: 'n' } }) });

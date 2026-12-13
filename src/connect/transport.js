@@ -1,14 +1,22 @@
 import { ServiceError } from './errors.js';
-import { SERVICES } from './config.js';
+import { SERVICES, serviceSite } from './config.js';
 import { readResponse } from '../core/bytes.js';
 import { requestDigest, heldError } from './gated.js';
 import { FRAME_LIMITS } from './dba.js';
 
 export const RESPONSE_LIMIT = 4 * 1024 * 1024;
 export const LINE_LIMIT = 64 * 1024;
-/** Each site's own pages, from its devicebasedauth.org discovery (`link_url`, `deposit_url`). Fixed here, never taken from a response. */
-export const LINK_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=devices', hashbin: 'https://hashbin.org/account#dba' });
-export const DEPOSIT_PAGES = Object.freeze({ cronly: 'https://cronly.org/app.html#account', subetha: 'https://subetha.us/console/#tab=billing', hashbin: 'https://hashbin.org/deposit.html' });
+/** Each site's own pages, from its devicebasedauth.org discovery (`link_url`, `deposit_url`): fixed paths on the site's configured origin, never taken from a response. */
+const LINK_PATHS = Object.freeze({ cronly: '/app.html#account', subetha: '/console/#tab=devices', hashbin: '/account#dba' });
+const DEPOSIT_PATHS = Object.freeze({ cronly: '/app.html#account', subetha: '/console/#tab=billing', hashbin: '/deposit.html' });
+const page = (paths, service, sites) => paths[service] ? (sites?.[service]?.origin ?? serviceSite(service).origin) + paths[service] : undefined;
+/** The page where a person links their DBA account to `service`, on its configured origin (`sites` from the validated config). */
+export const linkPage = (service, sites) => page(LINK_PATHS, service, sites);
+/** The page where a person adds balance on `service`. */
+export const depositPage = (service, sites) => page(DEPOSIT_PATHS, service, sites);
+/** The default instances' pages. */
+export const LINK_PAGES = Object.freeze(Object.fromEntries(Object.keys(LINK_PATHS).map(name => [name, linkPage(name)])));
+export const DEPOSIT_PAGES = Object.freeze(Object.fromEntries(Object.keys(DEPOSIT_PATHS).map(name => [name, depositPage(name)])));
 const HEADERS = ['Accept', 'Content-Type', 'Idempotency-Key', 'If-None-Match', 'Last-Event-ID', 'X-Dry-Run'];
 const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
 const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited', 503: 'unavailable' };
@@ -47,14 +55,14 @@ const decodeJSON = (bytes, service) => {
   catch { throw new ServiceError('invalid_response', `${LABELS[service]} sent an invalid response.`, { service }); }
 };
 /** Maps an HTTP error to fixed text. Only short machine codes are read from the body. */
-export function httpError(service, status, json, headers) {
+export function httpError(service, status, json, headers, sites) {
   const code = typeof json?.code === 'string' ? json.code : typeof json?.error === 'string' ? json.error : '';
   const label = LABELS[service];
   // A failed metered request may still be charged; the caller records `cost`.
   const cost = costOf(headers, json);
   if (code === 'account_not_linked' || json?.reason === 'account_not_linked') {
     const error = new ServiceError('not_linked', `Your devicebasedauth.org account is not linked to ${label}. Link it on ${label}, then try again.`, { service, status });
-    error.linkUrl = LINK_PAGES[service]; if (cost !== null) error.cost = cost; return error;
+    error.linkUrl = linkPage(service, sites); if (cost !== null) error.cost = cost; return error;
   }
   // HashBin answers an alias purchase it cannot pay for with 400 insufficient_balance.
   const kind = code === 'insufficient_balance' ? 'payment_required' : STATUS_CODES[status] ?? 'http';
@@ -63,7 +71,7 @@ export function httpError(service, status, json, headers) {
   if (detail) error.detail = detail;
   if (cost !== null) error.cost = cost;
   if (kind === 'payment_required') {
-    error.depositUrl = DEPOSIT_PAGES[service];
+    error.depositUrl = depositPage(service, sites);
     const cents = Number.isSafeInteger(json?.required_cents) && json.required_cents >= 0 ? json.required_cents / 100 : null;
     const required = usd(json?.required_microdollars) ?? usd(json?.needed_microdollars) ?? cents;
     if (required !== null) error.required = required;
@@ -71,7 +79,7 @@ export function httpError(service, status, json, headers) {
   return error;
 }
 
-export function createTransport({ frame, timeout = 30000, onBalance = () => {}, pending = null }) {
+export function createTransport({ frame, sites, timeout = 30000, onBalance = () => {}, pending = null }) {
   /**
    * `paid` is the call's reservation. A gate that holds the request (frame release 1.4) turns into a pending operation;
    * a reservation from `paid.reserve(..., {pending})` resumes that operation instead of sending a new request.
@@ -101,7 +109,7 @@ export function createTransport({ frame, timeout = 30000, onBalance = () => {}, 
     }
   }
   async function send({ service, method = 'GET', path, query, body, raw, contentType, headers = {}, signal, stream = false, maxBytes = RESPONSE_LIMIT, paid }) {
-    const info = SERVICES[service];
+    const info = SERVICES[service] ? (sites?.[service]?.origin ? sites[service] : serviceSite(service)) : null;
     if (!info || typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) throw new ServiceError('config', 'Invalid service request.');
     const url = new URL(path, info.origin);
     for (const [name, value] of Object.entries(query ?? {})) if (value !== undefined && value !== null) url.searchParams.set(name, String(value));
@@ -129,7 +137,7 @@ export function createTransport({ frame, timeout = 30000, onBalance = () => {}, 
       if (combined?.aborted) throw combined.reason;
       throw new ServiceError('response_too_large', `${LABELS[service]} sent too much data.`, { service });
     }
-    if (!response.ok) { let json = null; try { json = decodeJSON(bytes, service); } catch {} throw httpError(service, response.status, json, response.headers); }
+    if (!response.ok) { let json = null; try { json = decodeJSON(bytes, service); } catch {} throw httpError(service, response.status, json, response.headers, sites); }
     const json = decodeJSON(bytes, service);
     const balance = usd(response.headers.get('x-balance-microdollars') ?? undefined) ?? usd(json?.balance_microdollars);
     if (balance !== null) onBalance(service, balance);

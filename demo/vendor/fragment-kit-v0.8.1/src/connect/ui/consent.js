@@ -13,7 +13,7 @@ export function createConnectPanel({ services, container, document = globalThis.
     status.textContent = services.reason; section.append(status);
     return { section, destroy() { section.remove(); } };
   }
-  const info = services.describe();
+  const info = services.describe(), dba = new URL(info.via).host;
   const dialog = createDialog('Connect services', { document, id: 'fk-connect-consent' });
   const list = element('ul', null, {}, document);
   for (const d of info.destinations) list.append(element('li', `${d.origin} — ${d.actions.join(', ')} — ${d.names}`, {}, document));
@@ -21,12 +21,12 @@ export function createConnectPanel({ services, container, document = globalThis.
     element('p', `Requests go through ${info.via}. It keeps this app's device key and credentials; this app only receives service responses.`, {}, document),
     element('p', 'This app will be able to reach:', {}, document), list,
     element('p', `Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. Every paid action shows its price and needs your confirmation.`, {}, document));
-  if (info.combinedBudget === false) dialog.body.append(element('p', 'devicebasedauth.org does not keep a combined monthly limit for this app (notjustme.us cannot join an app manifest yet); each site\'s monthly limit still applies.', {}, document));
+  if (info.combinedBudget === false) dialog.body.append(element('p', `${dba} does not keep a combined monthly limit for this app (notjustme.us cannot join an app manifest yet); each site's monthly limit still applies.`, {}, document));
   if (info.sharedOrigin) dialog.body.append(element('p', 'Warning: this address is shared by other apps. They can use the same device credential.', { className: 'fk-connect-warning' }, document));
   if (info.push) dialog.body.append(element('p', `Notifications, if you turn them on, show ${info.push === 'generic' ? 'only the topic name' : 'the message title and text'}.`, {}, document));
   const allow = button('Allow and connect', () => {
-    dialog.dialog.close(); status.textContent = 'Waiting for devicebasedauth.org…';
-    services.connect({ consented: true }).then(() => { status.textContent = 'Connected through devicebasedauth.org.'; onChange(true); }, error => showError(status, error, document));
+    dialog.dialog.close(); status.textContent = `Waiting for ${dba}…`;
+    services.connect({ consented: true }).then(() => { status.textContent = `Connected through ${dba}.`; onChange(true); }, error => showError(status, error, document));
   }, document);
   dialog.body.append(allow, button('Cancel', () => dialog.dialog.close(), document));
   const actions = element('div', null, { className: 'fk-connect-actions' }, document);

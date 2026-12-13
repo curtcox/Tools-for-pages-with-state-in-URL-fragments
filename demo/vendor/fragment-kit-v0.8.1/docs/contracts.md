@@ -347,11 +347,24 @@ sends, uploads or subscribes. A document may carry a job definition or message d
 explicit user action applies it (`jobsPanel.load(definition)` fills the editor only).
 
 `config.services` is validated by `validateServicesConfig`; invalid configuration
-throws `ServiceError` code `config`. `dba.frame` must be exactly
+throws `ServiceError` code `config`. `dba.frame` is an exact HTTPS URL ending in `/` (HTTP
+only on loopback, for development). On devicebasedauth.org it must be exactly
 `https://devicebasedauth.org/frame/v1.2/` (the default), `/frame/v1.1/` (same protocol),
 `/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests; built in DBA, not yet
-deployed, so it fails visibly to load until DBA deploys it), or an HTTP loopback URL for
-development.
+deployed, so it fails visibly to load until DBA deploys it) or `/frame/v1/`. Any other origin
+is another DBA instance's frame, which must speak protocol 1.1 or later; the frame dialog and
+consent name its host.
+
+Self-hosted services: `cronly`, `subetha`, `hashbin` and `notjustme` each take an optional
+`origin`, an exact HTTPS origin (HTTP only on loopback) with no path, defaulting to
+`https://cronly.org`, `https://subetha.us`, `https://hashbin.org` and `https://notjustme.us`.
+The service's DBA audience is that origin's host, so the frame must list it as that site
+(devicebasedauth.org's frames list only the defaults: another instance pairs with its own DBA
+frame). Each service needs its own origin, distinct from the frame's. The validated config
+carries `origin` and `audience` on each enabled service and `sites`, the origin and audience
+of all four; grants, the manifest, requests, consent destinations, link and deposit pages
+(`linkPage`, `depositPage`), cronly hook URLs and notjustme hand-offs use them. Requests never
+fall back to a default instance.
 An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
 it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),
@@ -520,12 +533,14 @@ frame (`subetha:notify`); deselected topics are unsubscribed, and an endpoint su
 is never deleted. Only the endpoint id and topic names are stored, in prefixed localStorage.
 `disable` unsubscribes and deletes the endpoint (404 counts as done); `refresh` reconciles
 the stored topics with subetha's list. Apps import `src/offline/sw-push.js` after `sw-core.js`, optionally
-setting `self.FragmentKitPushConfig = {notification, appName}`. It holds no
+setting `self.FragmentKitPushConfig = {notification, appName, ackOrigin}` (`ackOrigin`: the
+app's subetha origin when self-hosted, an exact `https://host[:port]` with no trailing slash;
+default `https://subetha.us`; anything else throws). It holds no
 credentials and never contacts the frame. It shows text-only notifications (no
 icon, image, actions or message URLs; `generic` shows only the topic, as does any
 encrypted message), and on click focuses or opens the app at its scope root. On that click
 it also acknowledges delivery: if the payload's `ack_url` is exactly
-`https://subetha.us/v1/hooks/webpush/ack` with that message's topic and id and a 22-character
+`<ackOrigin>/v1/hooks/webpush/ack` with that message's topic and id and a 22-character
 token, the worker sends one credential-free `no-cors` POST to it (no referrer, no cookies,
 `keepalive`); any other URL is ignored. It and hands over only
 `{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
@@ -579,7 +594,9 @@ Everything in the Services section above still applies. In addition:
   the approved grant, before sending (code `not_granted`).
 - `p2pmfa` is outside `services` and validated by `createConfig` (`validateP2pmfaConfig`): it
   makes no requests and needs no consent. `check` and `signedLinks` are booleans that default to
-  `false`; any other field throws. The only origin it opens is `https://app.p2pmfa.org`.
+  `false`. `origin` names another P2PMFA instance (an exact HTTPS origin with no path; default
+  `https://app.p2pmfa.org`); any other field throws. Hand-offs open only that origin and accept
+  messages only from it.
 
 ### Pending operations (gated calls)
 

@@ -44,7 +44,9 @@ test('services configuration is validated strictly', () => {
   assert.equal(validateServicesConfig(services({ deployments: { 'https://curtcox.github.io/pages/': {} } }), { slug: 'pages' }).deployments['https://curtcox.github.io/pages/'].dba, false, 'shared recovery origins default to DBA off');
   assert.equal(validateServicesConfig(services({ dba: { frame: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/' } }), { slug: 'pages' }).dba.frame.startsWith('http://127.0.0.1:8001/'), true);
   const bad = [
-    { dba: { frame: 'https://devicebasedauth.org/frame/v2/' } }, { dba: { frame: 'https://evil.example/frame/v1/' } }, { dba: { frame: 'http://evil.example/frame/v1/' } },
+    { dba: { frame: 'https://devicebasedauth.org/frame/v2/' } }, { dba: { frame: 'https://dba.example/frame/v1' } }, { dba: { frame: 'http://dba.example/frame/v1/' } },
+    { cronly: { routes: ['dba'], actions: ['read'], origin: 'https://cron.example/x/' } }, { cronly: { routes: ['dba'], actions: ['read'], origin: 'http://cron.example' } },
+    { cronly: { routes: ['dba'], actions: ['read'], origin: 'https://subetha.us' } }, { hashbin: { routes: ['dba'], actions: ['content:write'], origin: 'https://cron.example/?x' } },
     { cronly: { routes: ['direct'], actions: ['read'] } }, { cronly: { routes: ['dba', 'direct'], actions: ['read'] } }, { cronly: { routes: ['dba'], actions: ['prose'] } },
     { cronly: { routes: ['dba'], actions: ['secrets:write'] } }, { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['pages_x'] } },
     { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['pages--x'] } }, { cronly: { routes: ['dba'], actions: ['read'], namespaces: ['-pages'] } },
@@ -56,6 +58,29 @@ test('services configuration is validated strictly', () => {
   assert.throws(() => validateServicesConfig(services(), { slug: 'Pages_Online' }), /namespaces is required/);
   assert.deepEqual(validateServicesConfig(services({ cronly: { routes: ['dba'], actions: ['read'], namespaces: ['*'], wholeAccount: true } }), { slug: 'pages' }).cronly.namespaces, ['*']);
   assert.equal(validateServicesConfig(undefined), undefined);
+});
+
+test('a self-hosted DBA frame and service origins replace the default instances everywhere', async () => {
+  const own = { dba: { frame: 'https://dba.example/frame/v1.2/' }, cronly: { routes: ['dba'], actions: ['read', 'run', 'change'], origin: 'https://cron.example' }, subetha: undefined };
+  const valid = validateServicesConfig(services(own), { slug: 'pages' });
+  assert.equal(valid.dba.frame, 'https://dba.example/frame/v1.2/');
+  assert.deepEqual([valid.cronly.origin, valid.cronly.audience, valid.sites.cronly.audience, valid.sites.subetha.audience], ['https://cron.example', 'cron.example', 'cron.example', 'subetha.us']);
+  assert.deepEqual(servicesGrants(valid).map(g => g.audience), ['cron.example']);
+  const cronlySite = createFakeCronly({ origin: 'https://cron.example', balance: 0 }), backing = memory();
+  const core = createFakeFrameCore({ embedder: ORIGIN, sites: { 'cron.example': 'cronly.org' }, services: { 'cron.example': cronlySite }, panel: { show(reason, origin, done) { queueMicrotask(() => done(true)); }, hide() {} } });
+  const attach = async () => { const channel = new MessageChannel(); core.attach(channel.port2); return { port: channel.port1, show() {}, hide() {}, remove() { channel.port1.close(); channel.port2.close(); } }; };
+  const client = await createServices({ config: appConfig(own), href: ORIGIN + '/', location: { origin: ORIGIN, href: ORIGIN + '/' }, storage: createStorage({ prefix: 'pages', storage: backing }), attach });
+  try {
+    const described = client.describe();
+    assert.equal(described.via, 'https://dba.example');
+    assert.deepEqual(described.destinations.map(d => d.origin), ['https://cron.example']);
+    assert.deepEqual(described.manifest.grants.map(g => g.aud), ['cron.example']);
+    await client.connect({ consented: true });
+    const action = { type: 'http', method: 'GET', url: 'https://example.com/ping' };
+    await assert.rejects(client.cronly.actions.save('ping', action, { confirmedCost: (await client.quote('cronly.actions.save', 'ping', action)).cost }),
+      error => error.code === 'payment_required' && error.depositUrl === 'https://cron.example/app.html#account');
+    assert.ok(core.sent.length && !JSON.stringify(core.sent).includes('cronly.org/'), 'nothing goes to the default instance');
+  } finally { client.destroy(); core.close(); }
 });
 
 test('namespaces map with separators that never occur inside a namespace', () => {

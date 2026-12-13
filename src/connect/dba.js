@@ -20,7 +20,9 @@ export function durableRelease(release) {
 const STATES = ['none', 'pending', 'active', 'gate_pending', 'revoked'];
 /** States in which the frame accepts requests: a pending gate holds one request, not the session. */
 export const REQUEST_STATES = Object.freeze(['active', 'gate_pending']);
-const AUDIENCE_BY_PREFIX = Object.freeze(Object.fromEntries(Object.values(SERVICES).map(info => [info.audience.split('.')[0], info.audience])));
+/** Each site's DBA audience by its action prefix (`cronly:read` → cronly's audience): the configured sites, else the defaults. */
+const audiencesByPrefix = sites => Object.freeze(Object.fromEntries(Object.keys(SERVICES).map(name => [name, sites?.[name]?.audience ?? SERVICES[name].audience])));
+const DEFAULT_AUDIENCES = audiencesByPrefix();
 // Fixed kit text per frame error code; the frame's own `message` is never shown.
 const FRAME_ERRORS = {
   unknown_type: 'devicebasedauth.org did not understand the request.',
@@ -59,14 +61,14 @@ function size(value) { try { return JSON.stringify(value).length; } catch { retu
 function randomId() { const bytes = crypto.getRandomValues(new Uint8Array(12)); return Array.from(bytes, b => (b % 36).toString(36)).join(''); }
 const strings = (value, max = 16, length = 256) => Array.isArray(value) && value.length <= max && value.every(item => typeof item === 'string' && item.length <= length) ? [...value] : [];
 /** Credential grants carry no audience; it follows from each action's site prefix (`cronly:read` → cronly.org). */
-function grantAudience(grant) {
+function grantAudience(grant, byPrefix = DEFAULT_AUDIENCES) {
   if (typeof grant.audience === 'string') return grant.audience.slice(0, 128);
   const prefixes = new Set(strings(grant.actions).map(action => action.split(':')[0]));
-  return prefixes.size === 1 ? AUDIENCE_BY_PREFIX[[...prefixes][0]] ?? '' : '';
+  return prefixes.size === 1 ? byPrefix[[...prefixes][0]] ?? '' : '';
 }
-function cleanGrants(value) {
+function cleanGrants(value, byPrefix) {
   if (!Array.isArray(value) || value.length > 16) return [];
-  return value.filter(plain).map(g => ({ audience: grantAudience(g), actions: strings(g.actions), resources: strings(g.resources, 64), ...(plain(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
+  return value.filter(plain).map(g => ({ audience: grantAudience(g, byPrefix), actions: strings(g.actions), resources: strings(g.resources, 64), ...(plain(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
 }
 /** `expires_at` is the credential's `exp` in epoch seconds; ISO text from older fakes is still read. */
 function expiry(value) {
@@ -81,23 +83,23 @@ export function cleanGate(data) {
   return Object.freeze({ gateRequest: data.gate_request, state: GATE_STATES.includes(data.state) ? data.state : 'waiting',
     notBefore: expiry(data.not_before), expiresAt: expiry(data.expires_at), missing: cleanText(data.missing, 200) });
 }
-function cleanStatus(data, previous) {
-  return Object.freeze({ state: STATES.includes(data.state) ? data.state : 'none', audiences: strings(data.audiences), grants: cleanGrants(data.grants),
+function cleanStatus(data, previous, byPrefix) {
+  return Object.freeze({ state: STATES.includes(data.state) ? data.state : 'none', audiences: strings(data.audiences), grants: cleanGrants(data.grants, byPrefix),
     expiresAt: expiry(data.expires_at), sharedOrigin: data.shared_origin === undefined ? previous?.sharedOrigin === true : data.shared_origin === true });
 }
 
 /** Browser attachment: a lazily created iframe inside the kit dialog, shown only when the frame asks. */
 function iframeAttachment({ frameUrl, document, timeout }) {
-  const origin = new URL(frameUrl).origin;
+  const origin = new URL(frameUrl).origin, host = new URL(frameUrl).host;
   return () => new Promise((resolve, reject) => {
     // A `close` the frame asked for (hide) is not the person cancelling. The event is queued, so the
     // mark lasts until it arrives: Firefox runs it before the frame's next message (`connected`).
-    let dialog = createDialog('devicebasedauth.org', { document, id: 'fk-dba-frame', onClose: () => { if (handlers.hiding) handlers.hiding = false; else handlers.onClose?.(); } });
-    const note = element('p', 'Approvals, keys and credentials stay on devicebasedauth.org. This app only receives service responses.', { className: 'fk-connect-note' }, document);
+    let dialog = createDialog(host, { document, id: 'fk-dba-frame', onClose: () => { if (handlers.hiding) handlers.hiding = false; else handlers.onClose?.(); } });
+    const note = element('p', `Approvals, keys and credentials stay on ${host}. This app only receives service responses.`, { className: 'fk-connect-note' }, document);
     // `origin`, not `no-referrer`: the frame learns only the origin it already gets from the
     // handshake, and browsers that honour no-referrer here (Firefox 157+) mask
     // location.ancestorOrigins to "null", which the frame must refuse (DBA spec/frame.md §2).
-    const iframe = element('iframe', null, { title: 'devicebasedauth.org', src: frameUrl, referrerpolicy: 'origin', className: 'fk-dba-frame' }, document);
+    const iframe = element('iframe', null, { title: host, src: frameUrl, referrerpolicy: 'origin', className: 'fk-dba-frame' }, document);
     iframe.style.height = '0px';
     const handlers = {};
     dialog.body.append(note, iframe);
@@ -117,8 +119,9 @@ function iframeAttachment({ frameUrl, document, timeout }) {
   });
 }
 
-export function createDbaFrame({ frameUrl, document = globalThis.document, location = globalThis.location, timeout = 15000, attach } = {}) {
+export function createDbaFrame({ frameUrl, sites, document = globalThis.document, location = globalThis.location, timeout = 15000, attach } = {}) {
   const attachFrame = attach ?? iframeAttachment({ frameUrl, document, timeout });
+  const byPrefix = audiencesByPrefix(sites);
   let session = null, starting = null, chain = Promise.resolve(), waiter = null, status = null;
   const open = new Map();
   let streams = 0;
@@ -151,9 +154,9 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     }
     switch (data.type) {
       case 'ready': session.onReady?.(data); return;
-      case 'status': status = cleanStatus(data, status); settle('status', status); return;
+      case 'status': status = cleanStatus(data, status, byPrefix); settle('status', status); return;
       // `connected` has no `shared_origin`; keep the value the frame reported before.
-      case 'connected': status = cleanStatus({ ...data, state: 'active' }, status); settle('connected', status); return;
+      case 'connected': status = cleanStatus({ ...data, state: 'active' }, status, byPrefix); settle('connected', status); return;
       case 'show': session.show(data.height); return;
       case 'hide': session.hide(); return;
       case 'head': {
@@ -183,7 +186,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
         const error = frameError(data.code);
         if (data.id !== undefined) finishRequest(data.id, error);
         else if (waiter) { waiter.reject(error); waiter = null; }
-        if (data.code === 'revoked' || data.code === 'not_connected') status = cleanStatus({ state: data.code === 'revoked' ? 'revoked' : 'none' }, status);
+        if (data.code === 'revoked' || data.code === 'not_connected') status = cleanStatus({ state: data.code === 'revoked' ? 'revoked' : 'none' }, status, byPrefix);
         return;
       }
     }
@@ -262,7 +265,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
       return grant ? [...grant.resources] : null;
     },
     /** Never creates a frame: without a session the state is `none`. */
-    async status() { if (!session) return cleanStatus({ state: 'none' }); return control({ type: 'status' }, ['status']); },
+    async status() { if (!session) return cleanStatus({ state: 'none' }, null, byPrefix); return control({ type: 'status' }, ['status']); },
     connectManifest(manifest) { return control({ type: 'connect', manifest }, ['connected']); },
     connect(grants, label) { return control({ type: 'connect', grants, ...(label ? { label: String(label).slice(0, FRAME_LIMITS.label) } : {}) }, ['connected']); },
     /** `durable: true` (release 1.4+, ignored before): a gate that holds the request answers `pending` instead of waiting. */
@@ -282,7 +285,7 @@ export function createDbaFrame({ frameUrl, document = globalThis.document, locat
     disconnect() {
       if (!session) return;
       session.port.postMessage({ type: 'disconnect' });
-      fail(frameError('aborted')); status = cleanStatus({ state: 'none' }, status);
+      fail(frameError('aborted')); status = cleanStatus({ state: 'none' }, status, byPrefix);
     },
     /** Resolves once the frame reports the device revoked; declining rejects with `consent_declined`. */
     async forget() { await control({ type: 'forget' }, ['status'], value => value.state === 'revoked'); return status; },

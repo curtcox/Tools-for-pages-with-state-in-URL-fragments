@@ -26,7 +26,7 @@ async function harness({ config = appConfig(), narrow } = {}) {
 
 test('notjustme configuration: request only, reveal refused, plain grants', () => {
   const ok = validateServicesConfig(services(), { slug: 'pages' });
-  assert.deepEqual(ok.notjustme, { routes: ['dba'], wholeAccount: false, actions: ['request'], secrets: [A, B], reveal: false });
+  assert.deepEqual(ok.notjustme, { routes: ['dba'], wholeAccount: false, actions: ['request'], secrets: [A, B], reveal: false, origin: 'https://notjustme.us', audience: 'notjustme.us' });
   const base = { routes: ['dba'], actions: ['request'], secrets: [A] };
   assert.equal(validateServicesConfig(services({ notjustme: { ...base, reveal: false, budget: { month: 1 } } })).notjustme.budget.month, 1);
   for (const notjustme of [{ ...base, actions: ['approve'] }, { ...base, actions: ['request', 'manage'] }, { ...base, reveal: true },

@@ -11,8 +11,9 @@ const long = 'A long enough document to be hashed rather than inlined in its CID
 
 test('p2pmfa configuration is strict and off by default', () => {
   assert.equal(config.p2pmfa, undefined);
-  assert.deepEqual(createConfig({ ...base, p2pmfa: { check: true } }).p2pmfa, { check: true, signedLinks: false });
-  for (const bad of [null, [], { check: 'yes' }, { verify: true }, { check: true, origin: 'https://evil.example' }]) assert.throws(() => validateP2pmfaConfig(bad), JSON.stringify(bad));
+  assert.deepEqual(createConfig({ ...base, p2pmfa: { check: true } }).p2pmfa, { check: true, signedLinks: false, origin: 'https://app.p2pmfa.org' });
+  assert.equal(createConfig({ ...base, p2pmfa: { check: true, origin: 'https://p2pmfa.example' } }).p2pmfa.origin, 'https://p2pmfa.example');
+  for (const bad of [null, [], { check: 'yes' }, { verify: true }, { check: true, origin: 'http://p2pmfa.example' }, { check: true, origin: 'https://p2pmfa.example/app/' }, { check: true, origin: 'https://user@p2pmfa.example' }]) assert.throws(() => validateP2pmfaConfig(bad), JSON.stringify(bad));
 });
 
 test('signed links: the reader returns the token opaquely and never changes the document', async () => {
@@ -57,6 +58,11 @@ test('handoffs open fixed P2PMFA routes carrying only a full CID (and a token to
   assert.equal(on.check(cid), `${P2PMFA_ORIGIN}/#/check?cid=${cid}`);
   assert.equal(on.verify(cid, TOKEN), `${P2PMFA_ORIGIN}/#/verify-link?cid=${cid}&token=${TOKEN}`);
   assert.deepEqual(window.opened.map(o => o.features), ['noopener,noreferrer', 'noopener,noreferrer']);
+  const self = createP2pmfaHandoffs({ config: createConfig({ ...base, p2pmfa: { check: true, origin: 'https://p2pmfa.example' } }), window });
+  assert.equal(self.origin, 'https://p2pmfa.example');
+  assert.equal(self.check(cid), `https://p2pmfa.example/#/check?cid=${cid}`);
+  assert.deepEqual({ ...self.enabled }, { check: true, signedLinks: false });
+  window.opened.length -= 1;
   const small = await computeCID('inline');
   assert.throws(() => on.check(small), { code: 'invalid' });
   assert.throws(() => on.check('https://hashbin.org/' + cid), { code: 'invalid' });

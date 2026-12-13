@@ -67,14 +67,21 @@ export function validateHashbinConfig(hashbin) {
 }
 
 /**
- * `p2pmfa: { check, signedLinks }`: links out to app.p2pmfa.org from a click. No requests, no consent, no keys.
- * Undefined means off.
+ * `p2pmfa: { check, signedLinks, origin }`: links out to the P2PMFA app (app.p2pmfa.org unless `origin` names
+ * another instance's exact HTTPS origin) from a click. No requests, no consent, no keys. Undefined means off.
  */
 export function validateP2pmfaConfig(p2pmfa) {
   if (p2pmfa === undefined) return undefined;
-  if (!p2pmfa || typeof p2pmfa !== 'object' || Array.isArray(p2pmfa) || Object.keys(p2pmfa).some(k => !['check', 'signedLinks'].includes(k))) throw new Error('Invalid P2PMFA configuration field.');
+  if (!p2pmfa || typeof p2pmfa !== 'object' || Array.isArray(p2pmfa) || Object.keys(p2pmfa).some(k => !['check', 'signedLinks', 'origin'].includes(k))) throw new Error('Invalid P2PMFA configuration field.');
   for (const key of ['check', 'signedLinks']) if (p2pmfa[key] !== undefined && typeof p2pmfa[key] !== 'boolean') throw new Error(`P2PMFA ${key} must be boolean.`);
-  return Object.freeze({ check: p2pmfa.check === true, signedLinks: p2pmfa.signedLinks === true });
+  let origin = 'https://app.p2pmfa.org';
+  if (p2pmfa.origin !== undefined) {
+    let url;
+    try { url = safeURL(p2pmfa.origin); } catch { throw new Error('Invalid P2PMFA origin.'); }
+    if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash || ![url.origin, url.origin + '/'].includes(p2pmfa.origin)) throw new Error('P2PMFA origin must be an exact HTTPS origin with no path.');
+    origin = url.origin;
+  }
+  return Object.freeze({ check: p2pmfa.check === true, signedLinks: p2pmfa.signedLinks === true, origin });
 }
 
 /**

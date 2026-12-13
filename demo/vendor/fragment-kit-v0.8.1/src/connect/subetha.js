@@ -1,6 +1,6 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
-import { costOf, ndjson, usd, LINK_PAGES } from './transport.js';
+import { costOf, ndjson, usd, linkPage } from './transport.js';
 import { text } from './cronly.js';
 
 const SERVICE = 'subetha';
@@ -72,8 +72,8 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     const { json } = await call({ path: '/v1/whoami', signal });
     if (plain(json) && json.handle === null) {
       // Not cached: once the user chooses a handle on subetha.us, the next call succeeds.
-      const error = new ServiceError('no_handle', 'Your subetha account has no handle yet. Choose one on subetha.us, then try again.', { service: SERVICE });
-      error.linkUrl = LINK_PAGES.subetha; throw error;
+      const error = new ServiceError('no_handle', `Your subetha account has no handle yet. Choose one on ${config.audience ?? 'subetha.us'}, then try again.`, { service: SERVICE });
+      error.linkUrl = linkPage(SERVICE, { [SERVICE]: config }); throw error;
     }
     if (!plain(json) || typeof json.handle !== 'string' || !HANDLE.test(json.handle)) throw new ServiceError('invalid_response', 'subetha sent an invalid account handle.', { service: SERVICE });
     return handle = json.handle;

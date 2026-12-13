@@ -95,8 +95,9 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Build feedback report links on the configured content base instead of 256t.us ^report-content-base who:claude done:2026-12-13
   report256tUrl and formatReportMarkdown take no config; thread config.hashbin.contentBase through the feedback module (§6.4).
   Panel and Report Viewer pass config.hashbin.contentBase; report256tUrl, formatReportMarkdown and export helpers take {contentBase}; npm test 418 pass, check pass, browsers 271 pass + 1 pre-existing failure (^ai-host-iphone-flake)
-- [/] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins who:claude
+- [x] Make the shared services' origins configurable, matched by the DBA frame's allowlist ^service-origins who:claude done:2026-12-13
   §3.3.4, §3.2.3. Origins are constants in src/connect/ (config.js, cronly.js, notjustme.js, p2pmfa.js, transport.js) and src/offline/sw-push.js; the frame enforces the same list, so DBA must accept configured origins too.
+  Owner chose instance config: services.dba.frame takes another DBA instance's frame, each service an exact origin (audience = host), p2pmfa.origin, push ackOrigin; npm test 420 pass, check pass, browsers 272 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
 - [ ] Load AI model manifests and evaluation reports from the configured content base ^ai-content-base
   §6.4. loadManifest (via src/ai/client.js) and loadSuite/loadReport (src/ai/ui/compare.js) get no allowedHosts or contentBase from the app config.
 - [ ] Say before a HashBin save that anyone with the CID or link can read it ^publish-disclosure
@@ -107,3 +108,5 @@ done, remove its deviation from AGENTS.md in the same commit.
   §7.8. Keep #hashbin_publish= as a legacy reader (§7.8.3); API in docs/contracts.md.
 - [ ] Implement 256t-app.json capability manifests and the data-only registry from spec/256t-app.md ^app-manifests
   §7.9. The registry is replaceable by configuration (§7.9.2); manifests never cause code to load (§7.9.3).
+- [ ] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages
+  After ^service-origins, about 40 fixed messages in src/connect/ (dba.js FRAME_ERRORS, transport.js, gated.js, ui/) still say devicebasedauth.org, cronly.org or notjustme.us; the dialog, consent and hand-offs already name the configured hosts.

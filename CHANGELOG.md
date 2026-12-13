@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Self-hosted shared services: `services.dba.frame` accepts another DBA instance's frame (any
+  exact HTTPS URL; devicebasedauth.org URLs must still be listed releases), and `cronly`,
+  `subetha`, `hashbin` and `notjustme` take an optional exact `origin`, whose host is the DBA
+  audience. Grants, manifests, requests, consent, link and deposit pages, cronly hook URLs and
+  notjustme hand-offs use the configured origins; the validated config adds `origin`/`audience`
+  per service and `sites`. `p2pmfa.origin` and the push worker's `ackOrigin` do the same for
+  P2PMFA and subetha acks. New exports: `serviceSite`, `linkPage`, `depositPage`.
 - `hashbin: {serviceBase, contentBase}` app config points an app at another HashBin instance and
   256t content origin (defaults: hashbin.org, 256t.us). The configured hosts replace hashbin.org
   and 256t.us in `config.allowedHosts`; `HashBinStore` resolves names, recognizes links, loads

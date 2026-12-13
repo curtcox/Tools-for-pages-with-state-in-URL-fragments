@@ -36,13 +36,6 @@ From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`)
 and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
 client library that runs no service and takes no payments.
 
-- **§3.3.4, §3.2.3** The shared services' origins are fixed in code: the DBA frame must be one of
-  devicebasedauth.org's frame releases (`services.dba.frame` accepts other URLs only on loopback
-  HTTP), and cronly, SubEtha (including the push acknowledgement in `src/offline/sw-push.js`),
-  HashBin's service account, notjustme.us and app.p2pmfa.org are constants in `src/connect/`. An
-  app cannot point at a self-hosted instance of any of them. The DBA frame enforces the same
-  origin list, so the change needs DBA's side too. Plan: configuration for each service origin,
-  matched by the frame's allowlist. Task: `^service-origins`.
 - **§6.4, §3.3.4** AI model manifests and evaluation reports (`src/ai/browser/manifest.js`,
   `src/ai/eval/load.js`) load from 256t.us and accept links only on 256t.us, 256t.org and
   hashbin.org; they ignore `config.hashbin`. Plan: pass the app's content base and allowed hosts
