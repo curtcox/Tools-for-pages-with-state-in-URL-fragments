@@ -116,5 +116,5 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Name the configured DBA and service hosts in the connect module's error messages ^service-host-messages who:claude done:2026-12-13
   After ^service-origins, about 40 fixed messages in src/connect/ (dba.js FRAME_ERRORS, transport.js, gated.js, ui/) still say devicebasedauth.org, cronly.org or notjustme.us; the dialog, consent and hand-offs already name the configured hosts.
   Frame, transport, gated, hashbin, notjustme errors and connect panels name services.hosts; npm test 430 pass, check pass, browsers 277 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [ ] Offer an Open with… chooser from the app registry that names the app, what is sent and what is lost ^registry-chooser
+- [/] Offer an Open with… chooser from the app registry that names the app, what is sent and what is lost ^registry-chooser who:claude
   spec/256t-app.md T4 and CLIENT-REUSE.md §3; createAppRegistry().find gives the candidates.
