@@ -23,7 +23,10 @@ paths before preparing another runtime release.
 downloads an exact published release. `--check --target APP` validates every
 hash and rejects missing/extra files. CI adds `--published` to compare the entire
 manifest against the GitHub Release, preventing edited bytes plus edited hashes
-from passing. Releases contain a tarball, manifest and SHA256SUMS; prepare them
+from passing. Releases come from this repository's GitHub releases unless `--repo owner/name`
+names another (a fork of the kit); the reusable `kit-check.yml` takes the same as its
+`release-repository` input, and this repository's release workflow passes its own repository.
+Releases contain a tarball, manifest and SHA256SUMS; prepare them
 with `npm run release:prepare`. Preparation does not tag or publish.
 
 `offline-assets.mjs --config offline.config.json [--check]` hashes the complete

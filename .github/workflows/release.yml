@@ -28,3 +28,4 @@ jobs:
     uses: ./.github/workflows/kit-check.yml
     with:
       kit-path: demo/vendor/fragment-kit-v0.8.1
+      release-repository: ${{ github.repository }}

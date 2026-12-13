@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `tools/vendor-sync.mjs` takes `--repo owner/name` for the release repository it downloads from
+  and checks `--published` against, and `kit-check.yml` takes a `release-repository` input, both
+  defaulting to this repository, so a fork of the kit can serve its own releases. New exports
+  `releaseUrl` and `DEFAULT_RELEASE_REPO`.
 - Before a HashBin save is approved, the HashBin, feedback and library panels say that anyone
   with the link or CID can read what is saved (for a report: with any document, logs, environment
   details and screenshots) and name the configured hosts instead of hashbin.org and 256t.us.

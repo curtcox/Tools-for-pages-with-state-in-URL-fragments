@@ -36,10 +36,6 @@ From a full audit of this repository's `main` on 2026-12-13 (task `^audit-self`)
 and the service-operation rules (§3.3.1–§3.3.3, §8.2, §8.3.1) do not apply: Fragment Kit is a
 client library that runs no service and takes no payments.
 
-- **§3.2.1, §3.2.3** `tools/vendor-sync.mjs` and `.github/workflows/kit-check.yml` fetch release
-  manifests and tarballs from this repository's GitHub releases by a fixed URL, so a fork of the
-  kit cannot serve its own releases to apps without changing code. Plan: take the release
-  repository as an option or input, defaulting to this one. Task: `^release-source`.
 - **§7.8, §7.9** `#r1.` callbacks, `256t-app.json` capability manifests and the registry are
   specified in `spec/` but not implemented; only the legacy `#hashbin_publish=` callback is
   built. Plan: implement them in a release, with their API in `docs/contracts.md`. Tasks:

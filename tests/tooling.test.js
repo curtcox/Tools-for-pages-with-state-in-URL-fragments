@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import {spawnSync} from 'node:child_process';
-import { sync, verifyManifest } from '../tools/vendor-sync.mjs';
+import { sync, verifyManifest, releaseUrl, DEFAULT_RELEASE_REPO } from '../tools/vendor-sync.mjs';
 import { inside, sha256 } from '../tools/lib.mjs';
 import { generateOffline } from '../tools/offline-assets.mjs';
 import { check } from '../tools/check.mjs';
@@ -26,6 +26,22 @@ test('consumer DOM sandbox CSP pins must match the SDK and the parent page', asy
     await fs.writeFile(configPath, JSON.stringify({ ...config, sandboxDomBootstrapHash: 'sha256-wrong' }));
     await assert.rejects(check({ appConfig: configPath }), /DOM sandbox CSP hash mismatch/);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('published checks and release downloads use the configured release repository', async () => {
+  assert.equal(releaseUrl('0.8.1', 'manifest.json'), `https://github.com/${DEFAULT_RELEASE_REPO}/releases/download/v0.8.1/manifest.json`);
+  assert.equal(releaseUrl('0.8.1', 'fragment-kit-v0.8.1.tgz', 'fork/kit'), 'https://github.com/fork/kit/releases/download/v0.8.1/fragment-kit-v0.8.1.tgz');
+  for (const repo of ['fork', 'fork/kit/extra', '../..', '.fork/kit', 'fork/.kit', 'fork kit/x', 'https://evil.example/x', true, '']) assert.throws(() => releaseUrl('0.8.1', 'manifest.json', repo), /owner\/name/, String(repo));
+  assert.throws(() => releaseUrl('latest', 'manifest.json'), /version/);
+  const target = await fs.mkdtemp(path.join(os.tmpdir(), 'fragment-kit-repo-test-'));
+  try {
+    const folder = await sync({ target }), local = await verifyManifest(folder), asked = [];
+    const fetchSource = body => async url => { asked.push(url); return new Response(JSON.stringify(body)); };
+    assert.equal((await verifyManifest(folder, { published: true, repo: 'fork/kit', fetchSource: fetchSource(local) })).version, local.version);
+    assert.deepEqual(asked, [`https://github.com/fork/kit/releases/download/v${local.version}/manifest.json`]);
+    await assert.rejects(verifyManifest(folder, { published: true, repo: 'fork/kit', fetchSource: fetchSource({ ...local, files: {} }) }), /differs/);
+    await assert.rejects(verifyManifest(folder, { published: true, repo: 'fork/kit', fetchSource: async () => new Response('', { status: 404 }) }), /not a published release of fork\/kit/);
+  } finally { await fs.rm(target, { recursive: true, force: true }); }
 });
 
 test('pinned sync verifies hashes and extras; modified versions are never overwritten', async () => {

@@ -8,6 +8,10 @@ on:
       without-browser-engine:
         type: boolean
         default: false
+      release-repository:
+        description: GitHub repository (owner/name) whose releases the pinned kit must match; a fork of the kit names its own.
+        type: string
+        default: curtcox/Tools-for-pages-with-state-in-URL-fragments
 permissions:
   contents: read
 jobs:
@@ -22,11 +26,13 @@ jobs:
         env:
           KIT_PATH: ${{ inputs.kit-path }}
           WITHOUT_BROWSER_ENGINE: ${{ inputs.without-browser-engine }}
+          RELEASE_REPOSITORY: ${{ inputs.release-repository }}
           PUBLISHED_MANIFEST: /tmp/fragment-kit-published.json
         run: |
           VERSION=$(node -p 'JSON.parse(require("fs").readFileSync(process.env.KIT_PATH + "/manifest.json", "utf8")).version')
           case "$VERSION" in *[!0-9.]*|'') exit 1 ;; esac
-          curl --fail --location --silent --show-error "https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/download/v${VERSION}/manifest.json" -o /tmp/fragment-kit-published.json
+          case "$RELEASE_REPOSITORY" in .*|*/.*|*/*/*|/*|*/|*[!A-Za-z0-9._/-]*|'') echo "Invalid release-repository." >&2; exit 1 ;; */*) ;; *) echo "Invalid release-repository." >&2; exit 1 ;; esac
+          curl --fail --location --silent --show-error "https://github.com/${RELEASE_REPOSITORY}/releases/download/v${VERSION}/manifest.json" -o /tmp/fragment-kit-published.json
           node <<'NODE'
           const fs=require('fs'),crypto=require('crypto'),path=require('path');
           const root=process.env.KIT_PATH;
