@@ -40,7 +40,7 @@ From the master plan's "Phases". v0.1.0 was tagged at phase 8.
 - [x] All eleven client editors ship opt-in AI on canonical and recovery sites ^ai-fleet done:2026-11-12
 - [ ] Measure the coverage still unverified: native Safari, GPU and on-device R comparisons, other R providers ^ai-unverified needs:ops who:curt
   Listed in todo/ai_plan.md; nothing there is represented as passed.
-- [ ] Fix iPhone 14 failure of the real AI host popup contract test in full browser runs ^ai-host-iphone-flake
+- [/] Fix iPhone 14 failure of the real AI host popup contract test in full browser runs ^ai-host-iphone-flake who:claude
   testing/contract/ai-connections.spec.js:30 fails on [iPhone 14] in every full npm run test:browser (also at d60a0ea) but passes 20/20 run alone; likely load/timing.
 
 ## Library
