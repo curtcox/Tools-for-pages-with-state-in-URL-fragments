@@ -20,14 +20,6 @@ test('invalid explicit links report errors without default fallback', async ({ p
   await ready(page, './#v1.invalid!');
   await expect(page.locator(adapter.status)).toContainText('decompressed');
 });
-test('an #r1. answer nobody here asked for fails visibly and leaves the URL alone', async ({ page }) => {
-  // Consumers adopt `#r1.` handling when they ask other apps for results; until then this is the demo's.
-  test.skip(Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG), 'Reference demo callback handling');
-  const answer = '#r1.eyJmcm9tIjoiaHR0cHM6Ly9oYXNoYmluLm9yZyIsInZlcmIiOiJwdWJsaXNoIiwic3RhdGUiOiJuNGJkMk9zcFM3dlZzRVpyOEhjN1F3IiwicmVzdWx0Ijp7Im9rIjp7ImNpZCI6IkFBQUFBQUFGYUdWc2JHOCJ9fX0';
-  await ready(page, './' + answer);
-  await expect(page.locator(adapter.status)).toContainText('answers no request made here');
-  expect(new URL(page.url()).hash).toBe(answer);
-});
 test('history writes use fragments and examples are replaced once', async ({ page }) => {
   await ready(page, './?example=' + encodeURIComponent(adapter.example));
   await expectWrittenURL(page); expect(new URL(page.url()).searchParams.has('example')).toBe(false);

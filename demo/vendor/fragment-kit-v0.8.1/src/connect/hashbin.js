@@ -27,7 +27,7 @@ export function createHashbin({ transport, paid, config }) {
   }
   function content(value, { contentType = 'application/octet-stream', retentionMonths = config.retentionMonths } = {}) {
     const data = typeof value === 'string' ? utf8(value) : value instanceof Uint8Array ? value : bad('content');
-    if (!data.length || data.length > UPLOAD_LIMIT) throw new ServiceError('too_large', `HashBin uploads through ${transport.hosts?.dba ?? 'devicebasedauth.org'} are limited to 1 MiB. Use Save to HashBin for larger documents.`, { service: SERVICE });
+    if (!data.length || data.length > UPLOAD_LIMIT) throw new ServiceError('too_large', 'HashBin uploads through devicebasedauth.org are limited to 1 MiB. Use Save to HashBin for larger documents.', { service: SERVICE });
     if (typeof contentType !== 'string' || !CONTENT_TYPE.test(contentType)) bad('content type');
     if (!Number.isSafeInteger(retentionMonths) || retentionMonths < 1 || retentionMonths > 120) bad('retention');
     return { data, contentType, retentionMonths };

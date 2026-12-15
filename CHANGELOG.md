@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-15
+
 - `createDbaFrame` takes `release` (the exact frame release to accept), `validateConnection` (the
   page's own check of the whole approval), `strict` (a message outside the protocol closes the
   connection) and `maxResponse`. All are off by default. `services.dba.frame` accepts DBA frame

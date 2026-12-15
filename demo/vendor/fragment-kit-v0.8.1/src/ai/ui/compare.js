@@ -4,13 +4,10 @@ import { runEval } from '../eval/runner.js';
 import { createReport } from '../eval/report.js';
 import { parseSuite, validateReferences } from '../eval/suite.js';
 import { loadReport } from '../eval/load.js';
-import { contentOptions } from '../../core/content.js';
-import { getRuntimeContext } from '../../core/runtime-context.js';
 import { parseReport } from '../eval/report.js';
 import { metrics } from '../eval/metrics.js';
 import { changePrompt } from '../prompts.js';
-/** `config` (default: the app's registered config) says which hosts and content base report links and loads use. */
-export function createCompareModels({ ai, type, suite: input, container, storage, onPublish, getSnapshot, getFingerprint, onApply, urlState, config, document = globalThis.document }) {
+export function createCompareModels({ ai, type, suite: input, container, storage, onPublish, getSnapshot, getFingerprint, onApply, urlState, document = globalThis.document }) {
   const siteSuite = parseSuite(input, type), dialog = createDialog('Compare models', { id: 'ai-compare', document }); dialog.body.classList.add('fk-ai-compare');
   let suite=siteSuite, savedCases=[];
   const choices = element('div', null, {}, document), repeats = element('input', null, { type: 'number', min: 1, max: 100, value: 1, 'aria-label': 'Comparison repeats' }, document);
@@ -102,7 +99,7 @@ export function createCompareModels({ ai, type, suite: input, container, storage
   }
   const reportCID = element('input', null, { 'aria-label': 'Evaluation report CID', placeholder: '256t report CID or saved link' }, document);
   const importReport = element('button', 'Open report', { type: 'button' }, document);
-  importReport.onclick = async () => { try { const report = await loadReport(reportCID.value, contentOptions(config ?? getRuntimeContext(document).config)); latest = { ...report, metrics: metrics(report.results) }; revealed = true; render(); status.textContent = 'This report is self-reported. Its saved contents are verified; its measurements are not independently verified. Its suite and conditions may differ from local results.'; } catch (e) { status.textContent = e.message; } };
+  importReport.onclick = async () => { try { const report = await loadReport(reportCID.value); latest = { ...report, metrics: metrics(report.results) }; revealed = true; render(); status.textContent = 'This report is self-reported. Its saved contents are verified; its measurements are not independently verified. Its suite and conditions may differ from local results.'; } catch (e) { status.textContent = e.message; } };
   dialog.body.append(reportCID, importReport);
   if (onPublish) { const publish = element('button', 'Publish report', { type: 'button' }, document); publish.onclick = () => { if (latest) onPublish(createReport(latest)); }; dialog.body.append(publish); }
   const button = element('button', 'Compare models', { type: 'button', id: 'ai-compare-open' }, document); button.onclick = () => { void refresh(); dialog.open(); }; container?.append(button);

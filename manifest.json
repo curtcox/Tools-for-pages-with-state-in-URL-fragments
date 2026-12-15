@@ -1,6 +1,6 @@
 {
   "name": "fragment-kit",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "files": {
     "src/ai/browser/engine.js": "9edeca8d2abcb7d7f51e6b3824a91b09561f6b7a311d3e3ffc3919e55befc403",
     "src/ai/browser/manifest.js": "57e2b7e5e9b039b44009e51af8092ed6290d89158edaf428f0be142282934961",
@@ -83,7 +83,7 @@
     "src/core/self-hosted.js": "f60064393a2fa2b0cfa3933c5d5befe7b580020ea516685c8fe277186ce4ac0b",
     "src/core/storage.js": "9834941e8c12589bd64604e6829eb2001da8597ef643c99deefa6fe0d71b679b",
     "src/core/url-state.js": "7d7622b4eb63e66a20a6a04e875baf1367f724cd4fb627a44dd2543af7f84192",
-    "src/core/version.js": "76e8815caab3e99fdd2fc142b8e2a3b9f3eaad7f84ee60d23e7872141868810f",
+    "src/core/version.js": "703d5d7b31a3eb31c8e5154cb3cbf673aa8f7a23bf313f1dadd28182a99e67bb",
     "src/drafts/local-drafts.js": "dce89cc0ceebc61f1d88c3fd3533ee2433ae96a844030549d71d47b4e80f7f29",
     "src/feedback/ai-handoff.js": "1d77fb01bbfc9d1410cea42be674188e673c33baed9659e3464a5a1b7e046362",
     "src/feedback/annotate.js": "0d34d4413672e3b3e5ebd91670e4aea460a6f07f756f4ade9db53f0749bb4b0b",
@@ -160,7 +160,7 @@
     "tools/unpack-report.mjs": "8cd12b601a7876921b8e25ca517311350e2838e86189c1077abbaef6224881fd",
     "tools/vendor-jsqr.mjs": "cfe3520d4765adacd6ab99ab7bd2390c9a9de0e3619de3a422d5d1ed96fdfee1",
     "tools/vendor-sync.mjs": "d7ad00c92c0df19f0b213982660fd146a79b3f88c5b8b7b11314ee31437b0315",
-    "testing/contract/adapter.js": "1c47abd97557db951767340f5c5ada7a8d4d16bb427dd629c1311e6d304247ae",
+    "testing/contract/adapter.js": "fdfd8b2aa03518c6e7d304ddfd944bfe4b90dc9c0769d521f300097511fd6588",
     "testing/contract/ai-change.spec.js": "13d9703bf3497668eca7d0134aad6b2f6e9fb448510f67e9149ffed711823df0",
     "testing/contract/ai-connections.spec.js": "5ad97ebd50867806aa73509d504ba4ec01d80047d27b5b2cd16a76f04bd621ad",
     "testing/contract/ai-eval.spec.js": "3ca078c78da7974cb679172c559e0dde388504663316d4c31b69f7051c8740f1",
@@ -174,7 +174,7 @@
     "testing/contract/p2pmfa.spec.js": "43a7ad77d45a6bb16a2026358c312067d7a508e0e377c0dbc1fe21a44b22d993",
     "testing/contract/qr-roundtrip.spec.js": "a2b30d214d5aeeb5d4d6a236b0ae83401a237fb5c404d2be4573011f3b05f4e1",
     "testing/contract/reduced-motion.spec.js": "ba2f37fe511493eec71873d8c226d2c1397667beb38905eff12a841d5e35f1cf",
-    "testing/contract/services.spec.js": "873454870b6e16b2412865ec40eda92d88ff604e938ef797df7a1ea775cca046",
+    "testing/contract/services.spec.js": "e20da931d82b38ef6aae08e7d1d82c23a0e9bb43926b4ed2241de5a1dac8a4f4",
     "testing/contract/sharing.spec.js": "3e8ca4d25323b6aa42940ca2147888dca95b511932d6b27b289b7f288f39efb4",
     "testing/contract/url-identity.spec.js": "55e43122a42af3775d6b51757951e2c65b5becce7da0e601cfd8006e6aa7df36",
     "testing/fixtures/ai-live.html": "dcb977d30b807985a0d3a8e913ceffa0884ac8848037780648aa1d3cdab6351b",
@@ -207,9 +207,9 @@
     "docs/migration.md": "2e72dd0fbcab20ea4a1228811704ef8af9ef539c5fb878eb26caedf24d0f1837",
     "docs/site.css": "395b079470170691125899aa7a74ab2ad16725744862524015fe475a1ede62c9",
     "docs/tooling.md": "c767849f70cbd8825245460f762ff66e4c57bbaae332d61ff95beb529341e2bb",
-    "package.json": "c92f505351a95b5f3a66d99b18c74d299495a2769f1db0ae9ed8d79957dd2961",
+    "package.json": "afe6c8347f9b99129fe7d1e403604996e735f806cf4e52c25f736aba0a986f4f",
     "LICENSE": "4b98ca359e198179443e1cd7c604f6cc579e7879122583352fbaa1bddb11ae53",
-    "CHANGELOG.md": "9c371bb14888e90d26c8529801f887fb45dcb7399be4051308051bb8cfc6a147"
+    "CHANGELOG.md": "68e3c9c4a3594cafbc9e9df58d6c1059b78210cb67e68b22cc679c0231aded8c"
   },
   "optionalFiles": [
     "vendor/wllama-3.8.1/compat.js",

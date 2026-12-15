@@ -80,7 +80,7 @@ export function createPending({ storage, budget, frame, now = () => Date.now(), 
       const name = typeof args?.[0] === 'string' ? args[0].slice(0, 128) : '';
       const item = { id: crypto.randomUUID().replaceAll('-', ''), service, operation, name, digest, key: key ?? null, gateRequest: gate.gateRequest, budgetId, cost: confirmed,
         state: 'waiting', notBefore: gate.notBefore, expiresAt: gate.expiresAt, missing: gate.missing, created: now(), lease: null };
-      if (!validItem(item)) throw new ServiceError('invalid_response', `${frame?.host ?? 'devicebasedauth.org'} described the waiting request incorrectly.`);
+      if (!validItem(item)) throw new ServiceError('invalid_response', 'devicebasedauth.org described the waiting request incorrectly.');
       items.push(item); write(items);
       return item.id;
     },

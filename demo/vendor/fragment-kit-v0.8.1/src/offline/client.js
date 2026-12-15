@@ -1,14 +1,6 @@
 export class OfflineClient {
   constructor({ url = './service-worker.js', navigator = globalThis.navigator, timeout = 30000, onStatus = () => {}, onUpdate = () => {} } = {}) {
-    const reportStatus = result => {
-      try {
-        if (typeof CustomEvent === 'function' && globalThis.document?.dispatchEvent) {
-          globalThis.document.dispatchEvent(new CustomEvent('fk:offline-status', { detail: { ready: Boolean(result?.ready) } }));
-        }
-      } catch { /* standalone / headless */ }
-      return onStatus(result);
-    };
-    Object.assign(this, { url, navigator, timeout, onStatus: reportStatus, onUpdate });
+    Object.assign(this, { url, navigator, timeout, onStatus, onUpdate });
   }
   async init() {
     if (!this.navigator?.serviceWorker) { this.onStatus({ ready: false, unsupported: true }); return null; }

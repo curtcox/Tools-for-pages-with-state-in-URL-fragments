@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { adapter, ready, expectSource, expectWrittenURL, sourceText, installHashBinMock, clickControl } from './adapter.js';
+import { adapter, ready, expectSource, expectWrittenURL, sourceText, installHashBinMock } from './adapter.js';
 import { mockHashBinSDK } from '../fixtures/mock-hashbin.mjs';
 import { computeCID } from '../../src/core/cid.js';
 
@@ -33,10 +33,7 @@ test('publish mock approves, cancels and restores redirect snapshots', async ({ 
   expect(await page.evaluate(() => window.__publishEntered)).toBe(true);
   await page.locator('#hashbin-dialog .fk-close').click();
   await page.evaluate(() => { window.__publishMode = 'cancel'; });
-  await page.locator('#hashbin-save').click(); await expect(page.locator('#hashbin-confirm')).toBeEnabled();
-  // §10.1: who can read a save is said before it is approved.
-  await expect(page.locator('#hashbin-message')).toContainText('Anyone with the saved link or its CID can read this document');
-  await page.locator('#hashbin-confirm').click();
+  await page.locator('#hashbin-save').click(); await expect(page.locator('#hashbin-confirm')).toBeEnabled(); await page.locator('#hashbin-confirm').click();
   await expect(page.locator('#hashbin-message')).toContainText('cancelled');
   await page.locator('#hashbin-dialog .fk-close').click();
   await page.evaluate(() => { window.__publishMode = 'redirect'; });
@@ -49,7 +46,7 @@ test('a link too large for QR is replaced by the approved CID code', async ({ pa
   await installHashBinMock(context, mockHashBinSDK);
   await adapter.configureHashBin(context, 'contract-client'); await ready(page);
   const source = sourceText(Array.from({ length: 2000 }, (_, index) => `${index.toString(36)}-${(index * 2654435761 >>> 0).toString(36)}`).join(' '));
-  await adapter.edit(page, source); await clickControl(page, adapter.qr);
+  await adapter.edit(page, source); await page.locator(adapter.qr).click();
   await page.getByRole('button', { name: 'Save to HashBin for a scannable link', exact: true }).click();
   await expect(page.locator('#hashbin-confirm')).toBeEnabled(); await page.locator('#hashbin-confirm').click();
   await expect(page.locator(adapter.qrDialog)).toBeVisible();

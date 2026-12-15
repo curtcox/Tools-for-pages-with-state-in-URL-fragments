@@ -4,8 +4,6 @@ import { adapter, ready } from './adapter.js';
 // Standalone kit contracts for src/connect against the fake devicebasedauth.org frame
 // on a second loopback origin (http://127.0.0.1:8001) and fake cronly/subetha services.
 const FAKE = 'http://127.0.0.1:8001';
-// The frame dialog and consent name the configured frame's host.
-const FRAME_HOST = new URL(FAKE).host;
 const LIVE = ['https://devicebasedauth.org', 'https://cronly.org', 'https://subetha.us'];
 test.skip(() => Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG || process.env.FRAGMENT_KIT_BASE_URL), 'Standalone services contracts run against the loopback demo');
 
@@ -60,10 +58,10 @@ test('connect, jobs, results and messages go through the frame; no credential re
   await expect(consent).toContainText('jobs named fragment-notes--…');
   await expect(consent).toContainText('Requests go through http://127.0.0.1:8001');
   await consent.getByRole('button', { name: 'Allow and connect' }).click();
-  const frame = page.frameLocator(`iframe[title="${FRAME_HOST}"]`);
+  const frame = page.frameLocator('iframe[title="devicebasedauth.org"]');
   await expect(frame.getByText('http://127.0.0.1:8000 asks to use cronly and subetha')).toBeVisible();
   await frame.getByRole('button', { name: 'Approve (fake)' }).click();
-  await expect(services.getByText(`Connected through ${FRAME_HOST}.`)).toBeVisible();
+  await expect(services.getByText('Connected through devicebasedauth.org.')).toBeVisible();
 
   const jobs = services.locator('.fk-connect-jobs'), jobStatus = jobs.locator('.fk-connect-status').last();
   await jobs.getByLabel('Action name').fill('ping');
@@ -116,8 +114,8 @@ test('a subetha account without a handle shows a link to choose one', async ({ p
   const services = page.getByRole('dialog', { name: 'Services' });
   await services.getByRole('button', { name: 'Connect services…' }).click();
   await page.getByRole('dialog', { name: 'Connect services' }).getByRole('button', { name: 'Allow and connect' }).click();
-  await page.frameLocator(`iframe[title="${FRAME_HOST}"]`).getByRole('button', { name: 'Approve (fake)' }).click();
-  await expect(services.getByText(`Connected through ${FRAME_HOST}.`)).toBeVisible();
+  await page.frameLocator('iframe[title="devicebasedauth.org"]').getByRole('button', { name: 'Approve (fake)' }).click();
+  await expect(services.getByText('Connected through devicebasedauth.org.')).toBeVisible();
   await fakeFrame(page).evaluate(() => { window.fakeServices['subetha.us'].account.handle = null; });
   const messages = services.locator('.fk-connect-messages');
   await messages.getByRole('button', { name: 'Catch up' }).click();
@@ -141,8 +139,8 @@ test('a paid call a gate holds waits under "Waiting for approval", with no messa
   const services = page.getByRole('dialog', { name: 'Services' });
   await services.getByRole('button', { name: 'Connect services…' }).click();
   await page.getByRole('dialog', { name: 'Connect services' }).getByRole('button', { name: 'Allow and connect' }).click();
-  await page.frameLocator(`iframe[title="${FRAME_HOST}"]`).getByRole('button', { name: 'Approve (fake)' }).click();
-  await expect(services.getByText(`Connected through ${FRAME_HOST}.`)).toBeVisible();
+  await page.frameLocator('iframe[title="devicebasedauth.org"]').getByRole('button', { name: 'Approve (fake)' }).click();
+  await expect(services.getByText('Connected through devicebasedauth.org.')).toBeVisible();
   const waiting = services.getByRole('region', { name: 'Waiting for approval' });
   await expect(waiting).toBeHidden();
   const messages = services.locator('.fk-connect-messages'), status = messages.locator('.fk-connect-status').last();
@@ -154,7 +152,7 @@ test('a paid call a gate holds waits under "Waiting for approval", with no messa
     // Hold the send itself, not its price quote.
     await fakeFrame(page).evaluate(() => window.fakeCore.holdNext({ missing: '2 of 3 approvals' }));
     await confirm.click();
-    await expect(status).toHaveText(`Waiting for approval on ${FRAME_HOST}. See "Waiting for approval".`);
+    await expect(status).toHaveText('Waiting for approval on devicebasedauth.org. See "Waiting for approval".');
   };
   await sendHeld('secret plans for the party');
   // Frame 1.4 sends the summary of what is missing only with gate_status.
@@ -185,7 +183,7 @@ test('an unreachable frame fails visibly with no fallback route', async ({ page,
     try { await services.connect({ consented: true }); return 'connected'; } catch (error) { return `${error.code}: ${error.message}`; }
     finally { try { await services.cronly.jobs.list(); } catch (error) { window.__after = error.code; } services.destroy(); }
   });
-  expect(outcome).toMatch(/^unavailable: 127\.0\.0\.1:9 did not (load|answer)/);
+  expect(outcome).toMatch(/^unavailable: devicebasedauth\.org did not (load|answer)/);
   expect(await page.evaluate(() => window.__after)).toBe('not_connected');
   expect(probe.live).toEqual([]);
 });

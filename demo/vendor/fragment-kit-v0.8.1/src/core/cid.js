@@ -37,16 +37,15 @@ export function cid(input, allowedHosts = ['hashbin.org', '256t.us']) {
 export const ALIAS_NAME = /^[a-z0-9](?:[a-z0-9._-]{0,61}[a-z0-9])?$/;
 /**
  * A HashBin alias from `@name`, `https://256t.us/@name` or `https://256t.us/a/@name`, else null.
- * `{contentHost}` names another 256t origin for the URL forms.
  * Aliases are mutable names: resolve one to a CID, then load and verify that CID.
  */
-export function alias(input, { contentHost = '256t.us' } = {}) {
+export function alias(input) {
   if (typeof input !== 'string') return null;
   let raw = input.trim();
   if (!raw.startsWith('@')) {
     try {
       const url = new URL(raw);
-      if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash || url.hostname !== contentHost) return null;
+      if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash || url.hostname !== '256t.us') return null;
       raw = decodeURIComponent(url.pathname.replace(/^\/(?:a\/)?/, ''));
     } catch { return null; }
   }

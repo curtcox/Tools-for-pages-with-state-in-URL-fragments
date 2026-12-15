@@ -29,7 +29,7 @@ export function createPendingList({ services, container, document = globalThis.d
   function render(items = services.pending.list()) {
     section.hidden = !items.length;
     list.replaceChildren(...[...items].reverse().map(item => {
-      const parts = [`${item.service === 'notjustme' ? services.hosts?.notjustme ?? LABELS.notjustme : LABELS[item.service] ?? item.service} ${item.operation.split('.').slice(1).join(' ')}`];
+      const parts = [`${LABELS[item.service] ?? item.service} ${item.operation.split('.').slice(1).join(' ')}`];
       if (item.name) parts.push(item.name);
       parts.push(STATE_TEXT[item.state] ?? item.state);
       if (['waiting', 'ready'].includes(item.state)) {

@@ -1,6 +1,5 @@
 import { element, createDialog } from '../ui/dialog.js';
 import { bytes } from '../core/bytes.js';
-import { getRuntimeContext, registerHashBinPanel } from '../core/runtime-context.js';
 
 export class HashBinPanel {
   constructor({ store, urlState, getSnapshot, getFingerprint = () => JSON.stringify(getSnapshot()), onLoad, onSaved = () => {}, onDetached = () => {}, container = document.body }) {
@@ -21,7 +20,6 @@ export class HashBinPanel {
     this.saveButton.onclick = () => this.openSave();
     this.confirm.onclick = () => this.commit();
     this.dialogRevision = 0;
-    registerHashBinPanel(this, container?.ownerDocument);
   }
   cancelLoad() { this.revision++; if (this.status.textContent === 'Loading from HashBin…') this.status.textContent = ''; }
   async load(input) {
@@ -49,7 +47,7 @@ export class HashBinPanel {
       this.fingerprint = this.getFingerprint();
       await this.store.init();
       if (revision !== this.dialogRevision) return;
-      this.message.textContent = `${bytes(this.payload).length} bytes. Anyone with the saved link or its CID can read this document; it is served from ${this.store.hosts.content}. HashBin shows the retention, exact price and your balance, and you approve the save on ${this.store.hosts.service}. This editor never holds your HashBin sign-in.`;
+      this.message.textContent = `${bytes(this.payload).length} bytes. HashBin shows the retention, exact price and your balance, and you approve the save on hashbin.org. This editor never holds your HashBin sign-in.`;
       this.confirm.disabled = false;
     } catch (error) { if (revision === this.dialogRevision) this.message.textContent = error.message; }
   }
@@ -82,11 +80,7 @@ export class HashBinPanel {
       history.replaceState(null, '', result.snapshot ? this.urlState.build(result.snapshot).href : this.urlState.scrub(location.href).href);
       const detachedMessage = result.kind === 'library' ? 'Library exported to HashBin.' : result.kind === 'report' ? 'Report saved to HashBin.' : 'Revision saved to HashBin.';
       this.status.textContent = result.error ?? detachedMessage;
-      if (!result.error) {
-        await this.onDetached(result);
-        const ctx = getRuntimeContext(this.dialog?.ownerDocument);
-        if (result.kind === 'report' && ctx.defaultFeedback) await ctx.defaultFeedback.published?.(result);
-      }
+      if (!result.error) await this.onDetached(result);
     } else if (result.error) this.status.textContent = result.error;
     else if (result.cid) await this.onSaved(result.cid, this.getFingerprint(), this.urlState.link(location.href, result.cid));
     return result;

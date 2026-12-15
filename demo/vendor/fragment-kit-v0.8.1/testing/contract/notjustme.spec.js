@@ -3,8 +3,6 @@ import { test, expect } from '@playwright/test';
 // Kit contract for services.notjustme against the fake devicebasedauth.org frame (http://127.0.0.1:8001) and fake vault.
 const APP = 'http://127.0.0.1:8000/testing/fixtures/notjustme-app/';
 const FAKE = 'http://127.0.0.1:8001';
-// The frame dialog and consent name the configured frame's host.
-const FRAME_HOST = new URL(FAKE).host;
 const SECRET = 'sec_00000000000000000001';
 test.skip(() => Boolean(process.env.FRAGMENT_KIT_CONTRACT_CONFIG || process.env.FRAGMENT_KIT_BASE_URL), 'Standalone services contracts run against the loopback fixtures');
 const fakeFrame = page => page.frames().find(frame => frame.url().startsWith(FAKE + '/testing/fixtures/fake-dba/frame/v1/'));
@@ -21,8 +19,8 @@ test('notjustme.us: a drill is asked for, followed and handed off; nothing is re
   await expect(consent).toContainText('approving and revealing stay on notjustme.us');
   await expect(consent).toContainText('does not keep a combined monthly limit');
   await consent.getByRole('button', { name: 'Allow and connect' }).click();
-  await page.frameLocator(`iframe[title="${FRAME_HOST}"]`).getByRole('button', { name: 'Approve (fake)' }).click();
-  await expect(services.getByText(`Connected through ${FRAME_HOST}.`)).toBeVisible();
+  await page.frameLocator('iframe[title="devicebasedauth.org"]').getByRole('button', { name: 'Approve (fake)' }).click();
+  await expect(services.getByText('Connected through devicebasedauth.org.')).toBeVisible();
 
   const requests = page.getByRole('region', { name: 'Secret requests' }), status = requests.getByRole('status');
   await requests.getByRole('button', { name: 'Start a drill' }).click();

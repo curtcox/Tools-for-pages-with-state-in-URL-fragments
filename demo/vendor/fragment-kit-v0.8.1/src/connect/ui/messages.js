@@ -42,13 +42,13 @@ export function createMessagesPanel({ services, container, document = globalThis
     try { const list = await subetha.poll(names()); list.forEach(m => show(m)); status.textContent = `${list.length} new message${list.length === 1 ? '' : 's'}.`; } catch (error) { showError(status, error, document); }
   }, document);
   const actions = element('div', null, { className: 'fk-connect-actions' }, document);
-  actions.append(paidAction({ hosts: services.hosts, label: 'Send', document, status, quote: () => services.quote('subetha.send', topic.input.value.trim(), content()), run: cost => subetha.send(topic.input.value.trim(), content(), { confirmedCost: cost }), onDone: () => { body.input.value = ''; } }), listen, catchUp);
+  actions.append(paidAction({ label: 'Send', document, status, quote: () => services.quote('subetha.send', topic.input.value.trim(), content()), run: cost => subetha.send(topic.input.value.trim(), content(), { confirmedCost: cost }), onDone: () => { body.input.value = ''; } }), listen, catchUp);
   section.append(topic.label, title.label, body.label, priority.label, tags.label, actions);
   let stopOpen = () => {};
   if (push) {
     const pushStatus = element('p', '', { className: 'fk-connect-status' }, document);
     const describe = () => { const s = push.status(); pushStatus.textContent = !s.supported ? 'This browser cannot show notifications for web apps.' : s.enabled ? `Notifications on for ${s.topics.join(', ')}.` : 'Notifications are off.'; };
-    const notify = paidAction({ hosts: services.hosts, label: 'Notify me when closed', document, status, quote: () => services.quote('subetha.push.enable', names()),
+    const notify = paidAction({ label: 'Notify me when closed', document, status, quote: () => services.quote('subetha.push.enable', names()),
       // Runs inside the confirming click: the permission prompt is requested before any await.
       run: cost => push.enable({ names: names(), confirmedCost: cost }), onDone: describe });
     const off = button('Turn off notifications', () => { push.disable().then(describe, error => showError(status, error, document)); }, document);

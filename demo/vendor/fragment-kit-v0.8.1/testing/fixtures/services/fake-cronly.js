@@ -6,7 +6,7 @@ const money = value => Number.isSafeInteger(value) && value >= 0;
  * Fake cronly.org main (J8 money replies, job-scoped DBA grants, documented run `result`):
  * the routes and shapes src/connect/cronly.js uses. Test fixture only.
  */
-export function createFakeCronly({ prices = { change: 1000, run: 2000, read: 0, once: 100 }, output = 'ok', balance = 5_000_000, origin = 'https://cronly.org' } = {}) {
+export function createFakeCronly({ prices = { change: 1000, run: 2000, read: 0, once: 100 }, output = 'ok', balance = 5_000_000 } = {}) {
   const jobs = new Map(), actions = new Map(), runs = [], triggers = new Map(), idempotent = new Map(), once = new Map();
   const state = { jobs, actions, runs, triggers, once, requests: [], output, linked: true, balance };
   // cronly docs/one-shot-runs.md: the definition a one-time run was reviewed against; editing the job changes it.
@@ -20,7 +20,7 @@ export function createFakeCronly({ prices = { change: 1000, run: 2000, read: 0, 
     state.requests.push({ method: request.method, path: url.pathname + url.search, idempotency: request.headers.get('idempotency-key') });
     const access = authorize(request, auth); if (access.error) return access.error;
     if (!state.linked) return json({ error: 'account not linked', code: 'account_not_linked', dba_account: 'acct_fake' }, 403);
-    const grant = access.grant(new URL(origin).host);
+    const grant = access.grant('cronly.org');
     const need = (action, resource) => allows(grant, `cronly:${action}`) && (resource === undefined || matches(grant.resources, resource));
     const dry = url.searchParams.get('dry_run') === '1';
     const parts = url.pathname.split('/').slice(1).map(decodeURIComponent);
@@ -122,7 +122,7 @@ export function createFakeCronly({ prices = { change: 1000, run: 2000, read: 0, 
           if (dry || response.status !== 200) return response;
           list.push({ id, rate: body.rate_per_minute ?? 10, revoked: false, ...(verify ? { verify } : {}) });
           const token = `tk_fake${id}`;
-          return reply({ id, token, url: `${origin}/hook/${token}`, ...(verify ? { [`${verify}_secret`]: `${verify === 'github' ? 'ghs' : 'ses'}_cronly_fake${id}` } : {}) }, 200, prices.change);
+          return reply({ id, token, url: `https://cronly.org/hook/${token}`, ...(verify ? { [`${verify}_secret`]: `${verify === 'github' ? 'ghs' : 'ses'}_cronly_fake${id}` } : {}) }, 200, prices.change);
         }
         if (parts.length === 5 && request.method === 'DELETE') {
           if (!need('change', resource)) return error(403, 'forbidden');

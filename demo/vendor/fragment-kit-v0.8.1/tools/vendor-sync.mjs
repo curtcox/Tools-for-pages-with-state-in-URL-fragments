@@ -7,14 +7,6 @@ import { execFileSync } from 'node:child_process';
 import { args, sha256, inside, walk, readJSON, writeJSON } from './lib.mjs';
 
 export const kitRoot = fileURLToPath(new URL('../', import.meta.url));
-/** The GitHub repository whose releases are fetched and compared; a fork passes its own (`--repo owner/name`). */
-export const DEFAULT_RELEASE_REPO = 'curtcox/Tools-for-pages-with-state-in-URL-fragments';
-/** A release asset's URL. `repo` is `owner/name`; anything else throws. */
-export function releaseUrl(version, file, repo = DEFAULT_RELEASE_REPO) {
-  if (typeof repo !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(repo) || repo.split('/').some(part => part.startsWith('.'))) throw new Error('Use --repo owner/name for the release repository.');
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version.');
-  return `https://github.com/${repo}/releases/download/v${version}/${file}`;
-}
 const shipped = ['src', 'vendor', 'tools', 'testing', 'docs', 'package.json', 'LICENSE', 'CHANGELOG.md'];
 export async function makeManifest(root = kitRoot) {
   const pkg = await readJSON(path.join(root, 'package.json')), files = {};
@@ -31,7 +23,7 @@ function omissions(manifest, withoutBrowserEngine) {
   if(withoutBrowserEngine&&!optional.length)throw new Error('This release has no optional browser engine declaration.');
   return new Set(withoutBrowserEngine?optional:[]);
 }
-export async function verifyManifest(root, { published = false, withoutBrowserEngine = false, repo = DEFAULT_RELEASE_REPO, fetchSource = globalThis.fetch } = {}) {
+export async function verifyManifest(root, { published = false, withoutBrowserEngine = false } = {}) {
   const manifest = await readJSON(path.join(root, 'manifest.json'));
   if (manifest.name !== 'fragment-kit' || !/^\d+\.\d+\.\d+$/.test(manifest.version) || !Object.keys(manifest.files ?? {}).length) throw new Error('Invalid kit manifest.');
   const omitted=omissions(manifest,withoutBrowserEngine);
@@ -43,8 +35,8 @@ export async function verifyManifest(root, { published = false, withoutBrowserEn
   if ((await readJSON(path.join(root, 'package.json'))).version !== manifest.version) throw new Error('Kit version mismatch.');
   if (published) {
     // Verify release identity against its published manifest, not merely a self-consistent local hash list.
-    const response = await fetchSource(releaseUrl(manifest.version, 'manifest.json', repo));
-    if (!response.ok) throw new Error(`Kit version v${manifest.version} is not a published release of ${repo}.`);
+    const response = await fetch(`https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/download/v${manifest.version}/manifest.json`);
+    if (!response.ok) throw new Error(`Kit version v${manifest.version} is not a published release.`);
     if (JSON.stringify(await response.json()) !== JSON.stringify(manifest)) throw new Error('Kit manifest differs from the published release.');
   }
   return manifest;
@@ -87,7 +79,7 @@ async function main() {
   if (options.check) {
     const target = path.resolve(options.target ?? '.');
     const folder = options.kit ? path.resolve(options.kit) : path.join(target, 'vendor', `fragment-kit-${options.to ?? 'v' + (await readJSON(path.join(kitRoot, 'package.json'))).version}`);
-    await verifyManifest(folder, { published: Boolean(options.published),withoutBrowserEngine:Boolean(options['without-browser-engine']), repo: options.repo ?? DEFAULT_RELEASE_REPO }); console.log('Verified ' + folder); return;
+    await verifyManifest(folder, { published: Boolean(options.published),withoutBrowserEngine:Boolean(options['without-browser-engine']) }); console.log('Verified ' + folder); return;
   }
   let source = options.source ? path.resolve(options.source) : kitRoot, temporary;
   const localVersion = (await readJSON(path.join(source, 'package.json'))).version;
@@ -95,7 +87,7 @@ async function main() {
     const version = options.to.replace(/^v/, '');
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version.');
     temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'fragment-kit-release-'));
-    const url = releaseUrl(version, `fragment-kit-v${version}.tgz`, options.repo ?? DEFAULT_RELEASE_REPO);
+    const url = `https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/download/v${version}/fragment-kit-v${version}.tgz`;
     const response = await fetch(url); if (!response.ok) throw new Error(`Release download failed: ${response.status}.`);
     const archive = path.join(temporary, 'release.tgz'); await fs.writeFile(archive, new Uint8Array(await response.arrayBuffer()));
     const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
@@ -103,7 +95,7 @@ async function main() {
     const listing = execFileSync('tar', ['-tvzf', archive], { encoding: 'utf8' }).trim().split('\n');
     if (listing.some(line => !['d', '-'].includes(line[0]))) throw new Error('Release archive contains links or special files.');
     execFileSync('tar', ['-xzf', archive, '-C', temporary]); source = path.join(temporary, 'fragment-kit');
-    await verifyManifest(source, { published: true, repo: options.repo ?? DEFAULT_RELEASE_REPO });
+    await verifyManifest(source, { published: true });
   }
   try { console.log(await sync({ source, target: path.resolve(options.target ?? '.'), to: options.to,withoutBrowserEngine:Boolean(options['without-browser-engine']) })); }
   finally { if (temporary) await fs.rm(temporary, { recursive: true, force: true }); }

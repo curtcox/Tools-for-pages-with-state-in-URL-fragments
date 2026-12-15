@@ -26,7 +26,7 @@ export class LibraryPanel {
     this.rendered = 0;       // guard for list re-renders
     this.pendingDoc = null;  // document staged for Save as (drafts)
     this.publishing = false;
-    if (document?.createElement) this.mount(container ?? shell?.drawer?.body ?? shell?.toolbar ?? document.body);
+    if (document?.createElement) this.mount(container ?? shell?.toolbar ?? document.body);
     this.unsubscribe = library.subscribe?.(() => { this.refreshStatus(); this.refreshList(); }) ?? null;
   }
   mount(container) {
@@ -36,9 +36,9 @@ export class LibraryPanel {
     this.openButton = element('button', 'Library', { type: 'button', id: 'library-open' }, doc);
     this.statusEl = element('span', '', { role: 'status', id: 'library-status', className: 'fk-library-status' }, doc);
     container.append(this.saveButton, this.saveAsButton, this.openButton, this.statusEl);
-    this.saveButton.onclick = () => { this.saveButton.closest?.('dialog')?.close?.(); void this.save(); };
-    this.saveAsButton.onclick = () => { this.saveAsButton.closest?.('dialog')?.close?.(); this.openSaveAs(); };
-    this.openButton.onclick = () => { this.openButton.closest?.('dialog')?.close?.(); this.openLibraryDialog(); };
+    this.saveButton.onclick = () => this.save();
+    this.saveAsButton.onclick = () => this.openSaveAs();
+    this.openButton.onclick = () => this.openLibraryDialog();
     this.refreshStatus();
   }
   status(message) { if (this.statusEl) this.statusEl.textContent = message; this.onStatus?.(message); }
@@ -80,7 +80,7 @@ export class LibraryPanel {
   }
   async save() {
     if (this.publishing) return;
-    if (!this.bound) { this.saveButton?.closest?.('dialog')?.close?.(); this.openSaveAs(); return; }
+    if (!this.bound) { this.openSaveAs(); return; }
     const doc = this.getSnapshot();
     try {
       const result = await this.library.save({ doc, entry: this.bound.id, expectedHead: this.bound.head, parent: this.basedOn ?? this.bound.head });
@@ -422,7 +422,7 @@ export class LibraryPanel {
     if (!this.exportDialog) {
       this.exportDialog = createDialog('Export library', { id: 'library-export-dialog', document });
       const body = this.exportDialog.body;
-      body.append(element('p', `An export contains the document contents you select plus the names, descriptions and timestamps kept here. Anyone with the file or CID can read them. Publishing sends the export to ${this.store?.hosts?.service ?? 'hashbin.org'} and stores it on ${this.store?.hosts?.content ?? '256t.us'}.`, {}, document));
+      body.append(element('p', 'An export contains the document contents you select plus the names, descriptions and timestamps kept here. Anyone with the file or CID can read them. Publishing sends the export to hashbin.org and stores it on 256t.us.', {}, document));
       this.exportScope = element('div', null, { className: 'fk-export-scope', id: 'library-export-scope' }, document);
       this.exportModes = element('div', null, { className: 'fk-export-modes', role: 'radiogroup', 'aria-label': 'Export form' }, document);
       for (const [value, label] of Object.entries(MODES)) {
@@ -474,7 +474,7 @@ export class LibraryPanel {
       const [result] = await Promise.all([this.library.exportCatalog({ mode, entries: selected, omitUnpublished }), this.store.init()]);
       const cid = await computeCID(result.payload);
       this.exportMissing.replaceChildren();
-      this.exportMessage.textContent = `${result.entries} document${result.entries === 1 ? '' : 's'}, ${formatBytes(result.bytes)}. Anyone with its CID can read it. HashBin shows the retention and exact price; you approve on ${this.store.hosts?.service ?? 'hashbin.org'}.`;
+      this.exportMessage.textContent = `${result.entries} document${result.entries === 1 ? '' : 's'}, ${formatBytes(result.bytes)}. HashBin shows the retention and exact price; you approve on hashbin.org.`;
       this.exportArmed = { kind: 'library', payload: result.payload, cid, fileName: result.fileName, contentType: result.contentType };
       this.armPublish(this.publishButton, this.exportArmed);
     } catch (error) { this.publishButton.disabled = false; this.exportMessage.textContent = ''; this.showExportError(error, omitUnpublished); }
@@ -539,7 +539,7 @@ export class LibraryPanel {
       else if (value) {
         const cid = this.store?.cid(value) ?? (isCID(value) ? value : null);
         if (!cid) throw new LibraryError('invalid', 'Enter a valid export CID or 256t link, or choose a file.');
-        input = await loadContent(cid, { maxBytes: this.maxBytes, fetchSource: this.fetchSource, selfHosted: this.store?.config?.selfHosted, contentBase: this.store?.config?.hashbin?.contentBase });
+        input = await loadContent(cid, { maxBytes: this.maxBytes, fetchSource: this.fetchSource, selfHosted: this.store?.config?.selfHosted });
       } else throw new LibraryError('invalid', 'Enter an export CID or choose a file.');
       const preview = await this.library.previewImport(input);
       if (revision !== this.rendered) return;

@@ -13,8 +13,7 @@ document validation and sandbox isolation remain application responsibilities.
 Invalid explicit URLs throw: consumers display the error and keep the current
 document. They must not silently open defaults or drafts.
 
-Precedence: publish callback (`#hashbin_publish=`, then `#r1.`, which parses as `kind: 'callback'`
-with `hash` and the checked `callback` payload), CID, versioned fragment, registered legacy fragment,
+Precedence: publish callback, CID, versioned fragment, registered legacy fragment,
 `src=`/`h1=`, percent-encoded source/document, `doc` query, `compressed` query,
 example, default. A consumer resolves examples and then replaces the URL with
 `build(doc).href`. `write` debounces `history.replaceState` for 300 ms; call
@@ -34,54 +33,6 @@ source/example/OAuth parameters and declared settings, preserving unrelated
 query parameters. Passing `{run:false, view, url}` controls presentation/base.
 Unreleased on `main` (planned 0.7.0): parse reads an optional P2PMFA signature after CID and `v1.` fragments; see
 "Signed links" under Services, Slice C.
-
-## Return-URL callbacks (`#r1.`)
-
-Unreleased on `main` (spec/r1-callbacks.md, PRINCIPLES.md §7.8). App A asks:
-`const callbacks = createCallbacks({config})`, then `callbacks.request(targetUrl, {verb, returnUrl})`
-returns `{href, state}` to navigate to. It records the pending request (origin, verb, expiry, at
-most one hour) in the app-prefixed `sessionStorage` key `r1:<state>`; `returnUrl` defaults to the
-current page and never carries its fragment. When `parse` returns `kind: 'callback'`,
-`callbacks.accept(intent.hash)` checks the request and uses it up (even when a check fails), and
-returns `{from, verb, result}` or throws a `CallbackError` whose `code` is the spec's
-(`state_mismatch`, `from_mismatch`, `verb_mismatch`, `expired`, or a parse code). The consumer
-removes the fragment, validates `result.ok` with its own validators and applies it only by user
-action; on an error the current document stays.
-
-App B answers: `takeCallbackRequest()` reads `return`, `state` and `verb` and removes them with
-`history.replaceState` before anything else, returning `{return, state, verb, origin}` or null (an
-invalid request is removed, then thrown). From a user action, `callbackResponse(request, {from,
-result, verb, allowedOrigins, approved})` returns the URL to navigate to; it refuses a return origin
-not in `allowedOrigins` unless `approved` after showing `request.origin`. `result` is exactly one of
-`{ok}`, `{cancelled: true}` or `{error: {code, message}}`; over 12,288 bytes of JSON throws `size`
-(return a CID). `parseCallbackRequest`, `parseCallbackFragment`, `buildCallbackFragment` and
-`checkCallbackPayload` are the underlying checks. `scrub` removes `return`, `state` and `verb`.
-
-## App capability manifests (`256t-app.json`)
-
-Unreleased on `main` (spec/256t-app.md, PRINCIPLES.md §7.9). Data only: nothing here loads or
-runs code. `config.apps.registry` is the registry choosers use; `createConfig` checks it, and
-without one it is `KIT_APP_REGISTRY`, which is empty until apps serve manifests. A fork or
-deployment configures its own, or loads one pinned by CID with `loadAppRegistry(cid,
-contentOptions(config))` (verified, at most 1 MiB).
-
-`createAppRegistry({config})` gives `list()`, `get(baseUrl)`, `find({type, version, media,
-bytes, operation, verb})`, `check(baseUrl)` and `accept(manifest)`. `check` fetches the manifest
-of an app whose address the user chose (never one from a document or link) with
-`fetchAppManifest`: `<base>.well-known/256t-app.json`, no redirects or credentials, 64 KiB
-checked before parsing, and the manifest must describe that address. It returns `{fetched,
-listed, changed}`; the registry's copy stays in use until the user accepts the change with
-`accept` (for this session) or the registry is updated. `checkAppManifest`,
-`parseAppManifest`, `checkAppRegistry`, `parseAppRegistry`, `appBaseUrl` and `appManifestUrl`
-are the checks underneath; failures throw `AppManifestError` with the spec vectors' `code`.
-`createOpenWithDialog({config, urlState, type, getSnapshot})` is the "Open with…" chooser
-(spec T4). It lists registry apps whose `documents` take this type at version 1 and this size and
-that open `v1`, leaving out this app's own addresses. For each it names the app and its address,
-says the whole document is sent in the link's fragment, what stays here (this app's settings,
-drafts, library and history) and that it opens without running. A click opens
-`<origin><path>?run=0#v1.…` in a new tab with no opener or referrer; `build(doc, {legacy: false})`
-writes that `#v1.` link even for apps with a `legacyWriter`. `openWithChoices` returns the same
-data without a dialog. Nothing is fetched.
 
 ## DocumentType
 
@@ -121,45 +72,18 @@ blocked popups use its redirect/file handoff. A verified CID is recorded only
 when the editor fingerprint still matches the saved snapshot. Redirect callbacks
 return the snapshot on cancellation as well as success. Original transaction bytes are bounded before decoding and verified against the returned CID; normalized document equality permits older envelope JSON key ordering while rejecting substituted snapshots.
 
-Before a save is approved, the panel says that anyone with the saved link or its CID can read
-it, names the host that serves it and the host where it is approved (`store.hosts`, from the
-configured bases); the feedback panel says the same of a report and what it holds, and the
-library's export does of an export (PRINCIPLES.md §10.1).
-
 `HashBinPanel` supplies these controls. Its options are `store`, `urlState`,
 `getSnapshot`, `getFingerprint`, `onLoad`, `onSaved`, `container`. Call
 `cancelLoad()` on edits/navigation. Explicit loads must never ask to replace a
 draft. `published(hash)` handles the redirect restoration.
 
-HashBin names (`@name`, `https://256t.us/@name`, `https://256t.us/a/@name`; `alias(input,
-{contentHost})` returns the lowercase name or null) are mutable. `store.resolve(input)` returns the CID for a
+HashBin names (`@name`, `https://256t.us/@name`, `https://256t.us/a/@name`; `alias(input)`
+returns the lowercase name or null) are mutable. `store.resolve(input)` returns the CID for a
 CID, saved link or name; a name is resolved anonymously at
-`https://hashbin.org/api/aliases/<name>/resolve` (or the configured service base; credentials omitted, response bounded to
+`https://hashbin.org/api/aliases/<name>/resolve` (credentials omitted, response bounded to
 4 KiB), so only global names resolve there. The panel then loads, verifies and links the
 document by that CID, never by the name. Expired (410), suspended (451) and unknown names fail
 visibly.
-
-### HashBin instance and content origin
-
-`hashbin` in the app config names the HashBin instance and the 256t content origin:
-`"hashbin": {"serviceBase": "https://bin.example/", "contentBase": "https://content.example/"}`.
-Each is optional and defaults to `https://hashbin.org/` and `https://256t.us/`; each must be an
-HTTPS origin with no port, path, query or fragment (`validateHashbinConfig`), and any other
-field throws. `createConfig` always sets a frozen `config.hashbin` with both bases, and
-`config.allowedHosts` holds their hosts in place of hashbin.org and 256t.us, so saved links
-parse only on the configured content origin. `HashBinStore` resolves names at
-`<serviceBase>api/aliases/<name>/resolve`, recognizes `<contentBase>@name` links, loads from
-`<contentBase><cid>` and passes both bases to the SDK (`baseUrl`, `contentBaseUrl`); library
-and report loads use the content base too, as do AI model manifests (`ai.loadModel`) and evaluation
-reports opened in `createCompareModels`. `contentOptions(config)` gives `{allowedHosts, contentBase,
-selfHosted}` from an app config for `loadContent`, `loadSuite`, `loadReport` and `loadManifest`. `loadContent` takes `{contentBase}` (default
-256t.us). `retireLegacyTokens()` still revokes at hashbin.org, where those tokens came from.
-The feedback panel and Report Viewer build report links on the content base: `report256tUrl`,
-`formatReportMarkdown`, `formatReportHtml`, `githubIssueUrl`, `mailtoUrl`, the Subetha, share,
-clipboard, Gist and webhook helpers and `buildReportZip` take `{contentBase}` (default 256t.us).
-There is no fallback between
-providers: an app that configures its own instance never reaches hashbin.org or 256t.us
-through the store.
 
 ### Self-hosted 256t content
 
@@ -288,7 +212,12 @@ extra named caches and handle app messages. `preserveCache(name)` can retain app
 `OfflineClient` exposes `init`, `status`, `repair`, `update`, `activateUpdate`.
 The app decides when a waiting worker activates and when to reload.
 
-`createShell` renders minimal idle chrome by default (`chrome: 'minimal' | 'pill' | 'expanded'`): a single non-wrapping slim top bar containing the brand, optional `primary: true` actions, a transient primary status summary, a Minimize (`▴`) button and `More`. Secondary actions, library controls (`createLibraryPanel`), resource links and detailed status live inside `More` at every width so the workspace stays unobstructed. Clicking Minimize (or setting `chrome: 'pill'`) collapses the header into a single floating corner `More` pill consuming zero layout height, persisted in prefixed storage (`<storagePrefix>:fk-chrome`); opening `More` offers "Show top bar" to restore it. Mark a consumer message with `data-fk-primary-status`; legacy `#status` is also recognized. `compactShell({header,toolbar,status,config?,feedback?,chrome?})` applies this minimal collapsible layout and default feedback mounting to existing consumer bars without replacing their controls or listeners.
+`createShell` renders a compact header containing resources, document actions and
+status, plus a More dialog. On phones, status moves into More to keep the
+workspace available; concise primary run/error feedback remains visible in the
+header. Mark a consumer message with `data-fk-primary-status`; legacy `#status`
+is also recognized. Resource links stay in More and also appear on wide screens. `compactShell({header,toolbar,status})` moves existing
+consumer bars into that layout without replacing their controls or listeners.
 The empty domain-notice slot is retained for compatibility; notices are owned by
 hashbin.org and must not be injected as overlays on working editors.
 
@@ -306,8 +235,7 @@ Include viewport-fit=cover in the app's HTML.
 Dialogs keep their title and Close button above a separately scrolling body.
 More uses a compact grid; phone dialogs use the available viewport with safe
 areas. Use paired `--fk-text`/`--fk-panel` theme variables for readable controls;
-respect reduced motion and 44 px targets. Under reduced motion `kit.css` turns
-transitions off, so `transitionend` does not fire: never wait for it without a timer.
+respect reduced motion and 44 px targets.
 
 ## AI (opt-in, unreleased)
 
@@ -403,36 +331,11 @@ sends, uploads or subscribes. A document may carry a job definition or message d
 explicit user action applies it (`jobsPanel.load(definition)` fills the editor only).
 
 `config.services` is validated by `validateServicesConfig`; invalid configuration
-throws `ServiceError` code `config`. `dba.frame` is an exact HTTPS URL ending in `/` (HTTP
-only on loopback, for development). On devicebasedauth.org it must be exactly
+throws `ServiceError` code `config`. `dba.frame` must be exactly
 `https://devicebasedauth.org/frame/v1.2/` (the default), `/frame/v1.1/` (same protocol),
-`/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests), `/frame/v1.6/`
-(`RECONNECT_DBA_FRAME`: 1.4 plus the capped circle-policy read, and it notices a revoked device
-when connecting) or `/frame/v1/`. Any other origin is another DBA instance's frame, which must
-speak protocol 1.1 or later; the frame dialog and consent name its host.
-
-An app that uses `createDbaFrame` directly can ask for more checks, all off by default. `release`
-is the exact release the frame must report. `validateConnection(message)` sees the whole
-`connected` message, including grant limits and requirements that `status()` leaves out, and must
-return `true`. `strict: true` closes the connection on any message outside the protocol: an
-unknown type, response parts out of order, a credential header, an expired approval or an
-impossible panel size. `maxResponse` lowers the 4 MiB limit on a buffered response. A refused
-connection rejects everything waiting with code `frame`, sends `disconnect` and removes the frame.
-
-Self-hosted services: `cronly`, `subetha`, `hashbin` and `notjustme` each take an optional
-`origin`, an exact HTTPS origin (HTTP only on loopback) with no path, defaulting to
-`https://cronly.org`, `https://subetha.us`, `https://hashbin.org` and `https://notjustme.us`.
-The service's DBA audience is that origin's host, so the frame must list it as that site
-(devicebasedauth.org's frames list only the defaults: another instance pairs with its own DBA
-frame). Each service needs its own origin, distinct from the frame's. The validated config
-carries `origin` and `audience` on each enabled service and `sites`, the origin and audience
-of all four; grants, the manifest, requests, consent destinations, link and deposit pages
-(`linkPage`, `depositPage`), cronly hook URLs and notjustme hand-offs use them. Requests never
-fall back to a default instance.
-Error messages and panel text name these hosts too: `services.hosts` is `{dba, cronly, subetha,
-hashbin, notjustme}` (the frame's host and each audience), and `hostText(text, hosts)` swaps
-the default hosts in fixed text for them. Config errors about devicebasedauth.org's own rules
-still name it.
+`/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests; built in DBA, not yet
+deployed, so it fails visibly to load until DBA deploys it), or an HTTP loopback URL for
+development.
 An explicitly configured `/frame/v1/` remains supported with its original grants-only consent;
 it has no combined budget monitor. There is no silent fallback between frame releases.
 `cronly` and `subetha` each take `routes` (only `['dba']` in this version),
@@ -601,14 +504,12 @@ frame (`subetha:notify`); deselected topics are unsubscribed, and an endpoint su
 is never deleted. Only the endpoint id and topic names are stored, in prefixed localStorage.
 `disable` unsubscribes and deletes the endpoint (404 counts as done); `refresh` reconciles
 the stored topics with subetha's list. Apps import `src/offline/sw-push.js` after `sw-core.js`, optionally
-setting `self.FragmentKitPushConfig = {notification, appName, ackOrigin}` (`ackOrigin`: the
-app's subetha origin when self-hosted, an exact `https://host[:port]` with no trailing slash;
-default `https://subetha.us`; anything else throws). It holds no
+setting `self.FragmentKitPushConfig = {notification, appName}`. It holds no
 credentials and never contacts the frame. It shows text-only notifications (no
 icon, image, actions or message URLs; `generic` shows only the topic, as does any
 encrypted message), and on click focuses or opens the app at its scope root. On that click
 it also acknowledges delivery: if the payload's `ack_url` is exactly
-`<ackOrigin>/v1/hooks/webpush/ack` with that message's topic and id and a 22-character
+`https://subetha.us/v1/hooks/webpush/ack` with that message's topic and id and a 22-character
 token, the worker sends one credential-free `no-cors` POST to it (no referrer, no cookies,
 `keepalive`); any other URL is ignored. It and hands over only
 `{topic, id}` by `postMessage` (queued until the page asks), never in a URL.
@@ -662,9 +563,7 @@ Everything in the Services section above still applies. In addition:
   the approved grant, before sending (code `not_granted`).
 - `p2pmfa` is outside `services` and validated by `createConfig` (`validateP2pmfaConfig`): it
   makes no requests and needs no consent. `check` and `signedLinks` are booleans that default to
-  `false`. `origin` names another P2PMFA instance (an exact HTTPS origin with no path; default
-  `https://app.p2pmfa.org`); any other field throws. Hand-offs open only that origin and accept
-  messages only from it.
+  `false`; any other field throws. The only origin it opens is `https://app.p2pmfa.org`.
 
 ### Pending operations (gated calls)
 
@@ -832,67 +731,47 @@ until every fleet consumer has shipped a 0.7.0 or later reader for at least one 
 
 ## Bug reports and feature requests
 
-Bug and feature reporting is **enabled by default** for every Fragment Kit app via
-`createShell` and `compactShell` unless explicitly suppressed (`feedback: false` in
-`createConfig`, `createShell`, or `compactShell`). `createConfig` validates optional
-`feedback` settings (`enabled`, `appVersion`, `supportEmail`, `subethaTopic`,
-`webhookUrl`, `webhookHeaders`, `captureConsole`, `captureErrors`, `captureNetwork`)
-and starts a bounded, redacted diagnostics collector in browser pages automatically.
-The kit's per-document runtime context auto-wires `HashBinStore`, `HashBinPanel`
-(including detached `kind:'report'` redirect callbacks), `createUrlState`, `OfflineClient`,
-opt-in `createAi` (`createFeedbackAssistant`), and `createServices` into the default
-feedback panel; calling `createFeedbackPanel` explicitly cleanly replaces the default panel
-with no duplicate controls.
-
 `format:'fragment-kit-report'`, `version:1` is a single self-contained, bounded
 (5 MiB default), CID-verified JSON bundle carrying report kind (`bug` or `feature`),
-title, summary, notes, structured details, app/kit version info (`KIT_VERSION` fallback),
-sanitized environment/deployment metadata (viewport, screen, device, timing, memory,
-storage estimate), optional document snapshot/CID, bounded console/error/network/breadcrumb
-logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app diagnostics, and
-auto-redaction metadata. `envelope.parse` rejects report bundles so a report CID or JSON
-can never open as document source. `redactSensitive` strips common credentials, Bearer
-tokens, PEM blocks, and secret URL parameters; `sanitizeUrl` drops query strings,
-fragments, and credentials.
+title, summary, notes, structured details, app/kit version info, sanitized
+environment/deployment metadata, optional document snapshot/CID, bounded console
+and error logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app
+diagnostics, and auto-redaction metadata. `envelope.parse` rejects report bundles
+so a report CID or JSON can never open as document source. `redactSensitive`
+strips common credentials, Bearer tokens, PEM blocks, and secret URL parameters;
+`sanitizeUrl` drops query strings, fragments, and credentials.
 
 `createDiagnosticsCollector` records console output, uncaught errors, unhandled
-rejections, failed `fetch` / resource loads (sanitized origin + path only, never headers
-or bodies), and breadcrumbs in a bounded, redacted ring buffer and restores the original
-console and `fetch` methods on `destroy()`. `collectEnvironment` and
-`collectAsyncEnvironment` gather version and runtime info. `processScreenshotBlob`,
-`captureDisplayScreenshot` (`getDisplayMedia`), `captureAppScreenshot` (app hook), and
-`openScreenshotAnnotator` (irreversible blackout redaction, pixelation blur, and highlight
-boxes on canvas) prepare bounded screenshot attachments.
+rejections, and breadcrumbs in a bounded, redacted ring buffer and restores the
+original console methods on `destroy()`. `collectEnvironment` gathers version and
+runtime info. `processScreenshotBlob`, `captureDisplayScreenshot` (`getDisplayMedia`),
+and `captureAppScreenshot` (app hook) downscale and compress screenshots within
+byte limits.
 
 `serializeReport` computes the exact 256t CID (`computeCID`) shared identically
 across all export paths: detached HashBin Publish (`kind:'report'`, two-step
-click-armed synchronous publish with redirect handoff), copy/paste Markdown, rich HTML
-(`copyReportRich`), and JSON, visible `FKQR1` QR code sequences (with an opt-in
-screenshots toggle), unpacked ZIP archive (`buildReportZip` containing `report.md`,
-`report.json`, `console.log`, `document.json`, and `screenshots/*`), local
-`.fk-report.json` download, pre-filled GitHub Issue links (`githubIssueUrl`, using
-`config.repo`), GitHub Gist handoff (`openGitHubGist`), Web Share API (`shareReport`),
-`mailto:` handoff, optional Subetha notifications (`quoteSubethaReport` + confirmed
-`sendSubethaReport`), optional HTTPS intake webhooks (`submitReportWebhook` with explicit
-destination confirmation and no credentials), and direct `?report=<cid>` Report Viewer
-links (`reportViewerUrl`, parsed by `urlState.parse` as `{kind:'report', cid}` with
-visible failure on invalid CIDs).
+click-armed synchronous publish with redirect handoff via `HashBinPanel`'s
+`onDetached` -> `feedback.published(result)`), copy/paste JSON and Markdown,
+visible `FKQR1` QR code sequences (with an opt-in screenshots toggle), pre-filled
+GitHub Issue links (`githubIssueUrl`, using `config.repo`), local `.fk-report.json`
+download, Web Share API (`shareReport`), `mailto:` handoff, and optional Subetha
+notifications (`quoteSubethaReport` + confirmed `sendSubethaReport`).
 
 `createFeedbackPanel` provides the standard UI and mounts `createReportViewer` to
-load and verify reports from 256t CIDs, `?report=<cid>` links, pasted JSON, files, or
-scanned QR code sequences, render them strictly as text and validated images, optionally
-open the captured document in the app, download JSON/ZIP, or publish a QR-received bundle
-to 256t. `node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
+load and verify reports from 256t CIDs, pasted JSON, files, or scanned QR code
+sequences, render them strictly as text and validated images, optionally open the
+captured document in the app, or publish a QR-received bundle to 256t.
+`node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
 bundle, verifies its CID and schema, and extracts `report.md`, `report.json`,
 `console.log`, `document.json`, and decoded `screenshots/*`.
 
-AI report assistance works in two modes without violating opt-in AI boundaries: when an
-app calls `createAi` (`src/ai/index.js`), `createFeedbackAssistant` auto-wires live models
-with explicit destination consent, cost reservation, `maxTokens`, and paste handoff; when
-an app does not use `src/ai/index.js`, `createPasteFeedbackAssistant` (in `src/feedback/`,
-zero network calls, zero `src/ai/` imports) still provides Copy Prompt / Paste JSON reply
-for completeness Q&A, log pruning, and redaction review, applied only on explicit user
-action (with undo). Raw screenshot bytes are never sent to AI.
+Opt-in AI assistance (`createFeedbackAssistant` in `src/ai/index.js` only; never
+imported by `src/index.js`) sends redacted text-only report summaries and
+screenshot metadata (never raw image bytes) through `ai.generate` with explicit
+destination consent, cost reservation, `maxTokens`, and paste-handoff support.
+`analyze` returns clarifying questions and privacy warnings; `optimize` proposes
+title/summary/details, validated in-bounds `keepLogIndices` pruning, and redaction
+suggestions that are previewed and applied only on explicit user action (with undo).
 
 ## Versions
 

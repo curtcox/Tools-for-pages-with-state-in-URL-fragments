@@ -40,13 +40,7 @@ async function requestDigest(method, url, body) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', all)), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * `sites` maps a self-hosted service's host to the site it stands for (`{'cron.example': 'cronly.org'}`), as another DBA
- * instance's own frame lists its sites. `services` is then keyed by that host.
- */
-export function createFakeFrameCore({ embedder, services, panel, randomId = () => crypto.randomUUID(), durableGates = false, sites = {} }) {
-  const site = audience => Object.hasOwn(sites, audience) ? sites[audience] : audience;
-  const origins = { ...AUDIENCE_ORIGINS, ...Object.fromEntries(Object.keys(sites).map(host => [host, `https://${host}`])) };
+export function createFakeFrameCore({ embedder, services, panel, randomId = () => crypto.randomUUID(), durableGates = false }) {
   let port = null, state = 'none', credential = null, grants = [], expires = null, pendingDecision = null, activeManifest = null;
   const open = new Map(), sent = [], gates = new Map(), holds = [];
   const send = message => { sent.push(message); port?.postMessage(message); };
@@ -66,12 +60,12 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     if (candidate && (data.grants !== undefined || candidate.dba_app !== 1 || !candidate.origins?.includes(embedder) || !Array.isArray(candidate.grants) || !candidate.grants.length || candidate.grants.length > 3
       || !micro(candidate.budget_usd_per_month) || !plainText(candidate.name, 100) || !plainText(candidate.purpose, 1000) || new TextEncoder().encode(JSON.stringify(candidate)).length > 8192
       || Object.keys(candidate).some(k => !['dba_app', 'name', 'origins', 'purpose', 'grants', 'budget_usd_per_month'].includes(k))
-      || candidate.grants.some(g => !SIBLINGS.includes(site(g?.aud)) || !micro(g.budget_usd_per_month) || Object.keys(g).some(k => !['aud', 'actions', 'resources', 'budget_usd_per_month'].includes(k))))) return fail('invalid_manifest');
+      || candidate.grants.some(g => !SIBLINGS.includes(g?.aud) || !micro(g.budget_usd_per_month) || Object.keys(g).some(k => !['aud', 'actions', 'resources', 'budget_usd_per_month'].includes(k))))) return fail('invalid_manifest');
     const requested = candidate ? candidate.grants.map(g => ({ audience: g.aud, actions: g.actions, ...(g.resources ? { resources: g.resources } : {}), limits: { spend_usd_per_month: g.budget_usd_per_month } })) : data.grants;
     if (!Array.isArray(requested) || !requested.length || requested.length > 16) return fail('limit_exceeded');
     for (const g of requested) {
-      if (!origins[g?.audience] || !Array.isArray(g.actions) || !g.actions.length || g.actions.length > 16) return fail('forbidden_action');
-      if (g.actions.some(a => /:session$/.test(a) || a === 'cronly:secrets:write' || !a.startsWith(site(g.audience).split('.')[0] + ':'))) return fail('forbidden_action');
+      if (!AUDIENCE_ORIGINS[g?.audience] || !Array.isArray(g.actions) || !g.actions.length || g.actions.length > 16) return fail('forbidden_action');
+      if (g.actions.some(a => /:session$/.test(a) || a === 'cronly:secrets:write' || !a.startsWith(g.audience.split('.')[0] + ':'))) return fail('forbidden_action');
       if (!Number.isFinite(g.limits?.spend_usd_per_month)) return fail('forbidden_action');
       if (['when', 'where', 'net', 'require'].some(k => k in g)) return fail('forbidden_action');
     }
@@ -92,7 +86,7 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     if (open.size >= LIMITS.requests || (data.stream && [...open.values()].filter(r => r.stream).length >= LIMITS.streams)) return fail('limit_exceeded', id);
     if (!['active', 'gate_pending'].includes(state)) return fail('not_connected', id);
     let url; try { url = new URL(data.url); } catch { return fail('forbidden_destination', id); }
-    const audience = Object.entries(origins).find(([, origin]) => origin === url.origin)?.[0];
+    const audience = Object.entries(AUDIENCE_ORIGINS).find(([, origin]) => origin === url.origin)?.[0];
     if (url.protocol !== 'https:' || url.username || url.password || !audience || !grants.some(g => g.audience === audience)) return fail('forbidden_destination', id);
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(data.method)) return fail('forbidden_destination', id);
     const headers = new Headers();
@@ -101,7 +95,7 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
     const length = typeof body === 'string' ? new TextEncoder().encode(body).length : body instanceof Uint8Array ? body.byteLength : body === undefined ? 0 : Infinity;
     if (length > LIMITS.body || (body !== undefined && data.method === 'GET')) return fail('limit_exceeded', id);
     // The browser's CORS preflight to the site refuses headers it does not allow.
-    if ([...headers.keys()].some(name => !PREFLIGHT[site(audience)].includes(name))) return fail('network_error', id);
+    if ([...headers.keys()].some(name => !PREFLIGHT[audience].includes(name))) return fail('network_error', id);
     if (durableGates && data.durable === true && !data.stream) {
       if (gates.size >= 8) return fail('limit_exceeded', id);
       if (holds.length) {
@@ -142,7 +136,7 @@ export function createFakeFrameCore({ embedder, services, panel, randomId = () =
       if (!services[audience]) throw new Error('no fake service');
       const response = await services[audience].handle(new Request(url, { method, headers, body, signal: controller.signal }), { credential, grants });
       const passed = {};
-      for (const name of [...RESPONSE_HEADERS, ...EXPOSED[site(audience)]]) { const value = response.headers.get(name); if (value !== null) passed[name] = value; }
+      for (const name of [...RESPONSE_HEADERS, ...EXPOSED[audience]]) { const value = response.headers.get(name); if (value !== null) passed[name] = value; }
       if (!open.has(id)) return;
       if (!data.stream) {
         const bytes = new Uint8Array(await response.arrayBuffer());

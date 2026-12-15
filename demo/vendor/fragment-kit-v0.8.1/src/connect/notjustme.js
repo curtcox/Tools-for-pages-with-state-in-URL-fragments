@@ -1,6 +1,5 @@
 import { ServiceError } from './errors.js';
 import { costOf } from './transport.js';
-import { serviceSite } from './config.js';
 
 const SERVICE = 'notjustme';
 export const NOTJUSTME_ORIGIN = 'https://notjustme.us';
@@ -44,13 +43,12 @@ function requestView(value, secretId) {
  * ephemeral key a request must carry is made here and its private half thrown away at once.
  */
 export function createNotjustme({ transport, paid, frame, config, window = globalThis.window, document = globalThis.document }) {
-  const site = config.origin ? config : serviceSite('notjustme');
   /** Only the configured secrets, and of those only the ones the approved grant still names (`secret:<id>`). */
   function allowed(id) {
     secret(id);
     if (!config.secrets.includes(id)) throw new ServiceError('not_granted', 'This app is not set up to use that secret.', { service: SERVICE });
-    const resources = frame.resources(site.audience);
-    if (resources && resources.length && !resources.includes(`secret:${id}`)) throw new ServiceError('not_granted', `This app's ${frame.host ?? 'devicebasedauth.org'} approval does not include that secret. Connect again to ask for it.`, { service: SERVICE });
+    const resources = frame.resources('notjustme.us');
+    if (resources && resources.length && !resources.includes(`secret:${id}`)) throw new ServiceError('not_granted', "This app's devicebasedauth.org approval does not include that secret. Connect again to ask for it.", { service: SERVICE });
     return id;
   }
   async function call(request) {
@@ -62,7 +60,7 @@ export function createNotjustme({ transport, paid, frame, config, window = globa
     const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
     return hex(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
   }
-  const checked = (value, id) => { const view = requestView(value, id); if (!view) throw new ServiceError('invalid_response', `${site.audience} sent an invalid request.`, { service: SERVICE }); return view; };
+  const checked = (value, id) => { const view = requestView(value, id); if (!view) throw new ServiceError('invalid_response', 'notjustme.us sent an invalid request.', { service: SERVICE }); return view; };
   const requests = Object.freeze({
     /**
      * Opens a drill: the procedure's people and witnesses check and sign, and nothing is released. The vault does not
@@ -78,7 +76,7 @@ export function createNotjustme({ transport, paid, frame, config, window = globa
     /** Every request on the secret this account can see, newest first; at most 100. */
     async list(id, { signal } = {}) {
       const json = await call({ path: path(id), signal });
-      if (!Array.isArray(json.requests) || json.requests.length > 1000) throw new ServiceError('invalid_response', `${site.audience} sent an invalid request list.`, { service: SERVICE });
+      if (!Array.isArray(json.requests) || json.requests.length > 1000) throw new ServiceError('invalid_response', 'notjustme.us sent an invalid request list.', { service: SERVICE });
       return json.requests.slice(0, 100).map(entry => requestView(entry, id)).filter(Boolean);
     },
     async cancel(id, value, { signal } = {}) { return checked(await call({ method: 'POST', path: path(id, `/${digest(value)}/cancel`), signal }), id); },
@@ -102,12 +100,12 @@ export function createNotjustme({ transport, paid, frame, config, window = globa
     },
   });
   return Object.freeze({
-    origin: site.origin,
+    origin: NOTJUSTME_ORIGIN,
     requests,
     handoff: Object.freeze({
       /** From a click: opens the request on notjustme.us in a new tab, with nothing else in the URL. */
       approve(id, value) {
-        const url = `${site.origin}/app/#/s/${allowed(id)}/r/${digest(value)}`;
+        const url = `${NOTJUSTME_ORIGIN}/app/#/s/${allowed(id)}/r/${digest(value)}`;
         window.open(url, '_blank', 'noopener,noreferrer');
         return url;
       },
