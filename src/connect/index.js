@@ -15,7 +15,7 @@ import { createBudget } from '../ai/budget.js';
 import { createStorage } from '../core/storage.js';
 import { registerServices } from '../core/runtime-context.js';
 
-export { validateServicesConfig, servicesDeployment, serviceSite, DBA_FRAME, DURABLE_DBA_FRAME, MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME, SERVICES, SHARED_HOSTS, isSharedHost } from './config.js';
+export { validateServicesConfig, servicesDeployment, serviceSite, DBA_FRAME, DURABLE_DBA_FRAME, RECONNECT_DBA_FRAME, MANIFEST_DBA_FRAMES, LEGACY_DBA_FRAME, SERVICES, SHARED_HOSTS, isSharedHost } from './config.js';
 export { ServiceError } from './errors.js';
 export { createDbaFrame, FRAME_VERSION, FRAME_LIMITS, REQUEST_STATES, GATE_STATES } from './dba.js';
 export { PENDING_STATES, PENDING_LIMIT, requestDigest } from './gated.js';

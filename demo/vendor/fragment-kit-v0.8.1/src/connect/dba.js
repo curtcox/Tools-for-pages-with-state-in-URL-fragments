@@ -1,6 +1,7 @@
 import { ServiceError, hostText } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
+import { strictMessage } from './strict.js';
 
 /**
  * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, and release 1.4's
@@ -120,7 +121,17 @@ function iframeAttachment({ frameUrl, document, timeout }) {
   });
 }
 
-export function createDbaFrame({ frameUrl, sites, document = globalThis.document, location = globalThis.location, timeout = 15000, attach } = {}) {
+/**
+ * A page that pins one frame release can ask for more checks. All are off by default.
+ * - `release`: the exact release the frame must report.
+ * - `validateConnection(message)`: the page's own check of the whole `connected` message, with every grant limit and
+ *   requirement the person approved; anything but `true` refuses the connection.
+ * - `strict`: a message outside the protocol closes the connection and rejects everything waiting.
+ * - `maxResponse`: the largest buffered response, at most the frame's own 4 MiB.
+ */
+export function createDbaFrame({ frameUrl, sites, document = globalThis.document, location = globalThis.location, timeout = 15000, attach,
+  release, validateConnection, strict = false, maxResponse = FRAME_LIMITS.buffered } = {}) {
+  if (!Number.isSafeInteger(maxResponse) || maxResponse < 1 || maxResponse > FRAME_LIMITS.buffered) throw new ServiceError('config', 'Invalid frame response limit.', { service: 'dba' });
   const attachFrame = attach ?? iframeAttachment({ frameUrl, document, timeout });
   const byPrefix = audiencesByPrefix(sites);
   const host = new URL(frameUrl).host, dbaError = code => frameError(code, host);
@@ -138,13 +149,19 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     if (!error) { try { entry.controller?.close(); } catch {} return; }
     if (!entry.head) entry.reject(error); else { try { entry.controller.error(error); } catch {} }
   }
+  /** Ends the connection: everything waiting is rejected and the frame is removed. */
+  function refuse() {
+    try { session?.port.postMessage({ type: 'disconnect' }); } catch {}
+    fail(dbaError('frame')); session?.onRefuse?.(); destroy();
+  }
   function receive(event) {
     const data = event.data;
+    if (strict && !strictMessage(data, { ready: session?.ready === true, entry: id => open.get(id), maxResponse })) { refuse(); return; }
     if (!plain(data) || typeof data.type !== 'string') return;
     if (data.type === 'chunk') {
       const entry = open.get(data.id);
-      const limit = entry?.stream ? FRAME_LIMITS.chunk : FRAME_LIMITS.buffered;
-      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > limit || (!entry.stream && (entry.received += data.bytes.byteLength) > FRAME_LIMITS.buffered)) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, dbaError('response_too_large')); } return; }
+      const limit = entry?.stream ? FRAME_LIMITS.chunk : maxResponse;
+      if (!entry?.head || !(data.bytes instanceof Uint8Array) || data.bytes.byteLength > limit || (!entry.stream && (entry.received += data.bytes.byteLength) > maxResponse)) { if (entry) { session.port.postMessage({ type: 'abort', id: data.id }); finishRequest(data.id, dbaError('response_too_large')); } return; }
       try { entry.controller.enqueue(data.bytes); } catch {}
       return;
     }
@@ -158,7 +175,9 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
       case 'ready': session.onReady?.(data); return;
       case 'status': status = cleanStatus(data, status, byPrefix); settle('status', status); return;
       // `connected` has no `shared_origin`; keep the value the frame reported before.
-      case 'connected': status = cleanStatus({ ...data, state: 'active' }, status, byPrefix); settle('connected', status); return;
+      case 'connected':
+        if (validateConnection && validateConnection(data) !== true) { refuse(); return; }
+        status = cleanStatus({ ...data, state: 'active' }, status, byPrefix); settle('connected', status); return;
       case 'show': session.show(data.height); return;
       case 'hide': session.hide(); return;
       case 'head': {
@@ -207,9 +226,11 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
         const timer = setTimeout(() => reject(new ServiceError('unavailable', `${host} did not answer. Check your connection and try again.`, { service: 'dba' })), timeout);
         current.onReady = data => {
           clearTimeout(timer); current.onReady = null;
-          if (data.v !== FRAME_VERSION || data.embedder !== location.origin) reject(new ServiceError('frame', `${host} answered for a different app or protocol.`, { service: 'dba' }));
-          else { current.release = String(data.release ?? '').slice(0, 32); current.storage = data.storage === 'session' ? 'session' : 'persistent'; resolve(); }
+          if (data.v !== FRAME_VERSION || data.embedder !== location.origin || (release !== undefined && data.release !== release)) reject(new ServiceError('frame', `${host} answered for a different app or protocol.`, { service: 'dba' }));
+          else { current.release = String(data.release ?? '').slice(0, 32); current.storage = data.storage === 'session' ? 'session' : 'persistent'; current.ready = true; resolve(); }
         };
+        current.onRefuse = () => { clearTimeout(timer); reject(dbaError('frame')); };
+        current.port.onmessageerror = () => { if (strict) refuse(); };
         current.port.postMessage({ type: 'hello' });
       }).catch(error => { destroy(); throw error; });
       return current;

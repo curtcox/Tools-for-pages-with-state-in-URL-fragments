@@ -1,10 +1,15 @@
 import { ServiceError } from './errors.js';
 
 export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.2/';
-/** Release 1.4: 1.2 plus durable gate requests (DBA B20 FK1). Opt-in until DBA deploys it; then it becomes the default. */
+/** Release 1.4: 1.2 plus durable gate requests (DBA B20 FK1). Opt-in. */
 export const DURABLE_DBA_FRAME = 'https://devicebasedauth.org/frame/v1.4/';
+/**
+ * Release 1.6: 1.4's durable gates, 1.3's capped circle-policy read, and a check whether the stored credential was
+ * revoked before it is reused, so a person who revoked the app can connect again.
+ */
+export const RECONNECT_DBA_FRAME = 'https://devicebasedauth.org/frame/v1.6/';
 /** Immutable frame releases with composite manifests (same protocol; 1.2 knows more shared hosts). */
-export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/frame/v1.1/', DBA_FRAME, DURABLE_DBA_FRAME]);
+export const MANIFEST_DBA_FRAMES = Object.freeze(['https://devicebasedauth.org/frame/v1.1/', DBA_FRAME, DURABLE_DBA_FRAME, RECONNECT_DBA_FRAME]);
 export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 /**
  * Default service origins and DBA audiences: devicebasedauth.org's frame enforces this list. A self-hosted instance

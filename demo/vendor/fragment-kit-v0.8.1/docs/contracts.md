@@ -406,10 +406,18 @@ explicit user action applies it (`jobsPanel.load(definition)` fills the editor o
 throws `ServiceError` code `config`. `dba.frame` is an exact HTTPS URL ending in `/` (HTTP
 only on loopback, for development). On devicebasedauth.org it must be exactly
 `https://devicebasedauth.org/frame/v1.2/` (the default), `/frame/v1.1/` (same protocol),
-`/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests; built in DBA, not yet
-deployed, so it fails visibly to load until DBA deploys it) or `/frame/v1/`. Any other origin
-is another DBA instance's frame, which must speak protocol 1.1 or later; the frame dialog and
-consent name its host.
+`/frame/v1.4/` (`DURABLE_DBA_FRAME`: 1.2 plus durable gate requests), `/frame/v1.6/`
+(`RECONNECT_DBA_FRAME`: 1.4 plus the capped circle-policy read, and it notices a revoked device
+when connecting) or `/frame/v1/`. Any other origin is another DBA instance's frame, which must
+speak protocol 1.1 or later; the frame dialog and consent name its host.
+
+An app that uses `createDbaFrame` directly can ask for more checks, all off by default. `release`
+is the exact release the frame must report. `validateConnection(message)` sees the whole
+`connected` message, including grant limits and requirements that `status()` leaves out, and must
+return `true`. `strict: true` closes the connection on any message outside the protocol: an
+unknown type, response parts out of order, a credential header, an expired approval or an
+impossible panel size. `maxResponse` lowers the 4 MiB limit on a buffered response. A refused
+connection rejects everything waiting with code `frame`, sends `disconnect` and removes the frame.
 
 Self-hosted services: `cronly`, `subetha`, `hashbin` and `notjustme` each take an optional
 `origin`, an exact HTTPS origin (HTTP only on loopback) with no path, defaulting to
