@@ -6,6 +6,8 @@
   page's own check of the whole approval), `strict` (a message outside the protocol closes the
   connection) and `maxResponse`. All are off by default. `services.dba.frame` accepts DBA frame
   1.6, exported as `RECONNECT_DBA_FRAME`; the default stays 1.2.
+- The DBA frame client's `disconnect()` tells the frame to abort each request in flight, and
+  `destroy()` during the handshake ends it at once. `QrScanner` stops a camera stream once.
 - "Open with…" chooser: `createOpenWithDialog` and `openWithChoices` offer the configured
   registry's apps that take the current document, say what is sent and what stays, and open a
   `run=0` `#v1.` copy in a new tab on click. `build` takes `legacy: false`. The demo lists itself

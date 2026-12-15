@@ -49,7 +49,7 @@
     "src/connect/balance.js": "f4a181db311a954d2ac58ea989429034f9c56f39d59c8baff52359183edd5ae4",
     "src/connect/config.js": "161e0282923577c8037143394d8c408ea2de5451dc90d6954d2a37ea189de965",
     "src/connect/cronly.js": "196ff440d25a514504cd41eb754de5cb533792913516f88d421a3ba2f5b126cd",
-    "src/connect/dba.js": "45e23d83f89eef73c38df69cb468a278e742984f8d21398b8a0075e7aded75f1",
+    "src/connect/dba.js": "f352cf91c1515c0ec2eaa16fc1de39b360e864b527bb2542b113cd5104d62b26",
     "src/connect/errors.js": "b3e73744cc0170fc8eacc6aeb8c63d85e01a07906bddf76148e1a40249af20f1",
     "src/connect/gated.js": "c18de7f58343201d17a476cc437c206d1c0940bd7f7627488068f7b754260982",
     "src/connect/hashbin.js": "036949f3562ce78c2ec8ab4fd17d3cad4dc2c210fe81bc9cb365a9b395b7f9b6",
@@ -112,7 +112,7 @@
     "src/qr/decoder.js": "73901adcd9438a1bf4ae58143474c6f1aa344de18ec91cc918300be63538cfcf",
     "src/qr/encode.js": "b2e2001f5c7b0b9d0e9b17bcebb154843edd06688d9ad59aab652d4f29aca505",
     "src/qr/qr-dialog.js": "ebfeb6eb8028e6bb1c75fdfa66500564075c4be46c1199c71b58bd098544d3ee",
-    "src/qr/scan.js": "0f28ff4769a03ecfec220cfe4274b8739b87392c0322ab027afb5bd678981dcd",
+    "src/qr/scan.js": "26cf5703767ed6a6484bc33428d8f3f4d4f5791f44347ea0af2912160ce1c17d",
     "src/qr/sequence.js": "99cf59ea89e4ab6f9361d5dfedf108c88ba9758bf9d3335bf1ee3cbe1f0e5334",
     "src/share/open-with.js": "6d7f3bccac8fa1c36d16376823af0219d3953e0d88754647ca228cc5db0e817e",
     "src/share/share-dialog.js": "da8336c608551575d23d4315a1f6a6b7cc63df9c7a7fa2042c49a60bf5e8c2cb",
@@ -209,7 +209,7 @@
     "docs/tooling.md": "c767849f70cbd8825245460f762ff66e4c57bbaae332d61ff95beb529341e2bb",
     "package.json": "c92f505351a95b5f3a66d99b18c74d299495a2769f1db0ae9ed8d79957dd2961",
     "LICENSE": "4b98ca359e198179443e1cd7c604f6cc579e7879122583352fbaa1bddb11ae53",
-    "CHANGELOG.md": "896d85f0d9b61a9f8c8faa3015e7905279d0414f5105bf177208468ffbe25a98"
+    "CHANGELOG.md": "9c371bb14888e90d26c8529801f887fb45dcb7399be4051308051bb8cfc6a147"
   },
   "optionalFiles": [
     "vendor/wllama-3.8.1/compat.js",

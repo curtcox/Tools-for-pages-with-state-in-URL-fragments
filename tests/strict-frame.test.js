@@ -73,6 +73,19 @@ test('strict mode allows the ordinary exchange and ignores a late reply to an ab
   assert.deepEqual(h.state.shown, [0]); assert.equal(h.state.removed, 0); h.frame.destroy();
 });
 
+test('disconnecting tells the frame to abort each request in flight', async () => {
+  const h = harness(); await h.connect();
+  const pending = h.frame.request(request), id = h.sent.at(-1).id, rejected = assert.rejects(pending, { code: 'aborted' });
+  h.frame.disconnect(); await rejected;
+  assert.deepEqual(h.sent.slice(-2), [{ type: 'abort', id }, { type: 'disconnect' }]); h.frame.destroy();
+});
+
+test('destroying during the handshake ends it at once', async () => {
+  const h = harness({}, { ready: null }), waiting = h.frame.connect([]);
+  await settle(); h.frame.destroy();
+  await assert.rejects(waiting, { code: 'aborted' }); assert.equal(h.state.removed, 1);
+});
+
 test('a response limit must be within the frame’s own', () => {
   for (const maxResponse of [0, 1.5, 5 * 1024 * 1024]) assert.throws(() => createDbaFrame({ frameUrl: RECONNECT_DBA_FRAME, maxResponse }), { code: 'config' });
 });

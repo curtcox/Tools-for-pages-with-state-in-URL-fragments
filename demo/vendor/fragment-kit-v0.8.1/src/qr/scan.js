@@ -43,7 +43,7 @@ export class QrScanner {
     let stopped = false, timer, stream, lastValue = null;
     const stop = () => {
       stopped = true; this.timers.clearTimeout(timer);
-      stream?.getTracks().forEach(track => track.stop());
+      stream?.getTracks().forEach(track => track.stop()); stream = undefined;
       video.srcObject = null;
       signal?.removeEventListener('abort', stop);
     };

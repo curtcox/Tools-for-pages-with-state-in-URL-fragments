@@ -52,6 +52,16 @@ test('a late camera permission result is stopped after dialog cancellation', asy
   resolve({ getTracks: () => [{ stop() { stopped++; } }] }); await pending;
   assert.equal(stopped, 1); assert.equal(video.srcObject, null);
 });
+test('a camera stopped while playback starts is stopped once', async () => {
+  let stopped = 0, fail;
+  const controller = new AbortController(), stream = { getTracks: () => [{ stop() { stopped++; } }] };
+  const scanner = new QrScanner({ navigator: { mediaDevices: { getUserMedia: async () => stream } }, BarcodeDetector: null });
+  const video = { play: () => new Promise((_, reject) => { fail = reject; }) };
+  const pending = scanner.fromCamera(video, { signal: controller.signal });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  controller.abort(); fail(new Error('interrupted'));
+  await assert.rejects(pending, /interrupted/); assert.equal(stopped, 1);
+});
 test('unsupported native detection falls back without requesting camera', async () => {
   const scanner = new QrScanner({ BarcodeDetector: class { static async getSupportedFormats() { return []; } } });
   assert.equal(await scanner.detector(), null);

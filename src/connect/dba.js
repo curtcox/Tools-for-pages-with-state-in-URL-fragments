@@ -152,7 +152,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
   /** Ends the connection: everything waiting is rejected and the frame is removed. */
   function refuse() {
     try { session?.port.postMessage({ type: 'disconnect' }); } catch {}
-    fail(dbaError('frame')); session?.onRefuse?.(); destroy();
+    session?.onEnd?.(dbaError('frame')); fail(dbaError('frame')); destroy();
   }
   function receive(event) {
     const data = event.data;
@@ -229,7 +229,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
           if (data.v !== FRAME_VERSION || data.embedder !== location.origin || (release !== undefined && data.release !== release)) reject(new ServiceError('frame', `${host} answered for a different app or protocol.`, { service: 'dba' }));
           else { current.release = String(data.release ?? '').slice(0, 32); current.storage = data.storage === 'session' ? 'session' : 'persistent'; current.ready = true; resolve(); }
         };
-        current.onRefuse = () => { clearTimeout(timer); reject(dbaError('frame')); };
+        current.onEnd = error => { clearTimeout(timer); reject(error); };
         current.port.onmessageerror = () => { if (strict) refuse(); };
         current.port.postMessage({ type: 'hello' });
       }).catch(error => { destroy(); throw error; });
@@ -269,7 +269,8 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     });
   }
   function destroy() {
-    fail(new ServiceError('aborted', 'The connection was closed.', { service: 'dba' }));
+    const closed = new ServiceError('aborted', 'The connection was closed.', { service: 'dba' });
+    session?.onEnd?.(closed); fail(closed);
     try { session?.port.close(); } catch {}
     session?.remove?.(); session = null; status = null;
   }
@@ -309,6 +310,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
     async cancelGate(gateRequest) { return gateControl('cancel_gate', gateRequest); },
     disconnect() {
       if (!session) return;
+      for (const id of open.keys()) session.port.postMessage({ type: 'abort', id });
       session.port.postMessage({ type: 'disconnect' });
       fail(dbaError('aborted')); status = cleanStatus({ state: 'none' }, status, byPrefix);
     },
