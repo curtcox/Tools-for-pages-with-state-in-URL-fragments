@@ -2,6 +2,8 @@
 
 Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.8.1** is published. All twelve clients pin it on `main` and serve it on their recovery origins. PythonOnline self-hosts its gallery's 256t content. See [client rollout v0.8.1](rollout-v0.8.1.md). [v0.7.0 rollout](rollout-v0.7.0.md) and the sections below are historical evidence.
 
+Newer: [v0.9.0](rollout-v0.9.0.md), for the P2PMFA ID app only.
+
 ## Published kit and workflows
 
 - [v0.7.0](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/releases/tag/v0.7.0) is published (2026-12-07) at `a93c591`; [release run 47943240076](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/actions/runs/47943240076) passed unit, Chromium, Firefox and WebKit, then published-demo verification. The downloaded archive matched SHA256SUMS, the published manifest and the demo pin. Tag `v0.6.0` (`536d063`) exists but was never published: [its release run](https://github.com/curtcox/Tools-for-pages-with-state-in-URL-fragments/actions/runs/47939868797) failed two Firefox services contracts. Client rollout to v0.7.0 is recorded below.

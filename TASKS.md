@@ -7,7 +7,8 @@ and evidence: [master_plan.md](todo/master_plan.md), [ai_plan.md](todo/ai_plan.m
 [p2pmfa_notjustme_plan.md](todo/p2pmfa_notjustme_plan.md). [rollout-status.md](todo/rollout-status.md)
 records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md](AGENTS.md).
 
-Kit v0.8.1 is published (2026-12-08); all twelve clients pin it on `main` and serve it on their
+Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
+client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
 recovery origins.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
@@ -119,5 +120,6 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Offer an Open with… chooser from the app registry that names the app, what is sent and what is lost ^registry-chooser who:claude done:2026-12-13
   spec/256t-app.md T4 and CLIENT-REUSE.md §3; createAppRegistry().find gives the candidates.
   createOpenWithDialog/openWithChoices; demo lists itself on loopback; npm test 431 pass, check pass, browsers 282 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
-- [/] Let a page pin DBA frame 1.6 and check its messages strictly, so the P2PMFA ID app can use the kit ^strict-frame who:claude
+- [x] Let a page pin DBA frame 1.6 and check its messages strictly, so the P2PMFA ID app can use the kit ^strict-frame who:claude done:2026-12-15
   Asked for by P2PMFA ^fragment-kit (Curt decided 2026-12-15 to adopt the kit there).
+  Released in v0.9.0; release workflow passed unit, Chromium, Firefox and WebKit. First used by the P2PMFA ID app.
