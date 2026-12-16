@@ -32,8 +32,9 @@ From the master plan's "Phases". v0.1.0 was tagged at phase 8.
 - [x] Gallery, docs site and demo app ^gallery done:2026-11-04
 - [x] Actions and tooling: reusable workflows, `vendor-sync`, `check`, contract suites, v0.1.0 ^tooling done:2026-11-04
 - [x] Migrations: all ten apps on the kit ^migrations done:2026-11-05
-- [ ] Decide how client pin updates are opened: a fine-grained token stored here for a scheduled "kit update" workflow, or `vendor-sync` by hand ^kit-update-automation needs:decide who:curt
+- [x] Decide how client pin updates are opened: a fine-grained token stored here for a scheduled "kit update" workflow, or `vendor-sync` by hand ^kit-update-automation needs:decide who:curt done:2026-12-16
   From the master plan's "Risks and open items".
+  Owner 2026-12-16 (asked in session): by hand: agents run vendor-sync in each client after a release. No stored token
 
 ## AI
 
@@ -66,7 +67,9 @@ Slice B (later; refresh the plan before starting).
 - [ ] HashBin uploads through DBA (`connect/hashbin.js`) ^services-hashbin-dba
   - [ ] HashBin S24 owner steps ^hashbin-s24 who:hashbin #external
 - [ ] Direct routes: `connect/oauth.js`, cronly as an OAuth resource server, subetha public PKCE clients ^services-direct
-  - [ ] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt
+  - [x] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt done:2026-12-16
+    Owner 2026-12-16 (asked in session): DBA is the direct sign-in route for both cronly and subetha, not Clerk. Work: ^slice-b-plan
+  - [ ] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs
 
 Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in 0.7.0.
 
@@ -79,6 +82,7 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   - [ ] P2PMFA: FK1–FK2 (built, not deployed) ^slice-c-p2pmfa who:p2pmfa #external
 - [ ] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal
   - [ ] notjustme.us V-5 (its K5, which waits on that repository's owner) ^notjustme-k5 who:notjustme #external
+  Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
 
