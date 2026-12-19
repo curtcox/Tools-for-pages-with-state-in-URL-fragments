@@ -85,6 +85,8 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
+- [/] Named documents: save, load, merge and share a document by name through HashBin ^named-documents needs:js,docs,tests who:claude
+  For Todo named lists (curtcox/todo ^named-lists): aliases.get/point expected/invite/join, mergeText, createNamedDocuments and its panel; released as 0.10.0. Needs hashbin.org ^shared-aliases and DBA ^hashbin-aliases-share live
 
 ## Ecosystem principles
 
