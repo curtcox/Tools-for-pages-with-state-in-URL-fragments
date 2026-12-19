@@ -9,7 +9,7 @@ records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md]
 
 Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
 client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins. v0.10.0 (2026-12-19) adds named documents, for Todo.
+recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
