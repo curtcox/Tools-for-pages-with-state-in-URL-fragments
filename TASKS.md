@@ -9,7 +9,7 @@ records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md]
 
 Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
 client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins.
+recovery origins. v0.10.0 (2026-12-19) adds named documents, for Todo.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
@@ -85,8 +85,9 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
-- [/] Named documents: save, load, merge and share a document by name through HashBin ^named-documents needs:js,docs,tests who:claude
+- [x] Named documents: save, load, merge and share a document by name through HashBin ^named-documents needs:js,docs,tests who:claude done:2026-12-19
   For Todo named lists (curtcox/todo ^named-lists): aliases.get/point expected/invite/join, mergeText, createNamedDocuments and its panel; released as 0.10.0. Needs hashbin.org ^shared-aliases and DBA ^hashbin-aliases-share live
+  Released in v0.10.0; release run 50506045492 passed unit, Chromium, Firefox, WebKit and the demo check. First used by Todo.
 
 ## Ecosystem principles
 
