@@ -445,8 +445,8 @@ grant's resources to every action in it and a manifest holds one grant per site,
 `account:read` needs `wholeAccount:true`; a whole-account subetha grant that holds it
 names no resources and reaches every topic the account can.
 `hashbin` takes `routes`, `actions` (a subset of `content:write`, `aliases:read`,
-`aliases:write`, `aliases:purchase`, `account:read`; `aliases:purchase` needs
-`aliases:read`), `retentionMonths` (1–120, default 1) and `budget`. HashBin ignores grant
+`aliases:write`, `aliases:share`, `aliases:purchase`, `account:read`; `aliases:purchase`
+and `aliases:share` need `aliases:read`), `retentionMonths` (1–120, default 1) and `budget`. HashBin ignores grant
 resources, so its grant always covers the whole HashBin account and it takes no
 namespaces; the consent dialog says so. At least one of the three services is required.
 `deployments` maps exact HTTPS deployment bases to `{dba?:boolean}` with the same
@@ -559,8 +559,8 @@ answer must match it (else `invalid_response`). Uploading bytes HashBin already 
 their retention and is charged again (`extended:true`). `aliases.list()` (personal aliases,
 `changesLeft`, `monthlyPrice`), `aliases.resolve(name)` (→ `{cid, source}`),
 `aliases.create(name,cid,{months?,confirmedCost})` (12 months by default, with a fresh
-`request_id`) and `aliases.point(name,cid)` (free, but counted toward HashBin's 100 changes
-a day). Alias names follow HashBin's grammar and are refused before sending otherwise.
+`request_id`) and `aliases.point(name,cid,{expected?})` (free, but counted toward the owner's
+changes a day). More: [named-documents.md](named-documents.md). Alias names follow HashBin's grammar and are refused before sending otherwise.
 
 `services.balances()` returns the last balance each site reported on an ordinary reply
 (`X-Balance-Microdollars` or `balance_microdollars`; free, possibly stale or absent).

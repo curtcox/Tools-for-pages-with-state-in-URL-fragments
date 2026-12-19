@@ -19,10 +19,10 @@ export const LINK_PAGES = Object.freeze(Object.fromEntries(Object.keys(LINK_PATH
 export const DEPOSIT_PAGES = Object.freeze(Object.fromEntries(Object.keys(DEPOSIT_PATHS).map(name => [name, depositPage(name)])));
 const HEADERS = ['Accept', 'Content-Type', 'Idempotency-Key', 'If-None-Match', 'Last-Event-ID', 'X-Dry-Run'];
 const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
-const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited', 503: 'unavailable' };
+const STATUS_CODES = { 401: 'unauthorized', 402: 'payment_required', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 410: 'gone', 413: 'too_large', 429: 'rate_limited', 503: 'unavailable' };
 const MESSAGES = {
   unauthorized: 'was not authorized. Connect again.', payment_required: 'needs more account balance.', forbidden: 'refused this request for this app.',
-  not_found: 'has no such item.', conflict: 'reported a conflicting change. Refresh and try again.', too_large: 'refused an oversized request.',
+  not_found: 'has no such item.', conflict: 'reported a conflicting change. Refresh and try again.', gone: 'no longer has that item.', too_large: 'refused an oversized request.',
   rate_limited: 'is rate limiting requests. Try again shortly.', unavailable: 'is temporarily unavailable. Try again later.', http: 'request failed.',
 };
 /** Fixed text for the machine codes sites send; anything else falls back to the status text. */
@@ -38,7 +38,11 @@ const DETAILS = {
   dba_denied: 'was denied on devicebasedauth.org.', gate_pending: 'is waiting for your approval on devicebasedauth.org.', agent_not_allowed: 'refuses this request from an automated browser.',
   max_cost_exceeded: 'would cost more than the confirmed price. Get a new price.', retention_cap: 'refused that retention period.', alias_taken: 'already has that name in use.',
   trigger_limit: 'allows at most 100 triggers for each job.', name_taken: 'already has that name in use.', alias_limit: 'allows no more personal aliases on this account.',
-  change_limit: 'allows 100 alias changes a day. Try again tomorrow.', alias_expired: 'has let that alias expire. Renew it on HashBin first.', invalid_cid: 'refused that CID.',
+  alias_changed: 'has a newer version under that name.', alias_not_found: 'has no such name on your account.', reserved_name: 'reserves that name. Choose another.',
+  share_ended: 'says that name is no longer shared with you.', invite_not_found: 'has no such invitation. It may have been used or have expired; ask for a new one.',
+  wrong_code: 'did not accept that code. Check it and try again.', invalid_label: 'needs a name of 1–40 characters to show beside your changes.',
+  member_limit: 'allows no more people on that name.', invite_limit: 'allows no more open invitations for that name.', own_alias: 'says that name is already yours.', already_joined: 'says you already joined that name.',
+  change_limit: 'allows no more changes to names on that account today. Try again tomorrow.', alias_expired: 'has let that alias expire. Renew it on HashBin first.', invalid_cid: 'refused that CID.',
   request_id_conflict: 'already used this request for a different purchase.', account_suspended: 'has suspended this account.',
 };
 /** USD from integer micro-dollars in a response: the J8 `X-Cost-Microdollars` header first, then the named JSON fields. */
@@ -69,6 +73,8 @@ export function httpError(service, status, json, headers, sites) {
   const detail = /^[a-z_]{1,64}$/.test(code) ? code : null;
   const error = new ServiceError(kind, `${label} ${(detail && DETAILS[detail]) || MESSAGES[kind]} (HTTP ${status})`, { service, status });
   if (detail) error.detail = detail;
+  // What a name points at now, when a change was refused because it moved (hashbin.js checks it).
+  if (detail === 'alias_changed' && json.current && typeof json.current === 'object') error.current = json.current;
   if (cost !== null) error.cost = cost;
   if (kind === 'payment_required') {
     error.depositUrl = depositPage(service, sites);

@@ -18,7 +18,7 @@ export const LEGACY_DBA_FRAME = 'https://devicebasedauth.org/frame/v1/';
 export const SERVICES = Object.freeze({
   cronly: Object.freeze({ origin: 'https://cronly.org', audience: 'cronly.org', actions: Object.freeze(['read', 'run', 'change', 'account:read']) }),
   subetha: Object.freeze({ origin: 'https://subetha.us', audience: 'subetha.us', actions: Object.freeze(['publish', 'subscribe', 'notify', 'account:read', 'topics:setup']) }),
-  hashbin: Object.freeze({ origin: 'https://hashbin.org', audience: 'hashbin.org', actions: Object.freeze(['content:write', 'aliases:read', 'aliases:write', 'aliases:purchase', 'account:read']) }),
+  hashbin: Object.freeze({ origin: 'https://hashbin.org', audience: 'hashbin.org', actions: Object.freeze(['content:write', 'aliases:read', 'aliases:write', 'aliases:share', 'aliases:purchase', 'account:read']) }),
   // The vault. A kit app may only ask to use a secret; approving and managing stay on notjustme.us (device-signed statements).
   notjustme: Object.freeze({ origin: 'https://notjustme.us', audience: 'notjustme.us', actions: Object.freeze(['request']) }),
 });
@@ -104,6 +104,7 @@ function hashbin(value, combined) {
   if (!Array.isArray(value.routes) || value.routes.length !== 1 || value.routes[0] !== 'dba') fail('hashbin.routes must be ["dba"]; no other route exists in this version');
   if (!Array.isArray(value.actions) || !value.actions.length || new Set(value.actions).size !== value.actions.length || value.actions.some(a => !info.actions.includes(a))) fail(`hashbin.actions must be a subset of ${info.actions.join(', ')}`);
   if (value.actions.includes('aliases:purchase') && !value.actions.includes('aliases:read')) fail('hashbin aliases:purchase needs aliases:read (the price comes from the alias list)');
+  if (value.actions.includes('aliases:share') && !value.actions.includes('aliases:read')) fail('hashbin aliases:share needs aliases:read (joining a name reads it)');
   const retentionMonths = value.retentionMonths ?? 1;
   if (!Number.isSafeInteger(retentionMonths) || retentionMonths < 1 || retentionMonths > 120) fail('hashbin.retentionMonths must be an integer from 1 to 120');
   const result = { routes: ['dba'], wholeAccount: true, actions: [...value.actions], retentionMonths, ...serviceSite('hashbin', value.origin === undefined ? undefined : origin(value.origin, 'hashbin.origin')) };

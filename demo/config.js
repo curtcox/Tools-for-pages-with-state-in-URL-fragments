@@ -1,4 +1,4 @@
-import { createConfig, createUrlState } from './vendor/fragment-kit-v0.9.0/src/index.js';
+import { createConfig, createUrlState } from './vendor/fragment-kit-v0.10.0/src/index.js';
 // Development only: on loopback, the registry lists this demo at its other loopback address, so
 // Open with… has an app to offer. Deployed, the kit's own (empty) registry applies.
 const loopback = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);
@@ -24,11 +24,12 @@ export const config = createConfig({ slug: 'fragment-notes', apps: devApps, name
       { ref: 'openrouter:typesafe/jev-1.14', name: 'Jev 1.14', capabilities: ['decide'], destination: 'OpenRouter and TypeSafe', pinned: true, prices: null, nativeDecisions: true },
     ],
   },
-  // Development only: a fake devicebasedauth.org frame on a second loopback origin, with fake cronly and subetha.
+  // Development only: a fake devicebasedauth.org frame on a second loopback origin, with fake cronly, subetha and HashBin.
   services: {
     dba: { frame: 'http://127.0.0.1:8001/testing/fixtures/fake-dba/frame/v1/' },
     cronly: { routes: ['dba'], actions: ['read', 'run', 'change'] },
     subetha: { routes: ['dba'], actions: ['publish', 'subscribe', 'notify'], push: { notification: 'generic' } },
+    hashbin: { routes: ['dba'], actions: ['content:write', 'aliases:read', 'aliases:write', 'aliases:share', 'aliases:purchase'], retentionMonths: 1 },
     deployments: { 'http://127.0.0.1:8000/demo/': {} },
     budget: { day: 0.25, month: 2 },
   } });
@@ -41,4 +42,4 @@ export const type = { type: 'notes', settingsKeys: ['theme'], fileName: 'notes.j
   ai: { describe: 'Fragment Notes has src (plain text) and notes.theme (paper or mint). Preserve the theme and unrelated words.', paths: ['/src'], output: 'edits' },
   isDefault: value => value.notes.theme === 'paper',
 };
-export const urlState = createUrlState({ config, type });
+export const urlState = createUrlState({ config, type, named: true });

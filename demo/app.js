@@ -1,14 +1,15 @@
 import { createShell, mountMobileTabs, createStorage, LocalDrafts, RenderScheduler, HashBinStore,
   HashBinPanel, createShareDialog, createQrDialog, OfflineClient, download, element,
-  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel, createCallbacks, createOpenWithDialog } from './vendor/fragment-kit-v0.9.0/src/index.js';
+  openLibrary, createLibraryPanel, createDialog, createDiagnosticsCollector, createFeedbackPanel, createCallbacks, createOpenWithDialog } from './vendor/fragment-kit-v0.10.0/src/index.js';
 import { config, type, urlState } from './config.js';
 import { examples } from './examples.js';
-import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.9.0/src/connect/index.js';
-import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback, createFeedbackAssistant } from './vendor/fragment-kit-v0.9.0/src/ai/index.js';
+import { createServices, createConnectPanel, createJobsPanel, createMessagesPanel } from './vendor/fragment-kit-v0.10.0/src/connect/index.js';
+import { createNamedDocuments, createNamedPanel } from './vendor/fragment-kit-v0.10.0/src/named/index.js';
+import { createAi, createAskPanel, createAiSettings, createCompareModels, createSampleChooser, modelSuggestion, handleAiCallback, createFeedbackAssistant } from './vendor/fragment-kit-v0.10.0/src/ai/index.js';
 const diagnostics = createDiagnosticsCollector();
 let aiCallback=false, aiCallbackError;
 try { aiCallback=handleAiCallback(); } catch(error) { aiCallbackError=error; }
-let ask, tabs, feedback;
+let ask, tabs, feedback, named = null, openNamed = null;
 
 
 const source = document.getElementById('source'), theme = document.getElementById('theme');
@@ -34,7 +35,7 @@ function apply(doc, cid) {
   ask?.cancel();
   const value = type.normalize(doc);
   source.value = value.src; theme.value = value.notes.theme;
-  scheduler.schedule(value, {}, true); drafts.opened();
+  scheduler.schedule(value, {}, true); drafts.opened(); named?.opened(value);
   if (cid) {
     const href = urlState.link(location.href, cid);
     history.replaceState(null, '', href); savedQR = { fingerprint: fingerprint(), href };
@@ -63,7 +64,7 @@ function changed() {
   ask?.refreshSnapshot();
   lastNavigationEvent = null;
   ++loadRevision; hashbin.cancelLoad(); libraryPanel?.changed();
-  const doc = snapshot(); scheduler.schedule(doc); urlState.write(doc);
+  const doc = snapshot(); scheduler.schedule(doc); urlState.write(doc); named?.changed(doc);
   const saved = drafts.attempt(doc, true); shell.draftStatus.textContent = saved ? 'Draft saved on this device' : 'Draft could not be saved';
 }
 source.addEventListener('input', changed); theme.addEventListener('change', changed);
@@ -83,6 +84,12 @@ async function navigate(href = location.href) {
       // (no pending request) and the current document stays as it is.
       const answer = callbacks.accept(intent.hash);
       status.textContent = `${new URL(answer.from).host} answered ${answer.verb}.`;
+      return;
+    }
+    if (intent.kind === 'named') {
+      // The link names a document on the reader's own account. Nothing is contacted until they choose Load or Join.
+      apply(examples[0].document, null);
+      if (openNamed) openNamed(intent); else status.textContent = 'Named documents are not available at this address.';
       return;
     }
     if (intent.kind === 'report') {
@@ -122,6 +129,15 @@ if (services?.available) {
   const servicesButton = element('button', 'Services', { type: 'button', id: 'services-open' });
   servicesButton.onclick = () => servicesDialog.open();
   shell.drawer.body.append(servicesButton);
+  // Named documents: saved and loaded by name, from any device and by the people invited.
+  const namedDialog = createDialog('Named notes', { id: 'named-dialog' }), storage = createStorage({ prefix: config.storagePrefix });
+  named = createNamedDocuments({ services, store, storage, confirmUpTo: 0.02, onChange: () => namedPanel?.refresh() });
+  const namedPanel = createNamedPanel({ named, services, storage, container: namedDialog.body, getDocument: snapshot, link: location.href, noun: 'note',
+    show: (doc, { why }) => { const previous = snapshot(); ++loadRevision; hashbin.cancelLoad(); apply(doc); urlState.commit(doc, { previous }); lastNavigationEvent = location.href; if (why !== 'loaded') named.changed(doc); status.textContent = 'Use Back to return to the previous text.'; } });
+  openNamed = intent => { namedPanel.open(intent); namedDialog.open(); };
+  const namedButton = element('button', 'Named notes', { type: 'button', id: 'named-open' });
+  namedButton.onclick = () => openNamed();
+  shell.drawer.body.append(namedButton);
 }
 const ai = await createAi({ config, type, storage: createStorage({ prefix: config.storagePrefix }) });
 const panels = [{ label: 'Write', panel: document.getElementById('editor-panel') }, { label: 'Read', panel: document.getElementById('preview-panel') }];
@@ -149,7 +165,7 @@ feedback = createFeedbackPanel({
   config, type, urlState, store, collector: diagnostics,
   getSnapshot: snapshot,
   getExtra: () => ({ loadRevision, theme: theme.value }),
-  appVersion: 'demo-0.9.0',
+  appVersion: 'demo-0.10.0',
   assistant: ai ? createFeedbackAssistant({ ai, config, type }) : undefined,
   services,
   subethaTopic: 'feedback',

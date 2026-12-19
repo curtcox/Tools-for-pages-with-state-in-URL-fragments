@@ -7,6 +7,8 @@ const SERVICE = 'hashbin';
 /** The frame carries at most 1 MiB per request; larger documents use the HashBin SDK popup (HashBinStore). */
 export const UPLOAD_LIMIT = 1024 * 1024;
 export const ALIAS_NAME = /^[a-z0-9](?:[a-z0-9._-]{0,61}[a-z0-9])?$/;
+const MEMBER = /^mem_[0-9a-f]{16}$/;
+const LOCATOR = /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,1000}$/;
 const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,254}$/;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const bad = what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service: SERVICE }); };
@@ -39,6 +41,20 @@ export function createHashbin({ transport, paid, config }) {
     if (!plain(value) || typeof value.name !== 'string' || !ALIAS_NAME.test(value.name) || !isCID(value.cid)) return null;
     return Object.freeze({ name: value.name, cid: value.cid, paidThrough: time(value.paid_through), autoRenew: value.auto_renew === true });
   }
+  const invalid = what => new ServiceError('invalid_response', `HashBin sent an invalid ${what}.`, { service: SERVICE });
+  /** Who changed a name: `label` is what a member called themselves, null for the owner. Untrusted text. */
+  const person = value => Object.freeze({ you: value?.you === true, label: typeof value?.label === 'string' ? value.label.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 80) : null });
+  const list = value => Array.isArray(value) ? value.slice(0, 100) : [];
+  /** A name as HashBin's shared-alias routes answer it: where it points now, who moved it, and who shares it. */
+  function currentView(value) {
+    const alias = aliasView(value);
+    if (!alias) throw invalid('alias');
+    return Object.freeze({ ...alias, role: value.role === 'member' ? 'member' : 'owner', shared: value.shared === true, changedAt: time(value.changed_at), changedBy: person(value.changed_by),
+      history: Object.freeze(list(value.history).filter(entry => isCID(entry?.cid)).map(entry => Object.freeze({ cid: entry.cid, at: time(entry.at), by: person(entry.by) }))),
+      members: Object.freeze(list(value.members).filter(entry => MEMBER.test(entry?.id)).map(entry => Object.freeze({ id: entry.id, label: person(entry).label ?? '', joinedAt: time(entry.joined_at) }))),
+      openInvites: Number.isSafeInteger(value.open_invites) ? value.open_invites : 0 });
+  }
+  const personal = (name, rest = '') => `/api/user/aliases/personal/${encodeURIComponent(aliasName(name))}${rest}`;
   /** Price for `size` bytes kept `retentionMonths`: HashBin's public calculator; content of 64 bytes or less is inline and free. */
   async function price(size, retentionMonths, signal) {
     if (size <= 64) return 0;
@@ -51,7 +67,8 @@ export function createHashbin({ transport, paid, config }) {
     can('aliases:read');
     const json = await call({ path: '/api/user/aliases', signal });
     if (!Array.isArray(json.personal) || json.personal.length > 1000) throw new ServiceError('invalid_response', 'HashBin sent an invalid alias list.', { service: SERVICE });
-    return Object.freeze({ personal: Object.freeze(json.personal.map(aliasView).filter(Boolean)), changesLeft: Number.isSafeInteger(json.changes_left) ? json.changes_left : null,
+    return Object.freeze({ personal: Object.freeze(json.personal.map(aliasView).filter(Boolean)),
+      joined: Object.freeze(list(json.joined).map(entry => entry?.name).filter(name => typeof name === 'string' && ALIAS_NAME.test(name))), changesLeft: Number.isSafeInteger(json.changes_left) ? json.changes_left : null,
       monthlyPrice: cents(json.monthly_price_cents), maxMonths: Number.isSafeInteger(json.max_months) ? json.max_months : 120 });
   }
   return Object.freeze({
@@ -115,11 +132,55 @@ export function createHashbin({ transport, paid, config }) {
         reservation.settle(cents(json.charged_cents) ?? reservation.confirmed);
         return aliasView(json.alias);
       }),
-      /** Points a personal alias at another CID. Free, but counts toward HashBin's 100 changes a day. */
-      async point(name, cid, { signal } = {}) {
+      /**
+       * Points a personal or joined alias at another CID. Free, but counts toward the owner's changes a day. With
+       * `expected`, HashBin refuses when the name no longer points there: the error's `detail` is `alias_changed` and
+       * its `current` is `{cid, changedAt, changedBy}`, the version that would have been overwritten unseen.
+       */
+      async point(name, cid, { expected, signal } = {}) {
         can('aliases:write');
-        const json = await call({ method: 'PUT', path: `/api/user/aliases/personal/${encodeURIComponent(aliasName(name))}`, body: { cid: aliasCid(cid) }, signal });
-        return aliasView(json.alias);
+        try {
+          const json = await call({ method: 'PUT', path: personal(name), body: { cid: aliasCid(cid), ...(expected === undefined ? {} : { expected_cid: aliasCid(expected) }) }, signal });
+          return aliasView(json.alias) ?? (() => { throw invalid('alias'); })();
+        } catch (error) {
+          if (error instanceof ServiceError && error.detail === 'alias_changed') {
+            if (!isCID(error.current?.cid)) throw invalid('alias');
+            error.current = Object.freeze({ cid: error.current.cid, changedAt: time(error.current.changed_at), changedBy: person(error.current.changed_by) });
+          }
+          throw error;
+        }
+      },
+      /** Where a personal or joined name points right now, with its earlier versions and the people on it. */
+      async get(name, { signal } = {}) {
+        can('aliases:read');
+        return currentView((await call({ path: personal(name), signal })).alias);
+      },
+      /** Invites one account to a name: `{invite, code, expiresAt}`. `invite` may go in a link; `code` is a secret and never may. */
+      async invite(name, { signal } = {}) {
+        can('aliases:share');
+        const json = await call({ method: 'POST', path: personal(name, '/invites'), signal });
+        if (!LOCATOR.test(json.invite) || !/^[0-9A-Z]{5}-[0-9A-Z]{5}$/.test(json.code)) throw invalid('invitation');
+        return Object.freeze({ invite: json.invite, code: json.code, expiresAt: time(json.expires_at) });
+      },
+      /** Joins a name another account shared. `label` is what its people see beside your changes; `name` is what you call it. */
+      async join(invite, code, label, { name, signal } = {}) {
+        can('aliases:share');
+        if (!LOCATOR.test(invite)) bad('invitation');
+        if (typeof code !== 'string' || !code.trim() || code.length > 40) bad('code');
+        if (typeof label !== 'string' || !label.trim() || label.length > 80) bad('name for others to see');
+        return currentView((await call({ method: 'POST', path: '/api/user/aliases/joined', body: { invite, code: code.trim(), label: label.trim(), ...(name === undefined ? {} : { name: aliasName(name) }) }, signal })).alias);
+      },
+      /** The owner takes an account off a name. */
+      async removeMember(name, id, { signal } = {}) {
+        can('aliases:share');
+        if (!MEMBER.test(id)) bad('member');
+        return currentView((await call({ method: 'DELETE', path: personal(name, `/members/${id}`), signal })).alias);
+      },
+      /** Leaves a joined name, or deletes a personal one without a refund. */
+      async remove(name, { signal } = {}) {
+        can('aliases:write');
+        const json = await call({ method: 'DELETE', path: personal(name), signal });
+        return Object.freeze({ left: json.left === true });
       },
     }),
   });

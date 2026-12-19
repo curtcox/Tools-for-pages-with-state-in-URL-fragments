@@ -1,6 +1,6 @@
 {
   "name": "fragment-kit",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Buildless, browser-native tools for apps with state in URL fragments",
   "type": "module",
   "license": "MIT",
@@ -12,7 +12,8 @@
     "./globals.js": "./src/globals.js",
     "./*": "./src/*",
     "./ai": "./src/ai/index.js",
-    "./connect": "./src/connect/index.js"
+    "./connect": "./src/connect/index.js",
+    "./named": "./src/named/index.js"
   },
   "bin": {
     "fragment-kit": "./tools/vendor-sync.mjs"

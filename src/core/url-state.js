@@ -4,13 +4,14 @@ import { isCID } from './cid.js';
 import { createDocuments } from './envelope.js';
 import { registerUrlState } from './runtime-context.js';
 import { parseCallbackFragment } from './callbacks.js';
+import { parseNamedFragment } from './named-link.js';
 
 /** A P2PMFA signed-link token (P2PMFA spec/link-v1.md, draft): opaque here; only P2PMFA verifies it. */
 export const LINK_SIGNATURE = /^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$/;
 const SIGNATURE_MAX = 'P2PMFA-LINK1.'.length + 1024;
 const staleKeys = ['example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'return', 'verb', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
 export function createUrlState({ config, type, compress = defaultCompress, decompress = defaultDecompress,
-  legacyReaders = [], legacyWriter, history = globalThis.history, location = globalThis.location, timers = globalThis, delay = 300 }) {
+  legacyReaders = [], legacyWriter, named = false, history = globalThis.history, location = globalThis.location, timers = globalThis, delay = 300 }) {
   const documents = createDocuments(type, config.maxBytes);
   let timer, revision = 0;
   const source = (doc, common) => ({ ...common, kind: 'source', doc: documents.normalize(doc) });
@@ -33,6 +34,8 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     if (new URLSearchParams(hash).has('hashbin_publish')) return { ...common, kind: 'publish', hash: url.hash };
     // `#r1.` return-URL callback (spec/r1-callbacks.md). It carries no signature; createCallbacks().accept checks it.
     if (url.hash.startsWith('#r1.')) return { ...common, kind: 'callback', hash: url.hash, callback: parseCallbackFragment(url.hash) };
+    // `#n1.<name>`: a named document (named-link.js). Only an app that offers them reads it; parsing contacts nothing.
+    if (named && hash.startsWith('n1.')) return { ...common, kind: 'named', ...parseNamedFragment(url.hash) };
     if (isCID(hash)) return signed({ ...common, kind: 'cid', cid: hash });
     if (hash.startsWith('v1.')) {
       const payload = unpack(hash.slice(3));

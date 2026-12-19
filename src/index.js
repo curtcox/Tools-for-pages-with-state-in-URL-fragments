@@ -9,6 +9,8 @@ export * from './core/self-hosted.js';
 export * from './core/url-state.js';
 export * from './core/callbacks.js';
 export * from './core/apps.js';
+export * from './core/named-link.js';
+export * from './core/merge.js';
 export * from './core/storage.js';
 export * from './core/scheduler.js';
 export * from './hashbin/store.js';

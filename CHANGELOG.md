@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-19
+
+- Named documents, opt-in (`src/named/index.js`): `createNamedDocuments` and `createNamedPanel`
+  save and load a document under a HashBin name from any device, and share it with other accounts
+  by invitation. A save never overwrites a version unseen: changes that do not clash are combined
+  and reported, and for changes that do the person chooses.
+- `mergeText`, `mergeDocuments` and `textChanges`: a three-way merge for line-based documents.
+- `#n1.<name>` links: `createUrlState({named: true})` returns `kind: 'named'`; off by default.
+  New `namedLink`, `documentName`, `parseNamedFragment`.
+- `services.hashbin` takes the action `aliases:share`. New `aliases.get`, `invite`, `join`,
+  `removeMember` and `remove`; `aliases.point` takes `{expected}`; `aliases.list` has `joined`.
+  `aliases.point` now rejects with `invalid_response` instead of resolving null for an unreadable
+  answer. HTTP 410 is code `gone`.
+- `createConnectPanel` takes `onError` and `paidNote` (what the consent says about paid actions),
+  and returns `open()`.
+
 ## 0.9.0 — 2026-12-15
 
 - `createDbaFrame` takes `release` (the exact frame release to accept), `validateConnection` (the

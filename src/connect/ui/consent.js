@@ -4,7 +4,8 @@ import { createPendingList } from './pending.js';
 
 /** Connect panel and consent dialog. Nothing is created on devicebasedauth.org until "Allow and connect". */
 /** `onResume(item)` lets the panel offer "Send now" for an approved waiting request; only the app can supply its arguments again. */
-export function createConnectPanel({ services, container, document = globalThis.document, onChange = () => {}, onResume = null }) {
+export function createConnectPanel({ services, container, document = globalThis.document, onChange = () => {}, onError = () => {}, onResume = null,
+  paidNote = 'Every paid action shows its price and needs your confirmation.' }) {
   const section = element('section', null, { className: 'fk-connect', 'aria-label': 'Services' }, document);
   section.append(element('h2', 'Services', {}, document));
   const status = element('p', '', { role: 'status', className: 'fk-connect-status' }, document);
@@ -20,13 +21,13 @@ export function createConnectPanel({ services, container, document = globalThis.
   dialog.body.append(
     element('p', `Requests go through ${info.via}. It keeps this app's device key and credentials; this app only receives service responses.`, {}, document),
     element('p', 'This app will be able to reach:', {}, document), list,
-    element('p', `Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. Every paid action shows its price and needs your confirmation.`, {}, document));
+    element('p', `Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. ${paidNote}`, {}, document));
   if (info.combinedBudget === false) dialog.body.append(element('p', `${dba} does not keep a combined monthly limit for this app (${services.hosts?.notjustme ?? 'notjustme.us'} cannot join an app manifest yet); each site's monthly limit still applies.`, {}, document));
   if (info.sharedOrigin) dialog.body.append(element('p', 'Warning: this address is shared by other apps. They can use the same device credential.', { className: 'fk-connect-warning' }, document));
   if (info.push) dialog.body.append(element('p', `Notifications, if you turn them on, show ${info.push === 'generic' ? 'only the topic name' : 'the message title and text'}.`, {}, document));
   const allow = button('Allow and connect', () => {
     dialog.dialog.close(); status.textContent = `Waiting for ${dba}…`;
-    services.connect({ consented: true }).then(() => { status.textContent = `Connected through ${dba}.`; onChange(true); }, error => showError(status, error, document));
+    services.connect({ consented: true }).then(() => { status.textContent = `Connected through ${dba}.`; onChange(true); }, error => { showError(status, error, document); onError(error); });
   }, document);
   dialog.body.append(allow, button('Cancel', () => dialog.dialog.close(), document));
   const actions = element('div', null, { className: 'fk-connect-actions' }, document);
@@ -43,5 +44,5 @@ export function createConnectPanel({ services, container, document = globalThis.
   }, document));
   section.append(element('p', `Optional: use ${info.destinations.map(d => d.service).join(', ')} through ${info.via}.`, {}, document), actions, balances, status);
   const waiting = services.pending ? createPendingList({ services, container: section, document, onResume }) : null;
-  return { section, dialog, waiting, destroy() { waiting?.destroy(); dialog.destroy(); section.remove(); } };
+  return { section, dialog, waiting, open: () => dialog.open(), destroy() { waiting?.destroy(); dialog.destroy(); section.remove(); } };
 }
