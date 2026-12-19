@@ -1,3 +1,4 @@
+import { showFailure } from '../../feedback/on-error.js';
 import { createDialog, element } from '../../ui/dialog.js';
 import { prepareOpenRouterSignIn } from '../connections/oauth.js';
 export function createAiSettings({ ai, container, onChange = () => {}, document = globalThis.document }) {
@@ -10,7 +11,7 @@ export function createAiSettings({ ai, container, onChange = () => {}, document 
   const key = element('input', null, { type: 'password', autocomplete: 'off', 'aria-label': 'API key' }, document);
   const warning = element('p', ai.connection === 'direct' ? 'A key pasted here is available to scripts on this page while it is connected. It is kept only in memory and disappears on reload.' : ai.connection === 'host' ? 'Connect on the separate AI host. This page never receives your key.' : ai.connection === 'gateway' ? 'This site supplies gateway authorization. Your prompts pass through its server.' : 'This deployment offers paste handoff only.', {}, document);
   const connect = element('button', ai.connection === 'host' ? 'Open AI host' : 'Connect key', { type: 'button' }, document);
-  connect.onclick = () => { try { const pending = ai.connect(route.value, key.value); pending?.catch(e => { status.textContent = e.message; }); key.value = ''; status.textContent = ai.connection === 'host' ? 'Approve this app on the AI host, then return here.' : 'Connected for this session.'; } catch (e) { key.value = ''; status.textContent = e.message; } };
+  connect.onclick = () => { try { const pending = ai.connect(route.value, key.value); pending?.catch(e => { showFailure(status, e, { doing: 'AI settings', instructions: true }); }); key.value = ''; status.textContent = ai.connection === 'host' ? 'Approve this app on the AI host, then return here.' : 'Connected for this session.'; } catch (e) { key.value = ''; showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
   const disconnect = element('button', 'Disconnect', { type: 'button' }, document); disconnect.onclick = () => { ai.disconnect(); key.value = ''; status.textContent = 'Disconnected.'; };
   const signin = element('button', 'Sign in with OpenRouter', { type: 'button' }, document); signin.disabled = true;
   let oauth;
@@ -20,7 +21,7 @@ export function createAiSettings({ ai, container, onChange = () => {}, document 
   signin.onclick = () => {
     signin.disabled = true;
     const pending = oauth.start(); // Opens synchronously inside this click.
-    pending.then(() => { status.textContent = 'OpenRouter connected for this session.'; }, error => { status.textContent = error.message; }).finally(prepareSignIn);
+    pending.then(() => { status.textContent = 'OpenRouter connected for this session.'; }, error => { showFailure(status, error, { doing: 'AI settings', instructions: true }); }).finally(prepareSignIn);
   };
   const budgetInputs = {};
   const budgetGroup = element('fieldset', null, {}, document); budgetGroup.append(element('legend', 'Spending caps (USD)', {}, document));
@@ -29,7 +30,7 @@ export function createAiSettings({ ai, container, onChange = () => {}, document 
     label.append(input); budgetGroup.append(label); budgetInputs[period] = input;
   }
   const save = element('button', 'Set spending caps', { type: 'button' }, document);
-  save.onclick = () => { try { ai.budget.configure(Object.fromEntries(Object.entries(budgetInputs).map(([p, i]) => [p, Number(i.value)]))); status.textContent = 'Spending caps updated. The local ledger is a guard; provider limits also apply.'; onChange(); } catch (e) { status.textContent = e.message; } };
+  save.onclick = () => { try { ai.budget.configure(Object.fromEntries(Object.entries(budgetInputs).map(([p, i]) => [p, Number(i.value)]))); status.textContent = 'Spending caps updated. The local ledger is a guard; provider limits also apply.'; onChange(); } catch (e) { showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
   budgetGroup.append(save);
   const ref = element('input', null, { placeholder: 'openai:model-name', 'aria-label': 'Model reference' }, document);
   const base = element('input', null, { placeholder: 'http://localhost:11434/v1/', 'aria-label': 'Local model base URL' }, document);
@@ -38,7 +39,7 @@ export function createAiSettings({ ai, container, onChange = () => {}, document 
     const provider = ref.value.split(':')[0];
     ai.addModel({ ref: ref.value, capabilities: ['generate', 'decide'], pinned: false, prices: provider === 'local' ? { input: 0, output: 0 } : null, destination: provider === 'local' ? base.value : provider, ...(provider === 'local' ? { baseURL: base.value } : {}) });
     ref.value = ''; status.textContent = 'Model added. Unknown prices need a maximum cost for each call.'; onChange();
-  } catch (e) { status.textContent = e.message; } };
+  } catch (e) { showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
   dialog.body.append(warning,spending);
   if (ai.connection === 'direct') { dialog.body.append(route, key, connect, signin, disconnect); void prepareSignIn(); }
   else if (ai.connection === 'host') dialog.body.append(connect, disconnect);
@@ -53,12 +54,12 @@ export function createAiSettings({ ai, container, onChange = () => {}, document 
     loaded = await ai.loadModel(modelCID.value); approveModel.checked = false;
     const estimate = await globalThis.navigator?.storage?.estimate?.();
     modelInfo.textContent = `${loaded.manifest.name}: ${loaded.bytes} bytes. Licence ${loaded.manifest.license.id} (${loaded.manifest.license.url}). Source ${loaded.manifest.source}. Memory needed ${loaded.manifest.requires.memoryBytes} bytes. Free storage ${estimate?.quota ? estimate.quota - (estimate.usage ?? 0) : 'unknown'}. Mirrors ${JSON.stringify(loaded.manifest.mirrors)}. A CID proves unchanged bytes; it does not prove model quality or safety.`; onChange();
-  } catch (e) { loaded = null; status.textContent = e.message; } };
+  } catch (e) { loaded = null; showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
   downloadModel.onclick = async () => { try {
     if (!loaded) throw new Error('Inspect a model manifest first.');
     const result = await ai.downloadModel(loaded.cid, { consent: approveModel.checked, onProgress: p => { status.textContent = `${p.completed}/${p.total} verified bytes.`; } }); status.textContent = `Model ready: ${result.bytes} bytes.`;
-  } catch (e) { status.textContent = e.message; } };
-  remove.onclick = async () => { try { if (!loaded) throw new Error('Inspect a model manifest first.'); await ai.removeModel(loaded.cid); loaded = null; status.textContent = 'Model data deleted.'; onChange(); } catch (e) { status.textContent = e.message; } };
+  } catch (e) { showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
+  remove.onclick = async () => { try { if (!loaded) throw new Error('Inspect a model manifest first.'); await ai.removeModel(loaded.cid); loaded = null; status.textContent = 'Model data deleted.'; onChange(); } catch (e) { showFailure(status, e, { doing: 'AI settings', instructions: true }); } };
   if(ai.browserModelsEnabled)dialog.body.append(element('h3', 'Browser model storage', {}, document), modelCID, inspect, modelInfo, approveLabel, downloadModel, remove);
 
   const button = element('button', 'AI settings', { type: 'button', id: 'ai-settings-open' }, document); button.onclick = () => {refreshSpending();dialog.open();}; container?.append(button);

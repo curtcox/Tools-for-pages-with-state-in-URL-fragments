@@ -1,3 +1,4 @@
+import { showFailure } from '../feedback/on-error.js';
 import { element, createDialog, download } from '../ui/dialog.js';
 import { bounded, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
@@ -42,6 +43,7 @@ export class LibraryPanel {
     this.refreshStatus();
   }
   status(message) { if (this.statusEl) this.statusEl.textContent = message; this.onStatus?.(message); }
+  failed(error) { this.status(error.message); if (this.statusEl) showFailure(this.statusEl, error, { doing: 'Using the library' }); }
   /** Recompute the bound-entry status. Safe to call on every edit. */
   refreshStatus() {
     if (!this.statusEl) return;
@@ -96,7 +98,7 @@ export class LibraryPanel {
         else if (action === 'as') this.openSaveAs();
         return;
       }
-      this.status(error.message);
+      this.failed(error);
     }
   }
   async saveAnyway(doc, entry) {
@@ -106,7 +108,7 @@ export class LibraryPanel {
       this.bound = { id: result.entry.id, head: result.revision.id, name: result.entry.name };
       this.basedOn = result.revision.id; this.saved = this.getFingerprint(); this.refreshStatus();
       this.status(`Saved to “${result.entry.name}”.`);
-    } catch (error) { this.status(error.message); }
+    } catch (error) { this.failed(error); }
   }
   openSaveAs({ doc = null, name = '', description = '' } = {}) {
     const document = this.document;
@@ -149,10 +151,10 @@ export class LibraryPanel {
           this.pendingDoc = null; this.saveAsDialog.dialog.close();
           if (fromEditor) { this.bound = { id: existing.id, head: result.revision.id, name: existing.name }; this.basedOn = result.revision.id; this.saved = this.getFingerprint(); }
           this.refreshStatus(); this.status(`Saved to “${existing.name}”.`);
-        } catch (second) { this.saveAsMessage.textContent = second.message; }
+        } catch (second) { showFailure(this.saveAsMessage, second, { doing: 'Using the library' }); }
         return;
       }
-      this.saveAsMessage.textContent = error.message;
+      showFailure(this.saveAsMessage, error, { doing: 'Using the library' });
     }
   }
   /** Load a revision explicitly through the consumer's onLoad guard, then bind to its entry. */
@@ -167,7 +169,7 @@ export class LibraryPanel {
       this.bound = { id: entry.id, head: entry.head, name: entry.name };
       this.basedOn = row.id; this.saved = this.getFingerprint(); this.refreshStatus();
       this.status(`Opened “${entry.name}”.`);
-    } catch (error) { if (revision === this.revision) this.status(error.message); }
+    } catch (error) { if (revision === this.revision) this.failed(error); }
   }
   cancelLoad() { this.revision++; this.refreshStatus(); }
   /** Handle a detached HashBin result ({kind:'library'|'revision'}); wire to HashBinPanel's onDetached. */
@@ -178,7 +180,7 @@ export class LibraryPanel {
       if (result.kind === 'revision' && result.cid) await this.library.markPublished(result.cid);
       this.status(result.kind === 'library' ? 'Library exported to HashBin.' : 'Revision saved to HashBin.');
       this.refreshList();
-    } catch (error) { this.status(error.message); }
+    } catch (error) { this.failed(error); }
   }
   /** Arm a button so the following click publishes synchronously (popup-safe). */
   armPublish(button, context) {
@@ -195,9 +197,9 @@ export class LibraryPanel {
           this.status(context.kind === 'library' ? 'Library exported to HashBin.' : 'Revision saved to HashBin.');
           button.disabled = false; button.textContent = context.kind === 'library' ? 'Publish to HashBin' : 'Publish to 256t';
           this.refreshList();
-        }, error => { this.status(error.message); button.disabled = false; button.textContent = context.kind === 'library' ? 'Publish to HashBin' : 'Publish to 256t'; })
+        }, error => { this.failed(error); button.disabled = false; button.textContent = context.kind === 'library' ? 'Publish to HashBin' : 'Publish to 256t'; })
           .finally(() => { this.publishing = false; });
-      } catch (error) { this.status(error.message); }
+      } catch (error) { this.failed(error); }
     };
   }
   /** First click prepares (loads bytes, initializes the SDK); the next click publishes. */
@@ -208,7 +210,7 @@ export class LibraryPanel {
       if (await computeCID(text) !== revision.cid) throw new LibraryError('damaged', 'This stored revision is damaged and cannot be published.');
       await this.store.init();
       this.armPublish(button, { kind: 'revision', payload: text, cid: revision.cid });
-    }).catch(error => { this.status(error.message); button.disabled = false; });
+    }).catch(error => { this.failed(error); button.disabled = false; });
   }
   /* Library browser -------------------------------------------------- */
   openLibraryDialog() {
@@ -261,7 +263,7 @@ export class LibraryPanel {
       view.append(list);
       if (this.drafts) view.append(this.draftsSection());
       view.append(this.recentSection(recent));
-    } catch (error) { this.status(error.message); }
+    } catch (error) { this.failed(error); }
   }
   entryCard(entry) {
     const document = this.document, card = element('div', null, { className: 'fk-entry' }, document);
@@ -287,7 +289,7 @@ export class LibraryPanel {
         await this.library.remove(entry.id);
         if (this.bound?.id === entry.id) { this.bound = null; this.basedOn = null; this.refreshStatus(); }
         this.status(`Deleted “${entry.name}”.`); this.refreshList();
-      } catch (error) { this.status(error.message); }
+      } catch (error) { this.failed(error); }
     };
     actions.append(open, history, details, remove); card.append(actions);
     return card;
@@ -311,7 +313,7 @@ export class LibraryPanel {
         const updated = await this.library.update(entry.id, { name: this.detailsName.value, description: this.detailsDescription.value });
         if (this.bound?.id === entry.id) { this.bound.name = updated.name; this.refreshStatus(); }
         this.detailsDialog.dialog.close(); this.status('Details saved.'); this.refreshList();
-      } catch (error) { this.detailsMessage.textContent = error.message; }
+      } catch (error) { showFailure(this.detailsMessage, error, { doing: 'Using the library' }); }
       finally { this.detailsConfirm.disabled = false; }
     };
     this.detailsDialog.open(); this.detailsName.focus();
@@ -352,20 +354,20 @@ export class LibraryPanel {
               choices: [{ label: 'Delete', value: true }, { label: 'Keep', value: false }] });
             if (!ok) return;
             try { await this.library.removeRevision(row.id); this.renderHistory(entry); }
-            catch (error) { this.status(error.message); }
+            catch (error) { this.failed(error); }
           };
           actions.append(remove);
         }
         card.append(actions); view.append(card);
       }
-    } catch (error) { this.status(error.message); }
+    } catch (error) { this.failed(error); }
   }
   recentSection(recent) {
     const document = this.document, section = element('div', null, { className: 'fk-recent' }, document);
     section.append(element('h3', 'Recently opened', {}, document));
     if (!recent.length) { section.append(element('p', 'Links and CIDs you open appear here.', {}, document)); return section; }
     const clear = element('button', 'Clear list', { type: 'button', id: 'library-clear-recent' }, document);
-    clear.onclick = async () => { try { await this.library.clearRecent(); this.refreshList(); } catch (error) { this.status(error.message); } };
+    clear.onclick = async () => { try { await this.library.clearRecent(); this.refreshList(); } catch (error) { this.failed(error); } };
     for (const row of recent) {
       const card = element('div', null, { className: 'fk-entry' }, document);
       const match = row.matches?.[0];
@@ -384,7 +386,7 @@ export class LibraryPanel {
           if (found) { this.bound = { id: found.entry.id, head: found.entry.head, name: found.entry.name }; this.basedOn = found.revision.id; }
           else { this.bound = null; this.basedOn = null; }
           this.saved = this.getFingerprint(); this.refreshStatus();
-        } catch (error) { this.status(error.message); }
+        } catch (error) { this.failed(error); }
       };
       const actions = element('div', null, { className: 'fk-entry-actions' }, document);
       actions.append(open); card.append(actions); section.append(card);
@@ -413,7 +415,7 @@ export class LibraryPanel {
       const result = await this.library.fetchMissing({ onProgress: ({ done, total }) => { this.status(`Fetched ${done} of ${total} from 256t…`); } });
       this.status(result.failed.length ? `Fetched ${result.fetched} of ${result.total}; ${result.failed.length} could not be fetched.` : `Fetched ${result.fetched} from 256t.`);
       this.refreshList();
-    } catch (error) { this.status(error.message); }
+    } catch (error) { this.failed(error); }
     finally { button.disabled = false; }
   }
   /* Export ------------------------------------------------------------ */
@@ -481,7 +483,7 @@ export class LibraryPanel {
   }
   async showExportError(error, omitUnpublished) {
     if (error instanceof LibraryError && error.code === 'unpublished' && error.missing) {
-      this.exportMessage.textContent = error.message;
+      showFailure(this.exportMessage, error, { doing: 'Using the library' });
       const list = this.exportMissing; list.replaceChildren();
       list.append(element('p', 'Publish each revision first (one approval each), or export without them:', {}, this.document));
       for (const item of error.missing) {
@@ -502,11 +504,11 @@ export class LibraryPanel {
       return;
     }
     if (error instanceof LibraryError && error.code === 'too-large' && error.breakdown) {
-      this.exportMessage.textContent = error.message;
+      showFailure(this.exportMessage, error, { doing: 'Using the library' });
       this.exportMissing.replaceChildren(...error.breakdown.map(row => element('p', `${row.name} — ${formatBytes(row.bytes)}`, { className: 'fk-entry-meta' }, this.document)));
       return;
     }
-    this.exportMessage.textContent = error.message;
+    showFailure(this.exportMessage, error, { doing: 'Using the library' });
   }
   /* Import ------------------------------------------------------------ */
   openImport() {
@@ -546,7 +548,7 @@ export class LibraryPanel {
       this.pendingImport = preview;
       this.renderImportPreview(preview);
       this.importMessage.textContent = `Export from ${preview.app ?? 'this app'} made ${formatDate(preview.exportedAt)} (${preview.mode}). Review it, then import.`;
-    } catch (error) { if (revision === this.rendered) this.importMessage.textContent = error.message; }
+    } catch (error) { if (revision === this.rendered) showFailure(this.importMessage, error, { doing: 'Using the library' }); }
   }
   renderImportPreview(preview) {
     const document = this.document, area = this.importArea; area.replaceChildren();
@@ -582,7 +584,7 @@ export class LibraryPanel {
         this.importArea.append(fetchAll);
       }
     } catch (error) {
-      this.importMessage.textContent = error.message;
+      showFailure(this.importMessage, error, { doing: 'Using the library' });
       if (error.code === 'changed' || error.code === 'invalid') this.pendingImport = null;
     } finally { this.importCommit.disabled = false; }
   }

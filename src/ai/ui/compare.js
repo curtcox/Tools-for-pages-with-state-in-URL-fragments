@@ -1,3 +1,4 @@
+import { showFailure } from '../../feedback/on-error.js';
 import { element, createDialog, download } from '../../ui/dialog.js';
 import { compareChanges } from '../change/compare.js';
 import { runEval } from '../eval/runner.js';
@@ -66,7 +67,7 @@ export function createCompareModels({ ai, type, suite: input, container, storage
     controller?.abort(); controller = new AbortController(); run.disabled = true; revealed = false;
     for (const m of models.filter(m => refs.includes(m.ref))) ai.consent(m.destination);
     try { latest = await runEval({ ai, type, suite, models: refs, repeats: Number(repeats.value), budget: Number(budget.value), storage, signal: controller.signal, onProgress: p => { status.textContent = `${p.completed} results recorded.`; } }); render(); status.textContent = latest.stopped ? `Stopped: ${latest.stopped}. Completed results are kept.` : 'Comparison complete. Models are hidden until you reveal them.'; }
-    catch (e) { status.textContent = e.message; } finally { run.disabled = false; }
+    catch (e) { showFailure(status, e, { doing: 'Comparing AI models', instructions: true }); } finally { run.disabled = false; }
   };
   stop.onclick = () => controller?.abort(); reveal.onclick = () => { revealed = true; render(); };
   save.disabled = reveal.disabled = true; save.onclick = () => download(new Blob([JSON.stringify(latest.format === 'fragment-kit-eval-report' ? latest : createReport(latest), null, 2)], { type: 'application/json' }), 'ai-evaluation.json');
@@ -102,7 +103,7 @@ export function createCompareModels({ ai, type, suite: input, container, storage
   }
   const reportCID = element('input', null, { 'aria-label': 'Evaluation report CID', placeholder: '256t report CID or saved link' }, document);
   const importReport = element('button', 'Open report', { type: 'button' }, document);
-  importReport.onclick = async () => { try { const report = await loadReport(reportCID.value, contentOptions(config ?? getRuntimeContext(document).config)); latest = { ...report, metrics: metrics(report.results) }; revealed = true; render(); status.textContent = 'This report is self-reported. Its saved contents are verified; its measurements are not independently verified. Its suite and conditions may differ from local results.'; } catch (e) { status.textContent = e.message; } };
+  importReport.onclick = async () => { try { const report = await loadReport(reportCID.value, contentOptions(config ?? getRuntimeContext(document).config)); latest = { ...report, metrics: metrics(report.results) }; revealed = true; render(); status.textContent = 'This report is self-reported. Its saved contents are verified; its measurements are not independently verified. Its suite and conditions may differ from local results.'; } catch (e) { showFailure(status, e, { doing: 'Comparing AI models', instructions: true }); } };
   dialog.body.append(reportCID, importReport);
   if (onPublish) { const publish = element('button', 'Publish report', { type: 'button' }, document); publish.onclick = () => { if (latest) onPublish(createReport(latest)); }; dialog.body.append(publish); }
   const button = element('button', 'Compare models', { type: 'button', id: 'ai-compare-open' }, document); button.onclick = () => { void refresh(); dialog.open(); }; container?.append(button);

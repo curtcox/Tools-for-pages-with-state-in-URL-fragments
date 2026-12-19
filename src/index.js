@@ -43,3 +43,4 @@ export * from './feedback/annotate.js';
 export * from './feedback/qr-player.js';
 export * from './feedback/viewer.js';
 export * from './feedback/panel.js';
+export { showFailure, reportButton, isReportable, describeError, watchUncaught } from './feedback/on-error.js';

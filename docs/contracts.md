@@ -832,67 +832,7 @@ until every fleet consumer has shipped a 0.7.0 or later reader for at least one 
 
 ## Bug reports and feature requests
 
-Bug and feature reporting is **enabled by default** for every Fragment Kit app via
-`createShell` and `compactShell` unless explicitly suppressed (`feedback: false` in
-`createConfig`, `createShell`, or `compactShell`). `createConfig` validates optional
-`feedback` settings (`enabled`, `appVersion`, `supportEmail`, `subethaTopic`,
-`webhookUrl`, `webhookHeaders`, `captureConsole`, `captureErrors`, `captureNetwork`)
-and starts a bounded, redacted diagnostics collector in browser pages automatically.
-The kit's per-document runtime context auto-wires `HashBinStore`, `HashBinPanel`
-(including detached `kind:'report'` redirect callbacks), `createUrlState`, `OfflineClient`,
-opt-in `createAi` (`createFeedbackAssistant`), and `createServices` into the default
-feedback panel; calling `createFeedbackPanel` explicitly cleanly replaces the default panel
-with no duplicate controls.
-
-`format:'fragment-kit-report'`, `version:1` is a single self-contained, bounded
-(5 MiB default), CID-verified JSON bundle carrying report kind (`bug` or `feature`),
-title, summary, notes, structured details, app/kit version info (`KIT_VERSION` fallback),
-sanitized environment/deployment metadata (viewport, screen, device, timing, memory,
-storage estimate), optional document snapshot/CID, bounded console/error/network/breadcrumb
-logs, validated PNG/JPEG/WebP screenshots, clarifying Q&A, optional app diagnostics, and
-auto-redaction metadata. `envelope.parse` rejects report bundles so a report CID or JSON
-can never open as document source. `redactSensitive` strips common credentials, Bearer
-tokens, PEM blocks, and secret URL parameters; `sanitizeUrl` drops query strings,
-fragments, and credentials.
-
-`createDiagnosticsCollector` records console output, uncaught errors, unhandled
-rejections, failed `fetch` / resource loads (sanitized origin + path only, never headers
-or bodies), and breadcrumbs in a bounded, redacted ring buffer and restores the original
-console and `fetch` methods on `destroy()`. `collectEnvironment` and
-`collectAsyncEnvironment` gather version and runtime info. `processScreenshotBlob`,
-`captureDisplayScreenshot` (`getDisplayMedia`), `captureAppScreenshot` (app hook), and
-`openScreenshotAnnotator` (irreversible blackout redaction, pixelation blur, and highlight
-boxes on canvas) prepare bounded screenshot attachments.
-
-`serializeReport` computes the exact 256t CID (`computeCID`) shared identically
-across all export paths: detached HashBin Publish (`kind:'report'`, two-step
-click-armed synchronous publish with redirect handoff), copy/paste Markdown, rich HTML
-(`copyReportRich`), and JSON, visible `FKQR1` QR code sequences (with an opt-in
-screenshots toggle), unpacked ZIP archive (`buildReportZip` containing `report.md`,
-`report.json`, `console.log`, `document.json`, and `screenshots/*`), local
-`.fk-report.json` download, pre-filled GitHub Issue links (`githubIssueUrl`, using
-`config.repo`), GitHub Gist handoff (`openGitHubGist`), Web Share API (`shareReport`),
-`mailto:` handoff, optional Subetha notifications (`quoteSubethaReport` + confirmed
-`sendSubethaReport`), optional HTTPS intake webhooks (`submitReportWebhook` with explicit
-destination confirmation and no credentials), and direct `?report=<cid>` Report Viewer
-links (`reportViewerUrl`, parsed by `urlState.parse` as `{kind:'report', cid}` with
-visible failure on invalid CIDs).
-
-`createFeedbackPanel` provides the standard UI and mounts `createReportViewer` to
-load and verify reports from 256t CIDs, `?report=<cid>` links, pasted JSON, files, or
-scanned QR code sequences, render them strictly as text and validated images, optionally
-open the captured document in the app, download JSON/ZIP, or publish a QR-received bundle
-to 256t. `node tools/unpack-report.mjs <cid-or-url-or-file> [--out <dir>]` fetches/reads a
-bundle, verifies its CID and schema, and extracts `report.md`, `report.json`,
-`console.log`, `document.json`, and decoded `screenshots/*`.
-
-AI report assistance works in two modes without violating opt-in AI boundaries: when an
-app calls `createAi` (`src/ai/index.js`), `createFeedbackAssistant` auto-wires live models
-with explicit destination consent, cost reservation, `maxTokens`, and paste handoff; when
-an app does not use `src/ai/index.js`, `createPasteFeedbackAssistant` (in `src/feedback/`,
-zero network calls, zero `src/ai/` imports) still provides Copy Prompt / Paste JSON reply
-for completeness Q&A, log pruning, and redaction review, applied only on explicit user
-action (with undo). Raw screenshot bytes are never sent to AI.
+Reporting is on by default: [bug-reports.md](bug-reports.md).
 
 ## Versions
 

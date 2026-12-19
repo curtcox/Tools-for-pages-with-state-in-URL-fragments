@@ -1,3 +1,4 @@
+import { showFailure } from '../../feedback/on-error.js';
 import { element } from '../../ui/dialog.js';
 
 export const money = value => `$${Number(value).toFixed(value > 0 && value < 0.01 ? 6 : 2)}`;
@@ -7,8 +8,8 @@ export const button = (label, onClick, document, attributes = {}) => { const nod
  * Shows an error as text. An unlinked account, a missing subetha handle or a low balance gets a button that opens the
  * service's own page (fixed kit URLs, never one from a response).
  */
-export function showError(status, error, document) {
-  status.replaceChildren(document.createTextNode(error?.message ?? 'Something went wrong.'));
+export function showError(status, error, document, doing = '') {
+  showFailure(status, error, { doing, document });
   const action = { not_linked: 'to link', no_handle: 'to choose a handle', payment_required: 'to add funds' }[error?.code];
   const url = error?.code === 'payment_required' ? error.depositUrl : error?.linkUrl;
   if (action && url) status.append(' ', button(`Open ${new URL(url).hostname} ${action}`, () => document.defaultView.open(url, '_blank', 'noopener,noreferrer'), document));

@@ -9,7 +9,7 @@ import {
   registerFeedbackPanel,
   unregisterFeedbackPanel,
 } from '../core/runtime-context.js';
-import { REPORT_LIMITS, normalizeReport, serializeReport, reportSizeBreakdown } from './schema.js';
+import { REPORT_LIMITS, redactSensitive, normalizeReport, serializeReport, reportSizeBreakdown } from './schema.js';
 import { collectEnvironment, collectAsyncEnvironment, processScreenshotBlob, captureDisplayScreenshot, captureAppScreenshot } from './collector.js';
 import { createPasteFeedbackAssistant } from './ai-handoff.js';
 import { openScreenshotAnnotator } from './annotate.js';
@@ -18,6 +18,7 @@ import {
   quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
   copyReportRich, openGitHubGist, submitReportWebhook,
 } from './export.js';
+import { describeError } from './on-error.js';
 import { createQrSequencePlayer } from './qr-player.js';
 import { createReportViewer } from './viewer.js';
 
@@ -1036,6 +1037,27 @@ export function createFeedbackPanel({
     titleInput.focus();
   }
 
+  let filledTitle = '', filledActual = '', errorAt = null;
+  /**
+   * Opens the form filled in with an error (src/feedback/on-error.js). Words the reader typed stay.
+   * The document is left out unless they tick it: an error rarely needs it, and reports may be public.
+   */
+  function reportError(error, { doing = '', at = new Date().toISOString() } = {}) {
+    const { title, text } = describeError(error, { doing });
+    const details = `${text}\nAt: ${at}`;
+    if (!titleInput.value.trim() || titleInput.value === filledTitle) titleInput.value = filledTitle = redactSensitive(title).text.slice(0, REPORT_LIMITS.titleChars);
+    const typed = actualInput.value === filledActual ? '' : actualInput.value.trim();
+    filledActual = redactSensitive(details).text;
+    actualInput.value = typed ? `${typed}\n\n${filledActual}` : filledActual;
+    if (errorAt === null && !docCheckboxTouched) { docCheckboxTouched = true; includeDocCheckbox.checked = false; }
+    errorAt = at;
+    if (logFilter.value === 'none') logFilter.value = 'errors';
+    open();
+    detailsDisclosure.open = true;
+    notesInput.focus();
+    statusEl.textContent = `The error is filled in. Add what you were doing if it helps, then choose how to send it${ghBtn.hidden ? '' : '; Open GitHub Issue files it with the developers'}. Nothing is sent until you do.`;
+  }
+
   button.onclick = () => open();
 
   /** Handle a detached HashBin redirect result ({kind:'report', cid, error}). */
@@ -1066,6 +1088,7 @@ export function createFeedbackPanel({
     dialog: ui.dialog,
     viewer,
     open,
+    reportError,
     openViewer: cidVal => viewer.open(cidVal),
     published,
     buildDraft,

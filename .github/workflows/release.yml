@@ -27,5 +27,5 @@ jobs:
     needs: release
     uses: ./.github/workflows/kit-check.yml
     with:
-      kit-path: demo/vendor/fragment-kit-v0.10.0
+      kit-path: demo/vendor/fragment-kit-v0.11.0
       release-repository: ${{ github.repository }}

@@ -1,4 +1,5 @@
 import { element, createDialog } from '../ui/dialog.js';
+import { showFailure } from '../feedback/on-error.js';
 import { bytes } from '../core/bytes.js';
 import { getRuntimeContext, registerHashBinPanel } from '../core/runtime-context.js';
 
@@ -31,12 +32,12 @@ export class HashBinPanel {
       // A name resolves to a CID first; the document is then loaded, verified and linked by that CID.
       const cid = this.store.cid(input) ?? (this.store.alias?.(input) ? await this.store.resolve(input) : null);
       if (revision !== this.revision) return;
-      if (!cid) throw new Error('Enter a valid HashBin CID, saved link or @name.');
+      if (!cid) throw Object.assign(new Error('Enter a valid HashBin CID, saved link or @name.'), { expected: true });
       const snapshot = await this.store.load(cid);
       if (revision !== this.revision) return;
       await this.onLoad(snapshot, cid);
       if (revision === this.revision) this.status.textContent = 'Loaded from HashBin.';
-    } catch (error) { if (revision === this.revision) this.status.textContent = error.message; }
+    } catch (error) { if (revision === this.revision) showFailure(this.status, error, { doing: 'Loading from HashBin' }); }
   }
   async openSave() {
     if (this.saving) return;
@@ -51,7 +52,7 @@ export class HashBinPanel {
       if (revision !== this.dialogRevision) return;
       this.message.textContent = `${bytes(this.payload).length} bytes. Anyone with the saved link or its CID can read this document; it is served from ${this.store.hosts.content}. HashBin shows the retention, exact price and your balance, and you approve the save on ${this.store.hosts.service}. This editor never holds your HashBin sign-in.`;
       this.confirm.disabled = false;
-    } catch (error) { if (revision === this.dialogRevision) this.message.textContent = error.message; }
+    } catch (error) { if (revision === this.dialogRevision) showFailure(this.message, error, { doing: 'Saving to HashBin' }); }
   }
   async commit() {
     if (this.confirm.disabled || this.saving) return;
@@ -67,9 +68,10 @@ export class HashBinPanel {
       this.status.textContent = 'Saved to HashBin.';
       this.message.replaceChildren(element('a', 'Open saved source', { href }));
       this.confirm.textContent = 'Saved';
-    } catch (error) { this.message.textContent = error.message; this.confirm.disabled = false; }
+    } catch (error) { showFailure(this.message, error, { doing: 'Saving to HashBin' }); this.confirm.disabled = false; }
     finally { this.saving = false; }
   }
+  failed({ error, expected }) { showFailure(this.status, Object.assign(new Error(error), { expected }), { doing: 'Saving to HashBin' }); }
   async published(hash) {
     const revision = ++this.revision;
     const result = await this.store.published(hash);
@@ -81,13 +83,13 @@ export class HashBinPanel {
       // The published CID belongs to a library export, stored revision, or feedback report, not the editor document.
       history.replaceState(null, '', result.snapshot ? this.urlState.build(result.snapshot).href : this.urlState.scrub(location.href).href);
       const detachedMessage = result.kind === 'library' ? 'Library exported to HashBin.' : result.kind === 'report' ? 'Report saved to HashBin.' : 'Revision saved to HashBin.';
-      this.status.textContent = result.error ?? detachedMessage;
+      if (result.error) this.failed(result); else this.status.textContent = detachedMessage;
       if (!result.error) {
         await this.onDetached(result);
         const ctx = getRuntimeContext(this.dialog?.ownerDocument);
         if (result.kind === 'report' && ctx.defaultFeedback) await ctx.defaultFeedback.published?.(result);
       }
-    } else if (result.error) this.status.textContent = result.error;
+    } else if (result.error) this.failed(result);
     else if (result.cid) await this.onSaved(result.cid, this.getFingerprint(), this.urlState.link(location.href, result.cid));
     return result;
   }

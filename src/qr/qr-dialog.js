@@ -1,3 +1,4 @@
+import { showFailure } from '../feedback/on-error.js';
 import { createDialog, element, download } from '../ui/dialog.js';
 import { encodeQr, qrSvg, qrPng, qrNotes } from './encode.js';
 import { QrScanner } from './scan.js';
@@ -30,7 +31,7 @@ export function createQrDialog({ config, registry = [], urlState, onLoad, onSave
     else if (outcome.kind === 'sibling') result.append(element('a', `Open in ${outcome.name}`, { href: outcome.href, target: '_blank', rel: 'noopener noreferrer' }));
     else {
       const copy = element('button', 'Copy text', { type: 'button' });
-      copy.onclick = () => navigator.clipboard.writeText(outcome.text).catch(error => { notes.textContent = error.message; });
+      copy.onclick = () => navigator.clipboard.writeText(outcome.text).catch(error => { showFailure(notes, error, { doing: 'Using QR codes' }); });
       result.append(element('pre', outcome.text), copy);
     }
   }
@@ -41,7 +42,7 @@ export function createQrDialog({ config, registry = [], urlState, onLoad, onSave
       if (current !== revision || !ui.dialog.open) return;
       if (!value) throw new Error('No QR code was found in this image.');
       await accept(value);
-    } catch (error) { if (current === revision) notes.textContent = error.message; }
+    } catch (error) { if (current === revision) showFailure(notes, error, { doing: 'Using QR codes' }); }
   }
   file.onchange = () => { if (file.files[0]) void image(file.files[0]); file.value = ''; };
   ui.dialog.addEventListener('paste', event => {
@@ -53,11 +54,11 @@ export function createQrDialog({ config, registry = [], urlState, onLoad, onSave
   camera.onclick = async () => {
     controller?.abort(); controller = new AbortController(); const current = ++revision;
     video.hidden = false; notes.textContent = 'Point your camera at a QR code.';
-    try { await scanner.fromCamera(video, { signal: controller.signal, onResult: value => current === revision && accept(value), onError: error => { if (current === revision) notes.textContent = error.message; } }); }
+    try { await scanner.fromCamera(video, { signal: controller.signal, onResult: value => current === revision && accept(value), onError: error => { if (current === revision) showFailure(notes, error, { doing: 'Using QR codes' }); } }); }
     catch (error) { if (current === revision) notes.textContent = `Camera could not start: ${error.message} Open an image instead.`; }
   };
   svg.onclick = () => download(new Blob([qrSvg(qr)], { type: 'image/svg+xml' }), config.slug + '-qr.svg');
-  png.onclick = async () => { try { download(await qrPng(qr), config.slug + '-qr.png'); } catch (error) { notes.textContent = error.message; } };
-  save.onclick = async () => { try { const link = await onSave(); if (link) setLink(link); } catch (error) { notes.textContent = error.message; } };
+  png.onclick = async () => { try { download(await qrPng(qr), config.slug + '-qr.png'); } catch (error) { showFailure(notes, error, { doing: 'Using QR codes' }); } };
+  save.onclick = async () => { try { const link = await onSave(); if (link) setLink(link); } catch (error) { showFailure(notes, error, { doing: 'Using QR codes' }); } };
   return { ...ui, setLink, open(link) { result.replaceChildren(); setLink(link); ui.open(); } };
 }

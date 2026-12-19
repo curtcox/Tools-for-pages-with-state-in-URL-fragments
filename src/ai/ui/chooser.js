@@ -1,3 +1,4 @@
+import { showFailure } from '../../feedback/on-error.js';
 import { element } from '../../ui/dialog.js';
 import { chooseSample } from '../chooser.js';
 export function createSampleChooser({ ai, catalog, urlState, container, document = globalThis.document }) {
@@ -21,7 +22,7 @@ export function createSampleChooser({ ai, catalog, urlState, container, document
         row.append(element('a', card.title, { href: urlState.build(card.document).href }, document), document.createTextNode(` — ${card.description ?? ''}${result.probability == null ? '' : ` (${(result.probability * 100).toFixed(0)}%)`}`)); results.append(row);
       }
       status.textContent = ranked[0]?.source === 'search' ? 'Text search results.' : ranked[0]?.source === 'emulated' ? 'Model suggestions. Confidence is unavailable for this model.' : (ranked[0]?.probability ?? 0) < .6 ? 'None is a clear match.' : 'Suggested starting points. Open one to continue.';
-    } catch (e) { status.textContent = e.message; }
+    } catch (e) { showFailure(status, e, { doing: 'Finding an example with AI', instructions: true }); }
   };
   section.append(element('h2', 'Choose a starting point', {}, document), request, picker, consentLabel, cap, find, status, results); container.append(section); void refresh();
   return { section, refresh, destroy() { controller?.abort(); section.remove(); } };

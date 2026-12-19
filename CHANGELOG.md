@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-19
+
+- An error that may be a defect is shown with **Report this problem**, which opens the bug report
+  with the error, its cause, code and time filled in. Nothing is sent until the reader chooses how.
+  The HashBin, library, named document, connection, QR and AI panels do this, and the shell offers
+  it for errors nothing caught. New `showFailure`, `reportButton`, `isReportable`,
+  `describeError`, `watchUncaught` and the feedback panel's `reportError()`; see
+  [docs/bug-reports.md](docs/bug-reports.md).
+- Errors from `HashBinStore.publish` keep their `cause`; ones the reader chose or the message
+  explains have `expected: true`, as do results of `published()`.
+
 ## 0.10.0 — 2026-12-19
 
 - Named documents, opt-in (`src/named/index.js`): `createNamedDocuments` and `createNamedPanel`

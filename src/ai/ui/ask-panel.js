@@ -1,3 +1,4 @@
+import { showFailure } from '../../feedback/on-error.js';
 import { element } from '../../ui/dialog.js';
 import { createChangeRequests } from '../change/propose.js';
 import { pasteHandoff } from '../connections/paste.js';
@@ -28,7 +29,7 @@ export function createAskPanel({ ai, type, getSnapshot, getFingerprint, onApply,
   if (tryButton) { reviewArea.append(tryButton); tryButton.onclick = async () => { try { await type.ai.tryProposal(structuredClone(proposal.document)); status.textContent = 'Proposal tried in the application sandbox. The editor has not changed.'; } catch (e) { outcome(e); } }; }
   let proposal, refinement, session, handoff, models = [], busy = false, generation = 0, disclosureRevision = 0;
   const selected = () => models.find(m => m.ref === picker.value);
-  function outcome(error) { status.textContent = error.message; }
+  function outcome(error) { showFailure(status, error, { doing: 'Asking AI', instructions: true }); }
   function refreshDestination() {
     consent.checked = false; const current = ++disclosureRevision, model = selected();
     destination.textContent = model ? `${model.destination} · preparing the exact prompt estimate…` : 'Choose a model.';
@@ -40,7 +41,7 @@ export function createAskPanel({ ai, type, getSnapshot, getFingerprint, onApply,
       try { estimate = `$${ai.estimate({ model:model.ref, messages:prepared.messages, maxTokens:2048 }).toFixed(6)} estimated maximum`; } catch { /* Explicit unknown-price confirmation. */ }
       destination.textContent = model ? `${model.destination} · ${estimate} · ${new TextEncoder().encode(prepared.prompt).length} prompt bytes` : 'Choose a model.';
       if (!busy) send.disabled = false;
-    }).catch(error => { if(current===disclosureRevision) { destination.textContent = error.message; if(!busy)send.disabled=false; } });
+    }).catch(error => { if(current===disclosureRevision) { showFailure(destination, error, { doing: 'Asking AI', instructions: true }); if(!busy)send.disabled=false; } });
   }
   async function refreshModels() {
     const previous = picker.value; models = await ai.models({ capability: 'generate' }); picker.replaceChildren();

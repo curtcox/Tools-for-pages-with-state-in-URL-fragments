@@ -13,6 +13,7 @@ export class HashBinClient {
   publish(content, {clientState}) {
     window.__publishEntered = true;
     if (window.__publishMode === 'cancel') return Promise.reject(new Error('access_denied'));
+    if (window.__publishMode === 'fault') return Promise.reject(new Error('internal error; reference = abc123'));
     if (window.__publishMode === 'closed') return Promise.reject(new Error('Publish window closed.'));
     return cid(content).then(value => {
       if (window.__publishMode === 'redirect') {

@@ -2,6 +2,7 @@ import { element, createDialog } from './dialog.js';
 import { createStorage } from '../core/storage.js';
 import { getRuntimeContext } from '../core/runtime-context.js';
 import { createFeedbackPanel } from '../feedback/panel.js';
+import { watchUncaught } from '../feedback/on-error.js';
 
 const compactLayouts = new WeakMap();
 const CHROME_MODES = Object.freeze(['minimal', 'pill', 'expanded']);
@@ -103,9 +104,17 @@ export function compactShell({ header, toolbar, status, config = null, feedback,
     const summary = element('span', '', { className: 'fk-status-summary', role: 'status', 'aria-live': 'polite' }, doc);
     header.insertBefore(summary, collapseBtn);
     const update = () => {
-      const message = status.querySelector('[data-fk-primary-status], #status')?.textContent?.trim() ?? '';
+      // The status itself sits in More, so its report button needs a twin up here.
+      const primary = status.querySelector('[data-fk-primary-status], #status');
+      const report = primary?.querySelector('.fk-report-error');
+      const message = [...primary?.childNodes ?? []].filter(node => node !== report).map(node => node.textContent).join('').trim();
       const inMenu = Boolean(menu && (mode !== 'expanded' || media.matches));
       summary.textContent = message;
+      if (report) {
+        const twin = element('button', report.textContent, { type: 'button', className: 'fk-report-error' }, doc);
+        twin.onclick = () => report.click();
+        summary.append(' ', twin);
+      }
       summary.title = message;
       summary.hidden = !inMenu || !message;
       status.classList.toggle('fk-menu-status', inMenu);
@@ -122,7 +131,9 @@ export function compactShell({ header, toolbar, status, config = null, feedback,
   const ownedFeedback = (feedback !== false && !ctx.explicitFeedback && !ctx.defaultFeedback)
     ? mountDefaultFeedback({ config: cfg, feedback, menu, doc })
     : null;
+  const stopWatching = feedback === false || cfg?.feedback?.enabled === false ? () => {} : watchUncaught(doc);
   const destroy = () => {
+    stopWatching();
     destroyStatus();
     collapseBtn.remove();
     drawerToggle?.remove();

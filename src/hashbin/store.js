@@ -89,7 +89,11 @@ export class HashBinStore {
       await verify(result.cid, bytes(payload));
       if (detached && result.cid !== expected) throw new Error('HashBin content does not match its CID.');
       return detached ? { ...result, kind } : result;
-    }, error => { throw new Error(this.message(error)); });
+    }, error => { throw Object.assign(new Error(this.message(error), { cause: error }), this.expected(error) ? { expected: true } : {}); });
+  }
+  /** Ways a save ends that are the reader's choice or explained by the message, not a fault. */
+  expected(error) {
+    return error.code === 'popup_severed' || ['access_denied', 'Publish window closed.', 'Publish approval timed out.'].includes(error.message);
   }
   message(error) {
     if (error.message === 'access_denied') return 'The save was cancelled on HashBin.';
@@ -132,7 +136,7 @@ export class HashBinStore {
       return tagged({ cid, snapshot: checkedSnapshot(snapshot) });
     } catch (error) {
       if (error.clientState) kind = kindOf(error.clientState);
-      try { return tagged({ error: this.message(error), snapshot: checkedSnapshot(error.clientState?.snapshot ?? snapshot ?? null) }); }
+      try { return tagged({ error: this.message(error), ...(this.expected(error) ? { expected: true } : {}), snapshot: checkedSnapshot(error.clientState?.snapshot ?? snapshot ?? null) }); }
       catch (invalid) { return tagged({ error: invalid.message, snapshot: null }); }
     }
   }

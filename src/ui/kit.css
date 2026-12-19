@@ -169,3 +169,6 @@ dialog::backdrop { background: #102a2370; }
 .fk-annotate-tools button[aria-pressed="true"]{color:var(--fk-accent);border-color:var(--fk-accent);font-weight:700}
 .fk-annotate-stage{width:100%;display:flex;justify-content:center;align-items:center;background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:var(--fk-radius);padding:8px;overflow:auto}
 .fk-annotate-canvas{max-width:100%;max-height:55vh;height:auto;cursor:crosshair;touch-action:none;display:block}
+.fk-report-error{margin-inline-start:4px}
+.fk-error-notice{position:fixed;inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto;z-index:50;max-width:min(480px,calc(100vw - 24px));box-sizing:border-box;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;background:var(--fk-panel);color:var(--fk-text);border:1px solid var(--fk-border);border-radius:var(--fk-radius);box-shadow:0 4px 18px #00000030;overflow-wrap:anywhere}
+.fk-status-summary:has(.fk-report-error){max-width:none;white-space:normal}
