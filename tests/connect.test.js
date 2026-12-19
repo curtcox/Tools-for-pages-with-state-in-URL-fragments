@@ -456,8 +456,8 @@ test('Web Push turns on only from an explicit confirmed call and stores only ids
 
 test('the ordinary kit entry never imports the services entry point', async () => {
   const { stdout } = await import('node:child_process').then(cp => ({ stdout: cp.execFileSync('git', ['grep', '-l', 'connect/', '--', 'src'], { encoding: 'utf8' }) })).catch(() => ({ stdout: '' }));
-  assert.deepEqual(stdout.split('\n').filter(f => f && !f.startsWith('src/connect/')), []);
-  assert.ok(!(await fs.readFile(new URL('../src/index.js', import.meta.url), 'utf8')).includes('connect'));
+  assert.deepEqual(stdout.split('\n').filter(f => f && !/^src\/(?:connect|named)\//.test(f)), [], 'only src/named, itself opt-in, builds on it');
+  assert.doesNotMatch(await fs.readFile(new URL('../src/index.js', import.meta.url), 'utf8'), /connect|\.\/named\//);
 });
 
 test('modern frame connections use one exact-origin composite manifest; explicit v1 stays legacy', async () => {
