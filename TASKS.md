@@ -130,3 +130,35 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Let a page pin DBA frame 1.6 and check its messages strictly, so the P2PMFA ID app can use the kit ^strict-frame who:claude done:2026-12-15
   Asked for by P2PMFA ^fragment-kit (Curt decided 2026-12-15 to adopt the kit there).
   Released in v0.9.0; release workflow passed unit, Chromium, Firefox and WebKit. First used by the P2PMFA ID app.
+
+## Architecture and DRY
+
+From a review on 2026-12-20 ([architecture_plan.md](todo/architecture_plan.md)): one definition per
+helper, constant and rule, and imports that follow the layering. Fix the shared definition, never a copy.
+
+- [ ] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests
+  - [ ] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests
+  - [ ] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate
+  - [ ] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate
+  - [ ] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate
+  - [ ] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests
+  - [ ] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats
+  - [ ] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests
+  - [ ] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js
+  - [ ] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey
+  - [ ] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review
+
+## Structural checks
+
+Tools in the build and release that would have flagged what "Architecture and DRY" fixes
+([architecture_plan.md](todo/architecture_plan.md), "Tools to evaluate").
+
+- [ ] Make the build and release catch structural duplication, density and backward imports ^structure-checks needs:js,tests
+  - [ ] Survey tools that would have flagged each 2026-12-20 finding, with a pick per finding in the plan ^structure-tools-survey needs:docs
+  - [ ] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey
+  - [ ] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering
+  - [ ] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats
+  - [ ] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide
+  - [ ] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide
+  - [ ] Prove each new check with a fixture that must fail it, in npm test ^check-fixtures needs:tests after:check-import-graph,check-duplication,check-density
+  - [ ] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures
