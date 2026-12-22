@@ -1,4 +1,4 @@
-import { showFailure } from '../feedback/on-error.js';
+import { showFailure } from '../ui/on-error.js';
 import { createDialog, element, download } from '../ui/dialog.js';
 import { encodeQr, qrSvg, qrPng, qrNotes } from './encode.js';
 import { QrScanner } from './scan.js';

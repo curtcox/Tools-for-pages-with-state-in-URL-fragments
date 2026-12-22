@@ -1,6 +1,7 @@
 import { ServiceError } from './errors.js';
-import { costOf } from './transport.js';
+import { createServiceCalls, invalidInput } from './service.js';
 import { serviceSite } from './config.js';
+import { isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'notjustme';
 export const NOTJUSTME_ORIGIN = 'https://notjustme.us';
@@ -11,8 +12,7 @@ export const REQUEST_STATES = Object.freeze(['open', 'ready', 'released', 'rehea
 const FINAL = ['released', 'rehearsed', 'cancelled', 'vetoed', 'denied', 'expired'];
 const KINDS = ['reveal', 'drill', 'change', 'rotate', 'destroy', 'decrypt', 'sign'];
 const POLL = 60 * 1000;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const bad = what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service: SERVICE }); };
+const bad = invalidInput(SERVICE);
 const text = (value, max) => typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '';
 const seconds = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -26,8 +26,8 @@ function purpose(value) {
 }
 /** What the app sees of a request. Vault text (purpose, what is missing) is bounded and rendered as text only. */
 function requestView(value, secretId) {
-  if (!plain(value)) return null;
-  const request = plain(value.request) ? value.request : value;
+  if (!isPlainObject(value)) return null;
+  const request = isPlainObject(value.request) ? value.request : value;
   if (typeof value.digest !== 'string' || !REQUEST_DIGEST.test(value.digest) || !REQUEST_STATES.includes(value.state)) return null;
   const failures = Array.isArray(value.failures) ? value.failures.slice(0, 8).map(f => text(f?.message, 200)).filter(Boolean) : [];
   return Object.freeze({
@@ -53,10 +53,7 @@ export function createNotjustme({ transport, paid, frame, config, window = globa
     if (resources && resources.length && !resources.includes(`secret:${id}`)) throw new ServiceError('not_granted', `This app's ${frame.host ?? 'devicebasedauth.org'} approval does not include that secret. Connect again to ask for it.`, { service: SERVICE });
     return id;
   }
-  async function call(request) {
-    try { const result = await transport.send({ service: SERVICE, ...request }); paid.record(costOf(result.headers, result.json)); return result.json ?? {}; }
-    catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
-  }
+  const { call } = createServiceCalls({ service: SERVICE, config, transport, paid });
   const path = (id, rest = '') => `/api/v1/secrets/${encodeURIComponent(allowed(id))}/requests${rest}`;
   async function ephemeralKey() {
     const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);

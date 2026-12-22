@@ -1,7 +1,9 @@
 import { ServiceError } from './errors.js';
+import { createServiceCalls, invalidInput } from './service.js';
 import { costOf } from './transport.js';
 import { computeCID, isCID } from '../core/cid.js';
 import { bytes as utf8 } from '../core/bytes.js';
+import { isInteger, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'hashbin';
 /** The frame carries at most 1 MiB per request; larger documents use the HashBin SDK popup (HashBinStore). */
@@ -10,8 +12,7 @@ export const ALIAS_NAME = /^[a-z0-9](?:[a-z0-9._-]{0,61}[a-z0-9])?$/;
 const MEMBER = /^mem_[0-9a-f]{16}$/;
 const LOCATOR = /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,1000}$/;
 const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,254}$/;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const bad = what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service: SERVICE }); };
+const bad = invalidInput(SERVICE);
 const cents = value => Number.isSafeInteger(value) && value >= 0 ? value / 100 : null;
 const time = value => typeof value === 'string' && value.length <= 40 ? value : null;
 
@@ -22,23 +23,19 @@ const time = value => typeof value === 'string' && value.length <= 40 ? value : 
  * HashBin also refuses `Idempotency-Key` and `X-Dry-Run` in its CORS preflight; neither is ever sent.
  */
 export function createHashbin({ transport, paid, config }) {
-  const can = action => { if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for HashBin ${action} access.`, { service: SERVICE }); };
-  async function call(request) {
-    try { const result = await transport.send({ service: SERVICE, ...request }); paid.record(costOf(result.headers, result.json)); return result.json ?? {}; }
-    catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
-  }
+  const { can, call } = createServiceCalls({ service: SERVICE, config, transport, paid });
   function content(value, { contentType = 'application/octet-stream', retentionMonths = config.retentionMonths } = {}) {
     const data = typeof value === 'string' ? utf8(value) : value instanceof Uint8Array ? value : bad('content');
     if (!data.length || data.length > UPLOAD_LIMIT) throw new ServiceError('too_large', `HashBin uploads through ${transport.hosts?.dba ?? 'devicebasedauth.org'} are limited to 1 MiB. Use Save to HashBin for larger documents.`, { service: SERVICE });
     if (typeof contentType !== 'string' || !CONTENT_TYPE.test(contentType)) bad('content type');
-    if (!Number.isSafeInteger(retentionMonths) || retentionMonths < 1 || retentionMonths > 120) bad('retention');
+    if (!isInteger(retentionMonths, 1, 120)) bad('retention');
     return { data, contentType, retentionMonths };
   }
   const aliasName = name => { if (typeof name !== 'string' || !ALIAS_NAME.test(name) || name.includes('..') || isCID(name)) bad('alias name'); return name; };
   const aliasCid = value => { if (!isCID(value)) bad('CID'); return value; };
   const months = value => { if (!Number.isSafeInteger(value) || value < 1 || value > 120) bad('alias term'); return value; };
   function aliasView(value) {
-    if (!plain(value) || typeof value.name !== 'string' || !ALIAS_NAME.test(value.name) || !isCID(value.cid)) return null;
+    if (!isPlainObject(value) || typeof value.name !== 'string' || !ALIAS_NAME.test(value.name) || !isCID(value.cid)) return null;
     return Object.freeze({ name: value.name, cid: value.cid, paidThrough: time(value.paid_through), autoRenew: value.auto_renew === true });
   }
   const invalid = what => new ServiceError('invalid_response', `HashBin sent an invalid ${what}.`, { service: SERVICE });

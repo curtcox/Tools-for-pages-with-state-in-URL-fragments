@@ -2,6 +2,7 @@ import { ServiceError, hostText } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 import { strictMessage } from './strict.js';
+import { HEADER_NAME, ID, isPlainObject } from '../core/validate.js';
 
 /**
  * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, and release 1.4's
@@ -57,8 +58,6 @@ export const frameError = (frameCode, host) => {
   return new ServiceError(Object.hasOwn(FRAME_ERRORS, code) ? code : 'frame', hostText(FRAME_ERRORS[code] ?? 'devicebasedauth.org reported an error.', { dba: host }), { service: 'dba' });
 };
 
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
 function size(value) { try { return JSON.stringify(value).length; } catch { return Infinity; } }
 function randomId() { const bytes = crypto.getRandomValues(new Uint8Array(12)); return Array.from(bytes, b => (b % 36).toString(36)).join(''); }
 const strings = (value, max = 16, length = 256) => Array.isArray(value) && value.length <= max && value.every(item => typeof item === 'string' && item.length <= length) ? [...value] : [];
@@ -70,7 +69,7 @@ function grantAudience(grant, byPrefix = DEFAULT_AUDIENCES) {
 }
 function cleanGrants(value, byPrefix) {
   if (!Array.isArray(value) || value.length > 16) return [];
-  return value.filter(plain).map(g => ({ audience: grantAudience(g, byPrefix), actions: strings(g.actions), resources: strings(g.resources, 64), ...(plain(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
+  return value.filter(isPlainObject).map(g => ({ audience: grantAudience(g, byPrefix), actions: strings(g.actions), resources: strings(g.resources, 64), ...(isPlainObject(g.limits) && Number.isFinite(g.limits.spend_usd_per_month) ? { limits: { spend_usd_per_month: g.limits.spend_usd_per_month } } : {}) }));
 }
 /** `expires_at` is the credential's `exp` in epoch seconds; ISO text from older fakes is still read. */
 function expiry(value) {
@@ -81,7 +80,7 @@ function expiry(value) {
 const cleanText = (value, max) => typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '';
 /** A gate request as the frame describes it; never anything that could authorize a request. */
 export function cleanGate(data) {
-  if (!plain(data) || typeof data.gate_request !== 'string' || !GATE_ID.test(data.gate_request)) return null;
+  if (!isPlainObject(data) || typeof data.gate_request !== 'string' || !GATE_ID.test(data.gate_request)) return null;
   return Object.freeze({ gateRequest: data.gate_request, state: GATE_STATES.includes(data.state) ? data.state : 'waiting',
     notBefore: expiry(data.not_before), expiresAt: expiry(data.expires_at), missing: cleanText(data.missing, 200) });
 }
@@ -139,7 +138,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
   const open = new Map();
   let streams = 0;
   function fail(error) {
-    for (const [id, entry] of open) finishRequest(id, error);
+    for (const id of [...open.keys()]) finishRequest(id, error);
     waiter?.reject(error); waiter = null;
   }
   function finishRequest(id, error) {
@@ -157,7 +156,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
   function receive(event) {
     const data = event.data;
     if (strict && !strictMessage(data, { ready: session?.ready === true, entry: id => open.get(id), maxResponse })) { refuse(); return; }
-    if (!plain(data) || typeof data.type !== 'string') return;
+    if (!isPlainObject(data) || typeof data.type !== 'string') return;
     if (data.type === 'chunk') {
       const entry = open.get(data.id);
       const limit = entry?.stream ? FRAME_LIMITS.chunk : maxResponse;
@@ -184,7 +183,7 @@ export function createDbaFrame({ frameUrl, sites, document = globalThis.document
         const entry = open.get(data.id);
         if (!entry || entry.head || !Number.isInteger(data.status) || data.status < 100 || data.status > 599) return;
         const headers = new Headers();
-        if (plain(data.headers)) for (const [name, value] of Object.entries(data.headers).slice(0, 32)) if (typeof value === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(name)) headers.set(name, value.slice(0, 1024));
+        if (isPlainObject(data.headers)) for (const [name, value] of Object.entries(data.headers).slice(0, 32)) if (typeof value === 'string' && HEADER_NAME.test(name)) headers.set(name, value.slice(0, 1024));
         entry.head = true;
         entry.resolve({ status: data.status, ok: data.status < 400, headers, body: entry.body });
         return;

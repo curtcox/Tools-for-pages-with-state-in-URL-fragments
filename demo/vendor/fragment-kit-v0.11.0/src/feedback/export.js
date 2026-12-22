@@ -2,6 +2,7 @@ import { isCID } from '../core/cid.js';
 import { HASHBIN_CONTENT_BASE } from '../core/config.js';
 import { ReportError, formatReportMarkdown } from './schema.js';
 import { buildReportZip, reportZipFileName } from './zip.js';
+import { isSecureURL } from '../core/validate.js';
 
 export { buildReportZip, reportZipFileName };
 
@@ -241,7 +242,7 @@ export async function submitReportWebhook(urlInput, {
 } = {}) {
   let url;
   try { url = new URL(urlInput); } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
-  if (url.username || url.password || url.hash || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+  if (url.username || url.password || url.hash || !isSecureURL(url)) {
     throw new ReportError('invalid', 'Report endpoint must be HTTPS (or HTTP loopback for development) with no credentials or fragment.');
   }
   const safeHeaders = { 'Content-Type': 'application/json' };

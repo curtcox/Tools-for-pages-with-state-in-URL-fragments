@@ -151,8 +151,8 @@ test('paste handoff works without a live model and strict validators reject mali
   // Out-of-bounds log index is rejected!
   assert.throws(() => assistant.reviewOptimization(optSession, JSON.stringify({ title: 'T', keepLogIndices: [99] })), /Invalid log index/);
   // Unknown field is rejected!
-  assert.throws(() => parseFeedbackAnalysis('{"completeness":"ready","evil":true}'), /Unknown/);
-  assert.throws(() => parseFeedbackOptimization('{"title":"T","runScript":"alert(1)"}', optSession.snapshot), /Unknown/);
+  assert.throws(() => parseFeedbackAnalysis('{"completeness":"ready","evil":true}'), /unknown field/i);
+  assert.throws(() => parseFeedbackOptimization('{"title":"T","runScript":"alert(1)"}', optSession.snapshot), /unknown field/i);
 
   // Cancelling invalidates pending paste session.
   assistant.cancel();

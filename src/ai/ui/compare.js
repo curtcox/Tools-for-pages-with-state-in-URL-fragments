@@ -1,4 +1,4 @@
-import { showFailure } from '../../feedback/on-error.js';
+import { showFailure } from '../../ui/on-error.js';
 import { element, createDialog, download } from '../../ui/dialog.js';
 import { compareChanges } from '../change/compare.js';
 import { runEval } from '../eval/runner.js';
@@ -7,7 +7,6 @@ import { parseSuite, validateReferences } from '../eval/suite.js';
 import { loadReport } from '../eval/load.js';
 import { contentOptions } from '../../core/content.js';
 import { getRuntimeContext } from '../../core/runtime-context.js';
-import { parseReport } from '../eval/report.js';
 import { metrics } from '../eval/metrics.js';
 import { changePrompt } from '../prompts.js';
 /** `config` (default: the app's registered config) says which hosts and content base report links and loads use. */

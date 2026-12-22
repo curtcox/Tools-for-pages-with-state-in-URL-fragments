@@ -5,6 +5,7 @@ import { createDocuments } from '../core/envelope.js';
 import { CATALOG_FORMAT, CATALOG_MODES, parseCatalog } from './catalog.js';
 import { LibraryError, indexedDBBackend } from './backends.js';
 import { LIBRARY_LIMITS, cleanName, cleanDescription, nameKey, suggestName } from './names.js';
+import { SLUG } from '../core/validate.js';
 
 export { LibraryError };
 export const LIBRARY_SCHEMA = Object.freeze({ version: 1, stores: {
@@ -28,7 +29,7 @@ export const IMPORT_CHOICES = Object.freeze({ new: ['import', 'skip'], conflict:
 export async function openLibrary({ config, type, backend, describe = doc => doc.src, now = () => Date.now(), id = () => crypto.randomUUID(), channel,
   storageManager = globalThis.navigator?.storage, fetchSource = (...args) => globalThis.fetch(...args) }) {
   const documents = createDocuments(type, config.maxBytes), prefix = config.storagePrefix, previews = new WeakMap();
-  const app = typeof config.slug === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(config.slug) ? config.slug : null;
+  const app = typeof config.slug === 'string' && SLUG.test(config.slug) ? config.slug : null;
   const db = await (backend ?? indexedDBBackend({ name: `${prefix}:library` })).open(LIBRARY_SCHEMA);
   const listeners = new Set();
   const broadcast = channel !== undefined ? channel : typeof BroadcastChannel === 'function' ? new BroadcastChannel(`${prefix}:library`) : null;

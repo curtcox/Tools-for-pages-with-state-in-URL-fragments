@@ -1,4 +1,4 @@
-import { bounded, MAX_BYTES } from '../core/bytes.js';
+import { bounded } from '../core/bytes.js';
 import { sha256, string, byteLimit } from './data.js';
 export const PROMPT_VERSION = 'fragment-kit-change-v1';
 export async function changePrompt({ type, snapshot, request, previousProposal }) {

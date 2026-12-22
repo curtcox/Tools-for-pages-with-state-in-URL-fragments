@@ -1,8 +1,7 @@
 import { element, createDialog } from './dialog.js';
 import { createStorage } from '../core/storage.js';
-import { getRuntimeContext } from '../core/runtime-context.js';
-import { createFeedbackPanel } from '../feedback/panel.js';
-import { watchUncaught } from '../feedback/on-error.js';
+import { createDefaultFeedbackPanel, getRuntimeContext } from '../core/runtime-context.js';
+import { watchUncaught } from './on-error.js';
 
 const compactLayouts = new WeakMap();
 const CHROME_MODES = Object.freeze(['minimal', 'pill', 'expanded']);
@@ -15,7 +14,7 @@ function mountDefaultFeedback({ config, feedback, menu, doc }) {
   if (ctx.explicitFeedback || ctx.defaultFeedback) return ctx.explicitFeedback ?? ctx.defaultFeedback;
   if (!menu) return null;
   const overrides = feedback && typeof feedback === 'object' ? feedback : {};
-  return createFeedbackPanel({
+  return createDefaultFeedbackPanel({
     config: cfg,
     container: menu,
     ...overrides,

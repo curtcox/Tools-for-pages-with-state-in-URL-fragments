@@ -1,3 +1,5 @@
+import { isObject } from './validate.js';
+
 /**
  * Three-way merge of line-based text, for documents where each line is an item of its own.
  *
@@ -95,15 +97,14 @@ export function textChanges(from, to) {
 }
 
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 /** One value, or an object's values one by one: the side that changed it wins, and `mine` where both did. */
 function mergeValue(base, mine, theirs) {
   if (equal(mine, theirs) || equal(base, theirs)) return mine;
   if (equal(base, mine)) return theirs;
-  if (!plain(mine) || !plain(theirs)) return mine;
+  if (!isObject(mine) || !isObject(theirs)) return mine;
   const result = {};
   for (const key of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
-    const value = mergeValue(plain(base) ? base[key] : undefined, mine[key], theirs[key]);
+    const value = mergeValue(isObject(base) ? base[key] : undefined, mine[key], theirs[key]);
     if (value !== undefined) result[key] = value;
   }
   return result;

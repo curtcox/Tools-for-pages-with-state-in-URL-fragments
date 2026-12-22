@@ -1,12 +1,11 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
 import { costOf, ndjson, usd, linkPage } from './transport.js';
-import { text } from './cronly.js';
+import { clipText, createServiceCalls, invalidInput } from './service.js';
+import { ID, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'subetha';
-export const TOPIC_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 export const HANDLE = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
-export const MESSAGE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** subetha's envelope limits are UTF-8 bytes; received text is bounded separately. */
 export const MESSAGE_LIMITS = Object.freeze({ title: 256, message: 4096, tag: 64, tags: 16, filterTags: 32, received: 64 * 1024 });
 const SEEN_KEY = 'services:subetha:seen';
@@ -14,8 +13,7 @@ const SEEN_KEY = 'services:subetha:seen';
 export const MISSING_TOPIC_RETRY = 60 * 1000;
 // The live stream starts this far before catch-up began, so nothing published in between is missed (duplicates are dropped).
 const OVERLAP_SECONDS = 5;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const bad = what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service: SERVICE }); };
+const bad = invalidInput(SERVICE);
 const bytes = value => new TextEncoder().encode(value).length;
 const missing = error => error instanceof ServiceError && error.code === 'not_found';
 /**
@@ -28,7 +26,7 @@ export const TOPIC_POLICY_FIELDS = Object.freeze({
   ratePerMinute: ['rate_per_min', 'positive'], burst: ['burst', 'positive'],
 });
 function policyBody(value) {
-  if (!plain(value) || Object.keys(value).some(k => !Object.hasOwn(TOPIC_POLICY_FIELDS, k))) bad(`topic policy (only ${Object.keys(TOPIC_POLICY_FIELDS).join(', ')})`);
+  if (!isPlainObject(value) || Object.keys(value).some(k => !Object.hasOwn(TOPIC_POLICY_FIELDS, k))) bad(`topic policy (only ${Object.keys(TOPIC_POLICY_FIELDS).join(', ')})`);
   const body = {};
   for (const [k, v] of Object.entries(value)) {
     if (v === undefined) continue;
@@ -41,7 +39,7 @@ function policyBody(value) {
 }
 /** What the app may see of a topic's policy, in kit names (null when unset). */
 function policyView(policy) {
-  const p = plain(policy) ? policy : {};
+  const p = isPlainObject(policy) ? policy : {};
   const out = {};
   for (const [k, [field, kind]] of Object.entries(TOPIC_POLICY_FIELDS)) {
     const v = p[field];
@@ -52,8 +50,9 @@ function policyView(policy) {
 const sleep = (ms, signal) => new Promise(resolve => { const timer = setTimeout(resolve, ms); signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true }); });
 
 export function createSubetha({ transport, paid, config, storage, now = () => Date.now(), retryMs = MISSING_TOPIC_RETRY }) {
-  const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '_', full: TOPIC_NAME });
-  const can = action => { if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for subetha ${action} access.`, { service: SERVICE }); };
+  const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '_', full: ID });
+  const cost = result => costOf(result.headers, null) ?? usd(result.headers.get('x-cost-micros'));
+  const { can, send: call } = createServiceCalls({ service: SERVICE, config, transport, paid, cost });
   let handle = null;
   // Live subscriptions waiting for a topic to exist; this app's own send to it wakes them at once.
   const waiting = new Map();
@@ -61,21 +60,16 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     for (const one of list) { if (!waiting.has(one)) waiting.set(one, new Set()); waiting.get(one).add(wake); }
     return () => { for (const one of list) { waiting.get(one)?.delete(wake); if (!waiting.get(one)?.size) waiting.delete(one); } };
   }
-  const cost = result => costOf(result.headers, null) ?? usd(result.headers.get('x-cost-micros'));
-  async function call(request) {
-    try { const result = await transport.send({ service: SERVICE, ...request }); paid.record(cost(result)); return result; }
-    catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
-  }
   /** The linked account's handle names this app's topics (`@<handle>/<ns>_<name>`). Cached after the first success. */
   async function whoami(signal) {
     if (handle) return handle;
     const { json } = await call({ path: '/v1/whoami', signal });
-    if (plain(json) && json.handle === null) {
+    if (isPlainObject(json) && json.handle === null) {
       // Not cached: once the user chooses a handle on subetha.us, the next call succeeds.
       const error = new ServiceError('no_handle', `Your subetha account has no handle yet. Choose one on ${config.audience ?? 'subetha.us'}, then try again.`, { service: SERVICE });
       error.linkUrl = linkPage(SERVICE, { [SERVICE]: config }); throw error;
     }
-    if (!plain(json) || typeof json.handle !== 'string' || !HANDLE.test(json.handle)) throw new ServiceError('invalid_response', 'subetha sent an invalid account handle.', { service: SERVICE });
+    if (!isPlainObject(json) || typeof json.handle !== 'string' || !HANDLE.test(json.handle)) throw new ServiceError('invalid_response', 'subetha sent an invalid account handle.', { service: SERVICE });
     return handle = json.handle;
   }
   const topic = async (name, signal) => { const qualified = names.qualify(name); return `@${await whoami(signal)}/${qualified.full}`; };
@@ -85,7 +79,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     return names.parse(value.slice(handle.length + 2));
   }
   function seen() {
-    try { const value = JSON.parse(storage.getItem(SEEN_KEY) ?? '{}'); return plain(value) ? value : {}; } catch { return {}; }
+    try { const value = JSON.parse(storage.getItem(SEEN_KEY) ?? '{}'); return isPlainObject(value) ? value : {}; } catch { return {}; }
   }
   function markSeen(full, id) {
     const value = seen();
@@ -99,16 +93,16 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
    * An end-to-end encrypted message (`enc`) is marked `encrypted` and its ciphertext is never shown as text.
    */
   function view(data) {
-    if (!plain(data) || (data.event !== undefined && data.event !== 'message') || typeof data.id !== 'string' || !MESSAGE_ID.test(data.id)) return null;
+    if (!isPlainObject(data) || (data.event !== undefined && data.event !== 'message') || typeof data.id !== 'string' || !ID.test(data.id)) return null;
     const parsed = parseTopic(data.topic); if (!parsed) return null;
     const encrypted = data.enc !== undefined;
     const tags = Array.isArray(data.tags) ? data.tags.filter(tag => typeof tag === 'string' && tag.length <= MESSAGE_LIMITS.tag).slice(0, MESSAGE_LIMITS.tags) : [];
     return Object.freeze({ id: data.id, topic: parsed.name, time: Number.isSafeInteger(data.time) ? data.time : null,
-      title: encrypted ? '' : text(data.title, MESSAGE_LIMITS.title) ?? '', message: encrypted ? '' : text(data.message, MESSAGE_LIMITS.received) ?? '',
+      title: encrypted ? '' : clipText(data.title, MESSAGE_LIMITS.title) ?? '', message: encrypted ? '' : clipText(data.message, MESSAGE_LIMITS.received) ?? '',
       priority: Number.isInteger(data.priority) && data.priority >= 1 && data.priority <= 5 ? data.priority : 3, tags: Object.freeze(tags), encrypted, truncated: data.truncated === true });
   }
   function content(value) {
-    if (!plain(value) || Object.keys(value).some(k => !['title', 'message', 'priority', 'tags'].includes(k))) bad('message');
+    if (!isPlainObject(value) || Object.keys(value).some(k => !['title', 'message', 'priority', 'tags'].includes(k))) bad('message');
     if (typeof value.message !== 'string' || !value.message.trim() || bytes(value.message) > MESSAGE_LIMITS.message) bad('message text');
     if (value.title !== undefined && (typeof value.title !== 'string' || bytes(value.title) > MESSAGE_LIMITS.title)) bad('message title');
     if (value.priority !== undefined && !(Number.isInteger(value.priority) && value.priority >= 1 && value.priority <= 5)) bad('message priority');
@@ -151,7 +145,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     }
     return { messages: messages.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), present };
   }
-  function since(value) { if (value !== undefined && value !== null && value !== 'all' && (typeof value !== 'string' || !MESSAGE_ID.test(value))) bad('since'); return value ?? undefined; }
+  function since(value) { if (value !== undefined && value !== null && value !== 'all' && (typeof value !== 'string' || !ID.test(value))) bad('since'); return value ?? undefined; }
   return Object.freeze({
     names,
     whoami,
@@ -192,7 +186,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
       reservation.settle(cost(response));
       for (const wake of [...(waiting.get(target) ?? [])]) wake();
       const id = response.headers.get('x-message-id') ?? response.json?.id;
-      return Object.freeze({ id: typeof id === 'string' && MESSAGE_ID.test(id) ? id : null, duplicate: response.headers.get('x-duplicate') === '1' });
+      return Object.freeze({ id: typeof id === 'string' && ID.test(id) ? id : null, duplicate: response.headers.get('x-duplicate') === '1' });
     }),
     /**
      * Catches up each topic from its last seen message, then streams new ones (NDJSON over fetch through the frame).
@@ -234,7 +228,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     },
     /** Reads one message by id (`?id=`), for example a trimmed or encrypted push. Null when it expired or never existed. */
     async get(name, id, { signal } = {}) {
-      can('subscribe'); if (typeof id !== 'string' || !MESSAGE_ID.test(id)) bad('message id');
+      can('subscribe'); if (typeof id !== 'string' || !ID.test(id)) bad('message id');
       const full = await topic(name, signal);
       try {
         const response = await transport.send({ service: SERVICE, path: `/${full}/json`, query: { id }, signal, stream: true });
@@ -244,7 +238,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     },
     /** Acks one message; `via` names where the user saw it (`webpush` from a notification). An expired message gives `{acked:false}`. */
     async ack(name, id, { via = 'http', signal } = {}) {
-      can('subscribe'); if (typeof id !== 'string' || !MESSAGE_ID.test(id)) bad('message id');
+      can('subscribe'); if (typeof id !== 'string' || !ID.test(id)) bad('message id');
       if (typeof via !== 'string' || !/^[a-z]{1,16}$/.test(via)) bad('ack source');
       try { await call({ method: 'POST', path: '/v1/ack', body: { topic: await topic(name, signal), id, via }, signal }); return Object.freeze({ acked: true }); }
       catch (error) { if (missing(error)) return Object.freeze({ acked: false }); throw error; }

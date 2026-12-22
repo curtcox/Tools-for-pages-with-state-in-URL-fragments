@@ -1,4 +1,4 @@
-import { showFailure } from '../../feedback/on-error.js';
+import { showFailure } from '../../ui/on-error.js';
 import { element } from '../../ui/dialog.js';
 import { createChangeRequests } from '../change/propose.js';
 import { pasteHandoff } from '../connections/paste.js';

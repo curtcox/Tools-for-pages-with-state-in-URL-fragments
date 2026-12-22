@@ -1,5 +1,6 @@
 import { bytes as toBytes, bounded, text as decodeText, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
+import { SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
 
 export const REPORT_FORMAT = 'fragment-kit-report';
 export const REPORT_VERSION = 1;
@@ -33,11 +34,8 @@ export class ReportError extends Error {
   }
 }
 
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
-const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const SHOT_ID = /^[\w.-]{1,64}$/;
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const invalid = message => new ReportError('invalid', `This report bundle is invalid: ${message}`);
 
 // Redaction rules built dynamically where needed to avoid false positives in static secret scans.
@@ -91,20 +89,13 @@ function cleanText(value, limit, { redact = false, tracker = null } = {}) {
 }
 
 function checkOnly(value, allowed, required, where) {
-  if (!plain(value)) throw invalid(`${where} must be an object.`);
-  for (const key of Object.keys(value)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype' || !allowed.includes(key)) {
-      throw invalid(`${where} has an unknown field (${key}).`);
-    }
-  }
-  for (const key of required) {
-    if (!Object.hasOwn(value, key)) throw invalid(`${where} is missing ${key}.`);
-  }
+  checkFields(value, { allowed, required }, where, detail => { throw invalid(`${detail}.`); });
 }
 
 function parseIso(value, where) {
-  if (typeof value !== 'string' || !ISO.test(value) || Number.isNaN(Date.parse(value))) throw invalid(`${where} has an invalid timestamp.`);
-  return new Date(Date.parse(value)).toISOString();
+  const time = isoTime(value);
+  if (!time) throw invalid(`${where} has an invalid timestamp.`);
+  return time;
 }
 
 export function decodeBase64Bytes(base64, maxBytes = REPORT_LIMITS.screenshotBytes) {
@@ -168,28 +159,26 @@ function cloneSafeJson(value, maxBytes, tracker, redact) {
 
 /** Normalize an app-constructed draft or report object into the canonical v1 report bundle shape. */
 export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, redact = true } = {}) {
-  if (!plain(input)) throw invalid('report must be an object.');
+  if (!isPlainObject(input)) throw invalid('report must be an object.');
   const kind = REPORT_KINDS.includes(input.kind) ? input.kind : 'bug';
   const tracker = { count: 0, rules: new Set() };
-  if (plain(input.redactions)) {
+  if (isPlainObject(input.redactions)) {
     if (Number.isInteger(input.redactions.count) && input.redactions.count > 0) tracker.count += input.redactions.count;
     if (Array.isArray(input.redactions.applied)) for (const r of input.redactions.applied) if (typeof r === 'string' && r.length <= 64) tracker.rules.add(r);
   }
-  const createdAt = input.createdAt && ISO.test(input.createdAt) && !Number.isNaN(Date.parse(input.createdAt))
-    ? new Date(Date.parse(input.createdAt)).toISOString()
-    : new Date().toISOString();
+  const createdAt = isoTime(input.createdAt) ?? new Date().toISOString();
   const title = cleanText(input.title ?? '', REPORT_LIMITS.titleChars, { redact, tracker }).trim();
   const summary = cleanText(input.summary ?? '', REPORT_LIMITS.summaryChars, { redact, tracker }).trim();
   const notes = cleanText(input.notes ?? '', REPORT_LIMITS.notesChars, { redact, tracker }).trim();
 
-  const detailsIn = plain(input.details) ? input.details : {};
+  const detailsIn = isPlainObject(input.details) ? input.details : {};
   const details = {};
   for (const field of ['stepsToReproduce', 'expected', 'actual', 'useCase', 'acceptanceCriteria']) {
     const val = cleanText(detailsIn[field] ?? '', REPORT_LIMITS.detailChars, { redact, tracker }).trim();
     if (val) details[field] = val;
   }
 
-  const appIn = plain(input.app) ? input.app : {};
+  const appIn = isPlainObject(input.app) ? input.app : {};
   const app = {};
   if (typeof appIn.slug === 'string' && SLUG.test(appIn.slug)) app.slug = appIn.slug;
   if (typeof appIn.name === 'string' && appIn.name.trim()) app.name = appIn.name.trim().slice(0, 120);
@@ -202,7 +191,7 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   const deployment = sanitizeUrl(appIn.deployment);
   if (deployment) app.deployment = deployment;
 
-  const envIn = plain(input.environment) ? input.environment : {};
+  const envIn = isPlainObject(input.environment) ? input.environment : {};
   const environment = {};
   for (const [k, limit] of [['userAgent', 512], ['platform', 120], ['language', 64], ['timezone', 80], ['colorScheme', 16], ['serviceWorker', 32]]) {
     if (typeof envIn[k] === 'string' && envIn[k].trim()) environment[k] = envIn[k].trim().slice(0, limit);
@@ -210,30 +199,30 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   for (const k of ['online', 'standalone', 'offlineReady']) {
     if (typeof envIn[k] === 'boolean') environment[k] = envIn[k];
   }
-  if (plain(envIn.viewport)) {
+  if (isPlainObject(envIn.viewport)) {
     const vp = {};
     for (const k of ['width', 'height']) if (Number.isInteger(envIn.viewport[k]) && envIn.viewport[k] >= 0 && envIn.viewport[k] <= 32768) vp[k] = envIn.viewport[k];
     if (typeof envIn.viewport.dpr === 'number' && Number.isFinite(envIn.viewport.dpr) && envIn.viewport.dpr > 0 && envIn.viewport.dpr <= 16) vp.dpr = Math.round(envIn.viewport.dpr * 100) / 100;
     if (Object.keys(vp).length) environment.viewport = vp;
   }
-  if (plain(envIn.screen)) {
+  if (isPlainObject(envIn.screen)) {
     const scr = {};
     for (const k of ['width', 'height']) if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= 32768) scr[k] = envIn.screen[k];
     if (Object.keys(scr).length) environment.screen = scr;
   }
   if (Number.isInteger(envIn.hardwareConcurrency) && envIn.hardwareConcurrency > 0 && envIn.hardwareConcurrency <= 256) environment.hardwareConcurrency = envIn.hardwareConcurrency;
   if (typeof envIn.deviceMemory === 'number' && Number.isFinite(envIn.deviceMemory) && envIn.deviceMemory > 0 && envIn.deviceMemory <= 1024) environment.deviceMemory = Math.round(envIn.deviceMemory * 100) / 100;
-  if (plain(envIn.storage)) {
+  if (isPlainObject(envIn.storage)) {
     const st = {};
     for (const k of ['usage', 'quota']) if (Number.isSafeInteger(envIn.storage[k]) && envIn.storage[k] >= 0) st[k] = envIn.storage[k];
     if (Object.keys(st).length) environment.storage = st;
   }
-  if (plain(envIn.memory)) {
+  if (isPlainObject(envIn.memory)) {
     const mem = {};
     for (const k of ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit']) if (Number.isSafeInteger(envIn.memory[k]) && envIn.memory[k] >= 0) mem[k] = envIn.memory[k];
     if (Object.keys(mem).length) environment.memory = mem;
   }
-  if (plain(envIn.performance)) {
+  if (isPlainObject(envIn.performance)) {
     const perf = {};
     for (const k of ['uptimeMs', 'domContentLoadedMs', 'loadMs']) if (Number.isSafeInteger(envIn.performance[k]) && envIn.performance[k] >= 0 && envIn.performance[k] <= 86400000 * 365) perf[k] = envIn.performance[k];
     if (typeof envIn.performance.navigationType === 'string' && envIn.performance.navigationType.trim()) perf.navigationType = envIn.performance.navigationType.trim().slice(0, 32);
@@ -241,7 +230,7 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   }
 
   let documentBlock = { included: false };
-  if (plain(input.document) && input.document.included) {
+  if (isPlainObject(input.document) && input.document.included) {
     documentBlock = { included: true };
     if (typeof input.document.cid === 'string' && isCID(input.document.cid)) documentBlock.cid = input.document.cid;
     if (typeof input.document.envelope === 'string') {
@@ -258,11 +247,11 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   const logsIn = Array.isArray(input.logs) ? input.logs : [];
   const logs = [];
   for (const item of logsIn.slice(-REPORT_LIMITS.logs)) {
-    if (!plain(item)) continue;
+    if (!isPlainObject(item)) continue;
     const level = REPORT_LOG_LEVELS.includes(item.level) ? item.level : 'log';
     const message = cleanText(item.message ?? '', REPORT_LIMITS.logMessageChars, { redact, tracker });
     const entry = {
-      at: item.at && ISO.test(item.at) && !Number.isNaN(Date.parse(item.at)) ? new Date(Date.parse(item.at)).toISOString() : createdAt,
+      at: isoTime(item.at) ?? createdAt,
       level,
       message,
     };
@@ -282,7 +271,7 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   const qaIn = Array.isArray(input.qa) ? input.qa : [];
   const qa = [];
   for (const pair of qaIn.slice(0, REPORT_LIMITS.qa)) {
-    if (!plain(pair)) continue;
+    if (!isPlainObject(pair)) continue;
     const question = cleanText(pair.question ?? '', REPORT_LIMITS.qaChars, { redact, tracker }).trim();
     const answer = cleanText(pair.answer ?? '', REPORT_LIMITS.qaChars, { redact, tracker }).trim();
     if (question && answer) qa.push({ question, answer });
@@ -322,7 +311,7 @@ export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } =
   catch { throw new ReportError('too-large', `Report bundles can be at most ${maxBytes} bytes.`); }
   let value;
   try { value = JSON.parse(payload); } catch { throw invalid('it is not JSON.'); }
-  if (!plain(value)) throw invalid('root must be an object.');
+  if (!isPlainObject(value)) throw invalid('root must be an object.');
   if (value.format !== REPORT_FORMAT) throw new ReportError('invalid', 'This is not a Fragment Kit report bundle.');
   if (value.version !== REPORT_VERSION) throw new ReportError('invalid', 'This report bundle uses an unsupported version.');
   checkOnly(

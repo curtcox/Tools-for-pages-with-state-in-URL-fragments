@@ -1,4 +1,4 @@
-import { showFailure } from '../../feedback/on-error.js';
+import { showFailure } from '../../ui/on-error.js';
 import { element } from '../../ui/dialog.js';
 
 export const money = value => `$${Number(value).toFixed(value > 0 && value < 0.01 ? 6 : 2)}`;

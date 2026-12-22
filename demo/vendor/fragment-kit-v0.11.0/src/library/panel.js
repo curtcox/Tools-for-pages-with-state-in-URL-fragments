@@ -1,4 +1,4 @@
-import { showFailure } from '../feedback/on-error.js';
+import { showFailure } from '../ui/on-error.js';
 import { element, createDialog, download } from '../ui/dialog.js';
 import { bounded, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';

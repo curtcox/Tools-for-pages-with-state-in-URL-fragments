@@ -1,27 +1,13 @@
 import { bounded, bytes as toBytes, MAX_BYTES } from '../core/bytes.js';
 import { normalizeReport, reportSizeBreakdown, REPORT_LIMITS } from './schema.js';
+import { checkFields, object } from '../core/validate.js';
 
 export const FEEDBACK_ANALYZE_PROMPT_VERSION = 'fragment-kit-feedback-analyze-v1';
 export const FEEDBACK_OPTIMIZE_PROMPT_VERSION = 'fragment-kit-feedback-optimize-v1';
 const MAX_DOC_EXCERPT = 12 * 1024;
 const MAX_PROMPT_LOGS = 150;
 
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-
-function assertObject(value, label) {
-  if (!plain(value)) throw new Error(`Expected ${label} to be an object.`);
-  return value;
-}
-
-function assertKeys(value, allowed, label) {
-  assertObject(value, label);
-  for (const key of Object.keys(value)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype' || !allowed.includes(key)) {
-      throw new Error(`Unknown ${label} field: ${key}.`);
-    }
-  }
-  return value;
-}
+const assertKeys = (value, allowed, label) => checkFields(value, { allowed }, label, detail => { throw new Error(`${detail}.`); });
 
 function byteLimit(value, fallback = MAX_BYTES) {
   return Number.isSafeInteger(value) && value > 0 && value <= MAX_BYTES ? value : fallback;
@@ -396,7 +382,7 @@ export function createPasteFeedbackAssistant({ config, type } = {}) {
   }
 
   function reviewAnalysis(session, replyText) {
-    assertObject(session, 'analysis session');
+    object(session, 'analysis session');
     if (pendingSession && pendingSession.session.inputHash !== session.inputHash) {
       throw new Error('This AI session was superseded or cancelled. Prepare the prompt again.');
     }
@@ -410,7 +396,7 @@ export function createPasteFeedbackAssistant({ config, type } = {}) {
   }
 
   function reviewOptimization(session, replyText) {
-    assertObject(session, 'optimization session');
+    object(session, 'optimization session');
     if (pendingSession && pendingSession.session.inputHash !== session.inputHash) {
       throw new Error('This AI session was superseded or cancelled. Prepare the prompt again.');
     }

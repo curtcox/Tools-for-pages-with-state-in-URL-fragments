@@ -1,13 +1,14 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
+import { clipText, createServiceCalls, invalidInput } from './service.js';
 import { costOf, usd } from './transport.js';
 import { SERVICES } from './config.js';
+import { HEADER_NAME, ID, checkFields, isInteger, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'cronly';
 const NAME = /^[a-z0-9-]{1,64}$/;
 // Manual ids are `<account>:<job>:manual:<crd_…>:<key>`; webhook ids add `:se:<id>` or `:gh:<delivery>`.
 const RUN_ID = /^[A-Za-z0-9_.:-]{1,512}$/;
-const TRIGGER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ONCE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 /** One-time runs' states (cronly docs/one-shot-runs.md). `dispatched` means handed to a run, not that it succeeded. */
 export const ONCE_STATES = Object.freeze(['scheduled', 'dispatching', 'dispatched', 'cancelled', 'refused', 'needs_attention']);
@@ -18,23 +19,15 @@ export const RUN_STATUSES = Object.freeze(['queued', 'running', 'success', 'fail
 const STATUS_TEXT = /^[a-z_]{1,32}$/;
 const FORBIDDEN_HEADERS = ['host', 'connection', 'upgrade', 'content-length', 'transfer-encoding'];
 const DBA_TEMPLATE = /^\{\{dba\.(?:hashbin\.org|subetha\.us|devicebasedauth\.org)\}\}$/;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const bad = what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service: SERVICE }); };
-export const text = (value, max) => typeof value === 'string' ? (value.length > max ? value.slice(0, max) + '…' : value) : null;
-const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
-function only(value, keys, what) { if (!plain(value) || Object.keys(value).some(k => !keys.includes(k))) bad(what); return value; }
+const bad = invalidInput(SERVICE);
+const only = (value, allowed, what) => checkFields(value, { allowed }, what, () => bad(what));
 /** cronly money is integer micro-dollars; the kit API speaks USD with at most six decimals. */
 const micros = (value, what) => { const n = Math.round(value * 1e6); if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(n) || Math.abs(value * 1e6 - n) > 1e-6) bad(what); return n; };
 
 export function createCronly({ transport, paid, config }) {
   const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '--', full: NAME });
-  const can = action => { if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for cronly ${action} access.`, { service: SERVICE }); };
+  const { can, call } = createServiceCalls({ service: SERVICE, config, transport, paid });
   const job = name => encodeURIComponent(names.qualify(name).full);
-  /** Reads are metered; their cost (even on failure) is recorded in the ledger. */
-  async function call(request) {
-    try { const result = await transport.send({ service: SERVICE, ...request }); paid.record(costOf(result.headers, result.json)); return result.json ?? {}; }
-    catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
-  }
 
   function definition(value) {
     only(value, ['action', 'cron', 'timezone', 'overlap', 'missed', 'retries', 'enabled', 'budget'], 'job definition');
@@ -44,16 +37,16 @@ export function createCronly({ transport, paid, config }) {
     if (value.timezone !== undefined) { if (typeof value.timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(value.timezone)) bad('timezone'); result.timezone = value.timezone; }
     if (value.overlap !== undefined) { if (!['skip', 'allow'].includes(value.overlap)) bad('overlap'); result.overlap = value.overlap; }
     if (value.missed !== undefined) { if (!['skip', 'run_once'].includes(value.missed)) bad('missed'); result.missed = value.missed; }
-    if (value.retries !== undefined) { if (!integer(value.retries, 0, 3)) bad('retries'); result.retries = value.retries; }
+    if (value.retries !== undefined) { if (!isInteger(value.retries, 0, 3)) bad('retries'); result.retries = value.retries; }
     if (value.enabled !== undefined) { if (typeof value.enabled !== 'boolean') bad('enabled'); result.enabled = value.enabled; }
     if (value.budget !== undefined) { only(value.budget, ['day', 'month'], 'job budget'); result.budget = Object.fromEntries(Object.entries(value.budget).map(([window, usd]) => [window, micros(usd, 'job budget')])); }
     return result;
   }
   function headers(value) {
     if (value === undefined) return;
-    if (!plain(value) || Object.keys(value).length > 32) bad('action headers');
+    if (!isPlainObject(value) || Object.keys(value).length > 32) bad('action headers');
     for (const [k, v] of Object.entries(value)) {
-      if (!/^[A-Za-z0-9-]{1,64}$/.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > 2048 || /[\r\n]/.test(v)) bad('action headers');
+      if (!HEADER_NAME.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > 2048 || /[\r\n]/.test(v)) bad('action headers');
       // `{{dba.<site>}}` makes cronly attach the job's own devicebasedauth.org proof; it is only valid as the whole Authorization value.
       if (v.includes('{{dba.') && !(k.toLowerCase() === 'authorization' && DBA_TEMPLATE.test(v))) bad('action headers');
     }
@@ -68,47 +61,47 @@ export function createCronly({ transport, paid, config }) {
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) bad('action method');
     headers(value.headers);
     if (value.body !== undefined && (typeof value.body !== 'string' || value.body.length > 32768 || (value.body.length && ['GET', 'HEAD'].includes(method)))) bad('action body');
-    if (value.timeout_seconds !== undefined && !integer(value.timeout_seconds, 1, 30)) bad('action timeout');
+    if (value.timeout_seconds !== undefined && !isInteger(value.timeout_seconds, 1, 30)) bad('action timeout');
     if (value.follow_redirects !== undefined && typeof value.follow_redirects !== 'boolean') bad('follow_redirects');
-    if (value.success_status !== undefined && (!Array.isArray(value.success_status) || !value.success_status.length || value.success_status.length > 10 || value.success_status.some(r => !Array.isArray(r) || r.length !== 2 || !r.every(n => integer(n, 100, 599)) || r[0] > r[1]))) bad('success_status');
+    if (value.success_status !== undefined && (!Array.isArray(value.success_status) || !value.success_status.length || value.success_status.length > 10 || value.success_status.some(r => !Array.isArray(r) || r.length !== 2 || !r.every(n => isInteger(n, 100, 599)) || r[0] > r[1]))) bad('success_status');
     if (!names.whole && /\{\{\s*(?:var|secret)\./.test(JSON.stringify(value))) bad('action (variables and secrets need a whole-account grant)');
     return { type: 'http', ...structuredClone(value) };
   }
   function input(value = {}) {
-    if (!plain(value) || Object.keys(value).length > 32) bad('run input');
-    for (const [k, v] of Object.entries(value)) if (!/^[a-zA-Z0-9_-]{1,64}$/.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? 8192 : 2048)) bad('run input');
+    if (!isPlainObject(value) || Object.keys(value).length > 32) bad('run input');
+    for (const [k, v] of Object.entries(value)) if (!ID.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? 8192 : 2048)) bad('run input');
     if (new TextEncoder().encode(JSON.stringify({ input: value })).length > 8192) bad('run input');
     return { ...value };
   }
   function jobView(name, value, runtime) {
-    const parsed = names.parse(name); if (!parsed || !plain(value)) return null;
+    const parsed = names.parse(name); if (!parsed || !isPlainObject(value)) return null;
     const actionName = names.parse(value.action);
-    const budget = plain(value.budget) ? Object.fromEntries(['day', 'month'].filter(w => usd(value.budget[w]) !== null).map(w => [w, usd(value.budget[w])])) : {};
-    const state = plain(runtime) ? Object.freeze({ nextFire: text(typeof runtime.next_fire === 'number' ? String(runtime.next_fire) : runtime.next_fire, 64), paused: STATUS_TEXT.test(runtime.paused ?? '') ? runtime.paused : null, lastOutcome: text(runtime.last_outcome, 32) }) : null;
-    return Object.freeze({ name: parsed.name, fullName: parsed.full, action: actionName?.name ?? null, cron: text(value.cron, 256), timezone: text(value.timezone, 64) ?? 'UTC',
-      enabled: value.enabled !== false, overlap: text(value.overlap, 16) ?? 'skip', missed: text(value.missed, 16) ?? 'skip', retries: integer(value.retries, 0, 3) ? value.retries : 0,
+    const budget = isPlainObject(value.budget) ? Object.fromEntries(['day', 'month'].filter(w => usd(value.budget[w]) !== null).map(w => [w, usd(value.budget[w])])) : {};
+    const state = isPlainObject(runtime) ? Object.freeze({ nextFire: clipText(typeof runtime.next_fire === 'number' ? String(runtime.next_fire) : runtime.next_fire, 64), paused: STATUS_TEXT.test(runtime.paused ?? '') ? runtime.paused : null, lastOutcome: clipText(runtime.last_outcome, 32) }) : null;
+    return Object.freeze({ name: parsed.name, fullName: parsed.full, action: actionName?.name ?? null, cron: clipText(value.cron, 256), timezone: clipText(value.timezone, 64) ?? 'UTC',
+      enabled: value.enabled !== false, overlap: clipText(value.overlap, 16) ?? 'skip', missed: clipText(value.missed, 16) ?? 'skip', retries: isInteger(value.retries, 0, 3) ? value.retries : 0,
       budget: Object.freeze(budget), maxRunCost: usd(value.max_run_microdollars), runtime: state });
   }
   /** The editor needs the whole definition back, so a save never silently resets policies or resumes a paused job. */
   const editable = view => ({ action: view.action, cron: view.cron, timezone: view.timezone, overlap: view.overlap, missed: view.missed, retries: view.retries, enabled: view.enabled, ...(Object.keys(view.budget).length ? { budget: { ...view.budget } } : {}) });
   const time = v => Number.isFinite(v) || (typeof v === 'string' && v.length <= 40) ? v : null;
   function runView(run) {
-    if (!plain(run) || typeof run.id !== 'string' || !RUN_ID.test(run.id)) return null;
+    if (!isPlainObject(run) || typeof run.id !== 'string' || !RUN_ID.test(run.id)) return null;
     const jobName = names.parse(run.job); if (!jobName) return null;
-    return Object.freeze({ id: run.id, job: jobName.name, status: STATUS_TEXT.test(run.status ?? '') ? run.status : 'unknown', trigger: text(run.trigger, 32), createdAt: time(run.created_at), scheduledAt: time(run.scheduled_at),
-      finishedAt: time(run.finished_at), cost: usd(run.cost_microdollars), httpStatus: integer(run.http_status, 100, 599) ? run.http_status : null, reason: text(run.reason, 512) });
+    return Object.freeze({ id: run.id, job: jobName.name, status: STATUS_TEXT.test(run.status ?? '') ? run.status : 'unknown', trigger: clipText(run.trigger, 32), createdAt: time(run.created_at), scheduledAt: time(run.scheduled_at),
+      finishedAt: time(run.finished_at), cost: usd(run.cost_microdollars), httpStatus: isInteger(run.http_status, 100, 599) ? run.http_status : null, reason: clipText(run.reason, 512) });
   }
   /** cronly's documented `result` shape. Output is untrusted text: bounded here, rendered with textContent, never run or navigated to. */
   function resultView(result) {
     const view = runView(result); if (!view) return null;
-    const output = plain(result.output) ? result.output : null;
-    return Object.freeze({ ...view, durationMs: integer(result.duration_ms, 0, 1e9) ? result.duration_ms : null, error: text(result.error, 512),
-      outputType: output && STATUS_TEXT.test(output.type ?? '') ? output.type : null, output: text(output?.text, 64 * 1024) ?? '', contentType: text(output?.content_type, 256),
-      truncated: output?.truncated === true, console: text(output?.console, 64 * 1024) ?? '' });
+    const output = isPlainObject(result.output) ? result.output : null;
+    return Object.freeze({ ...view, durationMs: isInteger(result.duration_ms, 0, 1e9) ? result.duration_ms : null, error: clipText(result.error, 512),
+      outputType: output && STATUS_TEXT.test(output.type ?? '') ? output.type : null, output: clipText(output?.text, 64 * 1024) ?? '', contentType: clipText(output?.content_type, 256),
+      truncated: output?.truncated === true, console: clipText(output?.console, 64 * 1024) ?? '' });
   }
   function triggerView(value) {
-    if (!plain(value) || typeof value.id !== 'string' || !TRIGGER_ID.test(value.id)) return null;
-    return Object.freeze({ id: value.id, rate: integer(value.rate_per_minute, 1, 60) ? value.rate_per_minute : null, revoked: value.revoked === true, verify: ['github', 'subetha'].includes(value.verify) ? value.verify : null });
+    if (!isPlainObject(value) || typeof value.id !== 'string' || !ID.test(value.id)) return null;
+    return Object.freeze({ id: value.id, rate: isInteger(value.rate_per_minute, 1, 60) ? value.rate_per_minute : null, revoked: value.revoked === true, verify: ['github', 'subetha'].includes(value.verify) ? value.verify : null });
   }
   // A one-time run is applied with the definition hash and execution price its quote reviewed.
   const reviews = new Map();
@@ -134,9 +127,9 @@ export function createCronly({ transport, paid, config }) {
   function onceValue(value) { only(value, ['at', 'input'], 'one-time run'); return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) }; }
   const onceId = id => { if (typeof id !== 'string' || !ONCE_ID.test(id)) bad('one-time run id'); return id; };
   function onceView(row) {
-    if (!plain(row) || typeof row.id !== 'string' || !ONCE_ID.test(row.id)) return null;
+    if (!isPlainObject(row) || typeof row.id !== 'string' || !ONCE_ID.test(row.id)) return null;
     return Object.freeze({ id: row.id, at: time(row.at), state: ONCE_STATES.includes(row.state) ? row.state : 'unknown', runId: typeof row.run_id === 'string' && RUN_ID.test(row.run_id) ? row.run_id : null,
-      createdAt: time(row.created_at), finishedAt: time(row.finished_at), reason: text(row.reason, 512), executionLimit: usd(row.execution_limit_microdollars) });
+      createdAt: time(row.created_at), finishedAt: time(row.finished_at), reason: clipText(row.reason, 512), executionLimit: usd(row.execution_limit_microdollars) });
   }
   async function change(operation, args, { confirmedCost, pending } = {}, request) {
     const reservation = paid.reserve(operation, args, confirmedCost, { pending });
@@ -160,12 +153,12 @@ export function createCronly({ transport, paid, config }) {
     'cronly.triggers.create': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/triggers`, body: triggerOptions(value) }),
     'cronly.once.schedule': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/once`, body: onceValue(value) }),
     'cronly.once.cancel': (name, id) => ({ method: 'DELETE', path: `/api/jobs/${job(name)}/once/${onceId(id)}` }),
-    'cronly.triggers.revoke': (name, id) => { if (typeof id !== 'string' || !TRIGGER_ID.test(id)) bad('trigger id'); return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` }; },
+    'cronly.triggers.revoke': (name, id) => { if (typeof id !== 'string' || !ID.test(id)) bad('trigger id'); return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` }; },
   };
   function triggerOptions(value = {}) {
     only(value, ['rate', 'verify'], 'trigger');
     const rate = value.rate ?? 10;
-    if (!integer(rate, 1, 60)) bad('trigger rate');
+    if (!isInteger(rate, 1, 60)) bad('trigger rate');
     if (value.verify !== undefined && !['github', 'subetha'].includes(value.verify)) bad('trigger verification');
     return { rate_per_minute: rate, ...(value.verify ? { verify: { [value.verify]: true } } : {}) };
   }
@@ -191,7 +184,7 @@ export function createCronly({ transport, paid, config }) {
         for (const namespace of names.namespaces) {
           const json = await call({ path: '/api/jobs', query: names.whole ? {} : { prefix: namespace + '--' }, signal });
           if (!Array.isArray(json.items) || json.items.length > 1000) throw new ServiceError('invalid_response', 'cronly sent an invalid job list.', { service: SERVICE });
-          for (const entry of json.items) { const view = plain(entry) && jobView(entry.name, entry.value, entry.runtime); if (view) items.push(view); }
+          for (const entry of json.items) { const view = isPlainObject(entry) && jobView(entry.name, entry.value, entry.runtime); if (view) items.push(view); }
         }
         return items;
       },
@@ -204,10 +197,10 @@ export function createCronly({ transport, paid, config }) {
       async get(name, { signal } = {}) {
         can('read'); const json = await call({ path: `/api/actions/${job(name)}`, signal });
         const parsed = names.parse(json.name), value = json.value;
-        if (!parsed || !plain(value)) throw new ServiceError('invalid_response', 'cronly sent an invalid action.', { service: SERVICE });
+        if (!parsed || !isPlainObject(value)) throw new ServiceError('invalid_response', 'cronly sent an invalid action.', { service: SERVICE });
         const type = STATUS_TEXT.test(value.type ?? 'http') ? value.type ?? 'http' : 'unknown';
         if (type !== 'http') return Object.freeze({ name: parsed.name, type });
-        return Object.freeze({ name: parsed.name, type, method: text(value.method, 8) ?? 'GET', url: text(value.url, 8192) ?? '', body: text(value.body, 32768) ?? '', timeoutSeconds: integer(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
+        return Object.freeze({ name: parsed.name, type, method: clipText(value.method, 8) ?? 'GET', url: clipText(value.url, 8192) ?? '', body: clipText(value.body, 32768) ?? '', timeoutSeconds: isInteger(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
       },
     }),
     run: paid.gated(async (name, value = {}, options = {}) => {
@@ -255,7 +248,7 @@ export function createCronly({ transport, paid, config }) {
         const json = await change('cronly.triggers.create', args, options, prepare('cronly.triggers.create', args));
         const view = triggerView({ id: json.id, rate_per_minute: triggerOptions(value).rate_per_minute });
         let url = null; try { const parsed = new URL(json.url); if (parsed.origin === (config.origin ?? SERVICES.cronly.origin) && parsed.pathname.startsWith('/hook/')) url = parsed.href; } catch {}
-        const secret = text(json.github_secret ?? json.subetha_secret, 256);
+        const secret = clipText(json.github_secret ?? json.subetha_secret, 256);
         return Object.freeze({ id: view?.id ?? null, rate: view?.rate ?? null, verify: value.verify ?? null, url, ...(secret ? { secret } : {}) });
       }),
       revoke: paidCall('cronly.triggers.revoke'),
@@ -295,7 +288,7 @@ export function createCronly({ transport, paid, config }) {
     async explainCron(cron, { timezone, signal } = {}) {
       if (typeof cron !== 'string' || !cron.trim() || cron.length > 256) bad('cron expression');
       const json = await call({ method: 'POST', path: '/api/cron/explain', body: { cron, ...(timezone ? { timezone } : {}) }, signal });
-      return Object.freeze({ explanation: text(json.explanation, 1024) ?? '', nextFires: Array.isArray(json.next_fires) ? json.next_fires.slice(0, 10).map(v => text(String(v), 64)) : [] });
+      return Object.freeze({ explanation: clipText(json.explanation, 1024) ?? '', nextFires: Array.isArray(json.next_fires) ? json.next_fires.slice(0, 10).map(v => clipText(String(v), 64)) : [] });
     },
   });
 }

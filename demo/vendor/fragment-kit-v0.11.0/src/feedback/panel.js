@@ -1,4 +1,5 @@
 import { createDialog, element, download } from '../ui/dialog.js';
+import { describeError } from '../ui/on-error.js';
 import { createDocuments } from '../core/envelope.js';
 import { isCID } from '../core/cid.js';
 import {
@@ -7,6 +8,7 @@ import {
   ensureRuntimeCollector,
   registerCollector,
   registerFeedbackPanel,
+  setFeedbackPanelFactory,
   unregisterFeedbackPanel,
 } from '../core/runtime-context.js';
 import { REPORT_LIMITS, redactSensitive, normalizeReport, serializeReport, reportSizeBreakdown } from './schema.js';
@@ -18,7 +20,6 @@ import {
   quoteSubethaReport, sendSubethaReport, shareReport, copyReportJson, copyReportMarkdown,
   copyReportRich, openGitHubGist, submitReportWebhook,
 } from './export.js';
-import { describeError } from './on-error.js';
 import { createQrSequencePlayer } from './qr-player.js';
 import { createReportViewer } from './viewer.js';
 
@@ -126,8 +127,6 @@ export function createFeedbackPanel({
   let screenshots = [];
   let customLogs = null; // When AI prunes logs, holds the pruned subset until user refreshes/resets.
   let qaItems = [];
-  let aiAnalysis = null;
-  let aiProposal = null;
   let preAiUndo = null;
   let aiSession = null;
   let aiModels = [];
@@ -635,7 +634,6 @@ export function createFeedbackPanel({
   }
 
   function renderAnalysis(analysis) {
-    aiAnalysis = analysis;
     aiQaArea.replaceChildren();
     const card = element('div', null, { className: 'fk-entry' }, doc);
     card.append(element('strong', analysis.completeness === 'ready' ? 'AI check: looks ready to export' : 'AI check: additional details would help', {}, doc));
@@ -660,7 +658,6 @@ export function createFeedbackPanel({
   }
 
   function renderProposal(result) {
-    aiProposal = result;
     aiProposalArea.replaceChildren();
     const { proposal, stats } = result;
     const card = element('div', null, { className: 'fk-entry' }, doc);
@@ -702,7 +699,6 @@ export function createFeedbackPanel({
       customLogs = updated.logs.map(l => ({ ...l }));
       screenshots = updated.screenshots.map(s => ({ ...s }));
       qaItems = (updated.qa ?? []).map(p => ({ ...p }));
-      aiProposal = null;
       aiProposalArea.replaceChildren();
       aiQaArea.replaceChildren();
       aiUndoBtn.hidden = false;
@@ -710,7 +706,7 @@ export function createFeedbackPanel({
       changed();
       aiStatus.textContent = 'AI suggestions applied. You can undo or edit before saving.';
     };
-    dismissBtn.onclick = () => { aiProposal = null; aiProposalArea.replaceChildren(); aiStatus.textContent = 'AI proposal dismissed.'; };
+    dismissBtn.onclick = () => { aiProposalArea.replaceChildren(); aiStatus.textContent = 'AI proposal dismissed.'; };
     actions.append(applyBtn, dismissBtn);
     card.append(actions);
     aiProposalArea.append(card);
@@ -1039,7 +1035,7 @@ export function createFeedbackPanel({
 
   let filledTitle = '', filledActual = '', errorAt = null;
   /**
-   * Opens the form filled in with an error (src/feedback/on-error.js). Words the reader typed stay.
+   * Opens the form filled in with an error (src/ui/on-error.js). Words the reader typed stay.
    * The document is left out unless they tick it: an error rarely needs it, and reports may be public.
    */
   function reportError(error, { doing = '', at = new Date().toISOString() } = {}) {
@@ -1129,3 +1125,6 @@ export function createFeedbackPanel({
 
   return api;
 }
+
+// The app shell opens this panel from its menu unless the app makes its own.
+setFeedbackPanelFactory(createFeedbackPanel);

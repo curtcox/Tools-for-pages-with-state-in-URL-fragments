@@ -22,6 +22,8 @@
 //     liability, whether in an action of contract, tort or otherwise, arising from,
 //     out of or in connection with the Software or the use or other dealings in the
 //     Software.
+import { isLoopback } from '../core/validate.js';
+
 const encodeQr = (() => {
   // Indexed by error correction level (low, medium, quartile, high), then version; index 0 is unused
   const ECC_CODEWORDS_PER_BLOCK = [
@@ -330,7 +332,7 @@ function qrSvg(qr) {
 function qrNotes(url, qr) {
   const notes = [];
   const parsed = new URL(url);
-  if (parsed.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) notes.push('This link points to this computer. Save to HashBin on the published site to share with a phone.');
+  if (parsed.protocol === 'file:' || isLoopback(parsed.hostname)) notes.push('This link points to this computer. Save to HashBin on the published site to share with a phone.');
   if (!qr) notes.push('This URL is too long for a QR code. Save to HashBin for a short link.');
   else if (qr.version > 20) notes.push('This QR code is dense and may be hard to scan. Save to HashBin for a short link.');
   return notes.join(' ');

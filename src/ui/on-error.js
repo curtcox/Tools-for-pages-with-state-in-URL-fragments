@@ -1,5 +1,5 @@
 import { activeFeedbackPanel, getRuntimeContext } from '../core/runtime-context.js';
-import { element } from '../ui/dialog.js';
+import { element } from './dialog.js';
 
 // Answers the reader can act on alone. Everything else may be a defect, so it can be reported.
 // The codes are ServiceError's, LibraryError's and the publish SDK's.

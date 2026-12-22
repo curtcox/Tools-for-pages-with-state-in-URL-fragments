@@ -1,4 +1,4 @@
-import { showFailure } from '../../feedback/on-error.js';
+import { showFailure } from '../../ui/on-error.js';
 import { createDialog, element } from '../../ui/dialog.js';
 import { prepareOpenRouterSignIn } from '../connections/oauth.js';
 export function createAiSettings({ ai, container, onChange = () => {}, document = globalThis.document }) {

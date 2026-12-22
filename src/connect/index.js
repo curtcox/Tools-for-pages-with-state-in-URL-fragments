@@ -11,7 +11,8 @@ import { createHashbin } from './hashbin.js';
 import { createBalances } from './balance.js';
 import { createPending } from './gated.js';
 import { createNotjustme } from './notjustme.js';
-import { createBudget } from '../ai/budget.js';
+import { createBudget } from '../core/budget.js';
+import { isPlainObject } from '../core/validate.js';
 import { createStorage } from '../core/storage.js';
 import { registerServices } from '../core/runtime-context.js';
 
@@ -98,7 +99,6 @@ export async function createServices({ config, type, href, budget: suppliedBudge
     ...(subetha ? { 'subetha.send': [subetha.send, 2] } : {}),
     ...(hashbin ? { 'hashbin.publish': [hashbin.publish, 1], 'hashbin.aliases.create': [hashbin.aliases.create, 2] } : {}),
   };
-  const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
   const pendingApi = pending ? Object.freeze({
     list: () => pending.list(),
     get: id => pending.get(id),
@@ -115,7 +115,7 @@ export async function createServices({ config, type, href, budget: suppliedBudge
       if (!item) return Promise.reject(new ServiceError('not_found', 'There is no such waiting request.'));
       const entry = resumable[item.operation];
       if (!entry) return Promise.reject(new ServiceError('unavailable', 'This app cannot resume that request.'));
-      const [method, arity] = entry, options = plainObject(args[arity]) ? args[arity] : {};
+      const [method, arity] = entry, options = isPlainObject(args[arity]) ? args[arity] : {};
       const { confirmedCost: _ignored, ...rest } = options;
       return method(...Array.from({ length: arity }, (_, i) => args[i]), { ...rest, pending: id });
     },

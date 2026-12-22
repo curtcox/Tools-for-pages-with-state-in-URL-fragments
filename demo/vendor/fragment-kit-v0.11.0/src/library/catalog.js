@@ -2,21 +2,17 @@ import { bounded, text as decodeText } from '../core/bytes.js';
 import { isCID } from '../core/cid.js';
 import { LibraryError } from './backends.js';
 import { cleanName, cleanDescription, nameKey } from './names.js';
+import { ID, SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
 
 export const CATALOG_FORMAT = 'fragment-kit-library';
 export const CATALOG_MODES = Object.freeze(['self-contained', 'compact', 'references']);
 export const CATALOG_LIMITS = Object.freeze({ entries: 1000, revisions: 10000 });
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/, ID = /^[\w-]{1,64}$/;
 const invalid = message => new LibraryError('invalid', `This library export is invalid: ${message}`);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
-function only(value, allowed, required, where) {
-  if (!plain(value)) throw invalid(`${where} must be an object.`);
-  for (const key of Object.keys(value)) if (!allowed.includes(key)) throw invalid(`${where} has an unknown field.`);
-  for (const key of required) if (!Object.hasOwn(value, key)) throw invalid(`${where} is missing ${key}.`);
-}
+const only = (value, allowed, required, where) => checkFields(value, { allowed, required }, where, detail => { throw invalid(`${detail}.`); });
 function time(value, where) {
-  if (typeof value !== 'string' || !ISO.test(value) || Number.isNaN(Date.parse(value))) throw invalid(`${where} has an invalid date.`);
-  return new Date(Date.parse(value)).toISOString();
+  const result = isoTime(value);
+  if (!result) throw invalid(`${where} has an invalid date.`);
+  return result;
 }
 function cleaned(clean, value, where) {
   try { return clean(value); } catch (error) { throw invalid(`${where}: ${error.message}`); }
@@ -32,10 +28,10 @@ export function parseCatalog(input, { type, maxBytes }) {
   if (value.version !== 1) throw new LibraryError('invalid', 'This library export uses an unsupported version.');
   only(value, ['format', 'version', 'type', 'app', 'exportedAt', 'mode', 'entries', 'blobs'], ['type', 'exportedAt', 'mode', 'entries', 'blobs'], 'The export');
   if (value.type !== type.type) throw new LibraryError('wrong-type', `This library export is for ${typeof value.type === 'string' ? value.type.slice(0, 40) : 'another app'}, not ${type.type}.`);
-  if (value.app !== undefined && (typeof value.app !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(value.app))) throw invalid('the app name is malformed.');
+  if (value.app !== undefined && (typeof value.app !== 'string' || !SLUG.test(value.app))) throw invalid('the app name is malformed.');
   if (!CATALOG_MODES.includes(value.mode)) throw invalid('the export mode is unknown.');
   if (!Array.isArray(value.entries) || value.entries.length > CATALOG_LIMITS.entries) throw invalid(`it must list at most ${CATALOG_LIMITS.entries} documents.`);
-  if (!plain(value.blobs)) throw invalid('contents must be an object.');
+  if (!isPlainObject(value.blobs)) throw invalid('contents must be an object.');
   const revisions = new Map(), blobs = new Map(), names = new Set();
   for (const [cid, text] of Object.entries(value.blobs)) {
     if (!isCID(cid) || typeof text !== 'string') throw invalid('contents are malformed.');

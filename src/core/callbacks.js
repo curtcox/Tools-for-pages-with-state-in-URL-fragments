@@ -4,9 +4,10 @@
 // Nothing here navigates by itself, and a result is data only.
 import { encode64, decode64, bytes, text } from './bytes.js';
 import { createStorage } from './storage.js';
+import { VERB, isObject, isPlainText, isSecureURL, nestsDeeper } from './validate.js';
 
 export const CALLBACK_LIMITS = Object.freeze({ returnUrl: 2048, encoded: 16384, json: 12288, depth: 16, message: 1000 });
-const STATE = /^[A-Za-z0-9_-]{22,64}$/, VERB = /^[a-z][a-z0-9-]{0,31}$/, ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const STATE = /^[A-Za-z0-9_-]{22,64}$/, ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const PARAMS = ['return', 'state', 'verb'];
 const DEFAULT_TTL = 60 * 60 * 1000;
 
@@ -15,14 +16,11 @@ export class CallbackError extends Error {
   constructor(code, message) { super(message); this.name = 'CallbackError'; this.code = code; }
 }
 const fail = (code, message) => { throw new CallbackError(code, message); };
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const loopback = host => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
-const plain = (value, max) => typeof value === 'string' && value.length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value);
 
 function checkOrigin(value, code) {
   let url; try { url = new URL(value); } catch { fail(code, 'Invalid callback origin.'); }
   if (typeof value !== 'string' || url.origin !== value) fail(code, 'A callback origin must be an exact origin.');
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback(url.hostname))) fail(code, 'A callback origin must use HTTPS.');
+  if (!isSecureURL(url)) fail(code, 'A callback origin must use HTTPS.');
   return value;
 }
 function checkReturn(value) {
@@ -34,17 +32,13 @@ function checkReturn(value) {
   if (url.href !== value) fail('return', 'The return URL is not in normalized form.');
   return url;
 }
-function checkDepth(value, level = 0) {
-  if (level > CALLBACK_LIMITS.depth) fail('depth', 'The callback payload nests too deeply.');
-  if (Array.isArray(value)) for (const item of value) checkDepth(item, level + 1);
-  else if (isObject(value)) for (const item of Object.values(value)) checkDepth(item, level + 1);
-}
+const checkDepth = value => { if (nestsDeeper(value, CALLBACK_LIMITS.depth)) fail('depth', 'The callback payload nests too deeply.'); };
 function checkResult(result) {
   if (!isObject(result) || Object.keys(result).length !== 1) fail('result', 'A callback result has exactly one of ok, cancelled or error.');
   if (Object.hasOwn(result, 'cancelled')) { if (result.cancelled !== true) fail('result', 'cancelled must be true.'); return; }
   if (Object.hasOwn(result, 'error')) {
     const error = result.error;
-    if (!isObject(error) || Object.keys(error).length !== 2 || !ERROR_CODE.test(error.code) || !plain(error.message, CALLBACK_LIMITS.message)) fail('result', 'Invalid callback error.');
+    if (!isObject(error) || Object.keys(error).length !== 2 || !ERROR_CODE.test(error.code) || !isPlainText(error.message, 0, CALLBACK_LIMITS.message)) fail('result', 'Invalid callback error.');
     return;
   }
   if (!Object.hasOwn(result, 'ok')) fail('result', 'A callback result has exactly one of ok, cancelled or error.');

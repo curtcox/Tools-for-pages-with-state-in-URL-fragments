@@ -1,10 +1,10 @@
 import { ServiceError } from './errors.js';
 import { costOf, usd } from './transport.js';
+import { isPlainObject } from '../core/validate.js';
 
 /** Each site's devicebasedauth.org account summary (`account:read`), the J8 common shape. */
 export const SUMMARY_PATHS = Object.freeze({ cronly: '/api/dba/summary', subetha: '/v1/dba/summary', hashbin: '/api/dba/summary' });
 const STATUS = ['active', 'frozen', 'paused'];
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /**
  * Balances. `lastKnown()` is free: sites report `X-Balance-Microdollars` on paid and metered replies and the
@@ -23,8 +23,8 @@ export function createBalances({ transport, paid, allowed, now = () => Date.now(
       catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
       const json = result.json;
       paid.record(costOf(result.headers, json));
-      if (!plain(json) || usd(json.balance_microdollars) === null) throw new ServiceError('invalid_response', `${service} sent an invalid account summary.`, { service });
-      const caps = plain(json.caps) ? json.caps : {};
+      if (!isPlainObject(json) || usd(json.balance_microdollars) === null) throw new ServiceError('invalid_response', `${service} sent an invalid account summary.`, { service });
+      const caps = isPlainObject(json.caps) ? json.caps : {};
       const summary = Object.freeze({ service, balance: usd(json.balance_microdollars), held: usd(json.held_microdollars) ?? 0, spentToday: usd(json.spent_today_microdollars), spentMonth: usd(json.spent_month_microdollars),
         caps: Object.freeze({ day: usd(caps.daily_microdollars), month: usd(caps.monthly_microdollars) }), status: STATUS.includes(json.status) ? json.status : 'unknown',
         asOf: typeof json.as_of === 'string' && json.as_of.length <= 40 ? json.as_of : null });

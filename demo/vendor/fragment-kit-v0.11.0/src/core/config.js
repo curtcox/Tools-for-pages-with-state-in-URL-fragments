@@ -2,6 +2,7 @@ import { MAX_BYTES } from './bytes.js';
 import { validateSelfHostedConfig } from './self-hosted.js';
 import { registerConfig } from './runtime-context.js';
 import { validateAppsConfig } from './apps.js';
+import { checkFields, isObject, isSecureURL } from './validate.js';
 
 export function safeURL(value, base) {
   const url = new URL(value, base);
@@ -116,7 +117,7 @@ export function validateFeedbackConfig(feedback) {
   if (feedback.webhookUrl !== undefined) {
     if (typeof feedback.webhookUrl !== 'string') throw new Error('Invalid feedback webhookUrl.');
     const url = safeURL(feedback.webhookUrl);
-    if (url.hash || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) throw new Error('Feedback webhookUrl must be HTTPS (or HTTP loopback for development) with no fragment.');
+    if (url.hash || !isSecureURL(url)) throw new Error('Feedback webhookUrl must be HTTPS (or HTTP loopback for development) with no fragment.');
     out.webhookUrl = url.href;
   }
   if (feedback.webhookHeaders !== undefined) {
@@ -135,18 +136,15 @@ export function validateFeedbackConfig(feedback) {
 /** Validate AI configuration without loading the opt-in AI entry point. */
 export function validateAiConfig(ai) {
   if (ai === undefined) return undefined;
-  const plain = value => value && typeof value === 'object' && !Array.isArray(value);
-  const only = (value, allowed) => {
-    if (!plain(value) || Object.keys(value).some(k => !allowed.includes(k))) throw new Error('Invalid AI configuration field.');
-  };
+  const only = (value, allowed) => checkFields(value, { allowed }, 'AI configuration', detail => { throw new Error(`Invalid AI configuration field: ${detail}.`); });
   const endpoint = value => {
     if (typeof value !== 'string') throw new Error('Missing AI endpoint.');
     const url = safeURL(value);
-    if (url.search || url.hash || !url.pathname.endsWith('/') || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) throw new Error('Invalid AI deployment URL.');
+    if (url.search || url.hash || !url.pathname.endsWith('/') || !isSecureURL(url)) throw new Error('Invalid AI deployment URL.');
     return url;
   };
   only(ai, ['deployments', 'routes', 'defaults', 'models', 'layout', 'maxBytes', 'budget']);
-  if (!plain(ai.deployments)) throw new Error('AI deployments are required.');
+  if (!isObject(ai.deployments)) throw new Error('AI deployments are required.');
   for (const [base, deployment] of Object.entries(ai.deployments)) {
     endpoint(base); only(deployment, ['connection', 'host', 'url']);
     if (!['direct', 'host', 'gateway'].includes(deployment.connection)) throw new Error('Invalid AI connection.');

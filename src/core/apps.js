@@ -3,11 +3,10 @@
 // Nothing here fetches unless asked to with a base URL the user chose (T1).
 import { bytes, text, readResponse } from './bytes.js';
 import { loadContent } from './content.js';
+import { SLUG, VERB, checkFields, isObject, isPlainText, isSecureURL, nestsDeeper } from './validate.js';
 
 export const APP_LIMITS = Object.freeze({ manifestBytes: 65536, registryBytes: 1048576, registryApps: 500, depth: 16 });
-const VERB = /^[a-z][a-z0-9-]{0,31}$/;
 const MEDIA = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
-const DOC_TYPE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const OPERATIONS = ['inspect', 'import', 'embed', 'run', 'export'];
 const OPENS = ['v1', 'cid', 'legacy'];
 
@@ -16,18 +15,13 @@ export class AppManifestError extends Error {
   constructor(code, message) { super(message); this.name = 'AppManifestError'; this.code = code; }
 }
 const fail = (code, message) => { throw new AppManifestError(code, message); };
-const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const plain = (value, min, max) => typeof value === 'string' && value.length >= min && value.length <= max && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value);
-const loopback = host => host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
 function exactKeys(value, required, optional, code) {
-  if (!isObject(value)) fail(code, 'Expected an object.');
-  for (const key of Object.keys(value)) if (!required.includes(key) && !optional.includes(key)) fail(code, `Unknown field: ${key}`);
-  for (const key of required) if (!Object.hasOwn(value, key)) fail(code, `Missing field: ${key}`);
+  checkFields(value, { allowed: [...required, ...optional], required }, code, message => fail(code, `${message}.`));
 }
 function checkOrigin(value, code = 'origin') {
   let url; try { url = new URL(value); } catch { fail(code, 'Invalid origin.'); }
   if (typeof value !== 'string' || url.origin !== value) fail(code, 'Not an exact origin.');
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback(url.hostname))) fail(code, 'An app origin must use HTTPS.');
+  if (!isSecureURL(url)) fail(code, 'An app origin must use HTTPS.');
 }
 function checkUrl(value, code) {
   if (typeof value !== 'string' || value.length > 2048) fail(code, 'URL missing or too long.');
@@ -38,11 +32,7 @@ function checkUrl(value, code) {
 function checkPath(value, code = 'path') {
   if (typeof value !== 'string' || value.length > 256 || !/^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(value) || /\/\.\.?\//.test(value)) fail(code, 'path must start and end with "/" and have no . or .. segments.');
 }
-function checkDepth(value, level = 0) {
-  if (level > APP_LIMITS.depth) fail('depth', 'JSON nests too deeply.');
-  if (Array.isArray(value)) for (const item of value) checkDepth(item, level + 1);
-  else if (isObject(value)) for (const item of Object.values(value)) checkDepth(item, level + 1);
-}
+const checkDepth = value => { if (nestsDeeper(value, APP_LIMITS.depth)) fail('depth', 'JSON nests too deeply.'); };
 function list(value, code, max, check) {
   if (!Array.isArray(value) || value.length > max) fail(code, 'Expected a bounded list.');
   value.forEach(check);
@@ -58,15 +48,15 @@ export function checkAppManifest(manifest) {
     ['description', 'documents', 'accepts', 'exports', 'callbacks', 'embed', 'links'], 'manifest');
   if (manifest.format !== '256t-app') fail('format', 'format must be "256t-app".');
   if (manifest.version !== 1) fail('version', 'Unsupported manifest version.');
-  if (!plain(manifest.name, 1, 100)) fail('name', 'name must be 1-100 plain characters.');
-  if (Object.hasOwn(manifest, 'description') && !plain(manifest.description, 1, 1000)) fail('description', 'description must be 1-1000 plain characters.');
+  if (!isPlainText(manifest.name, 1, 100)) fail('name', 'name must be 1-100 plain characters.');
+  if (Object.hasOwn(manifest, 'description') && !isPlainText(manifest.description, 1, 1000)) fail('description', 'description must be 1-1000 plain characters.');
   checkOrigin(manifest.origin);
   checkPath(manifest.path);
   list(manifest.opens, 'opens', OPENS.length, item => { if (!OPENS.includes(item)) fail('opens', `Unknown form: ${item}`); });
   list(manifest.operations, 'operations', OPERATIONS.length, item => { if (!OPERATIONS.includes(item)) fail('operations', `Unknown operation: ${item}`); });
   if (Object.hasOwn(manifest, 'documents')) list(manifest.documents, 'documents', 32, item => {
     exactKeys(item, ['type', 'versions', 'maxBytes'], [], 'documents');
-    if (typeof item.type !== 'string' || !DOC_TYPE.test(item.type)) fail('documents', 'Invalid document type.');
+    if (typeof item.type !== 'string' || !SLUG.test(item.type)) fail('documents', 'Invalid document type.');
     list(item.versions, 'documents', 32, v => { if (!Number.isSafeInteger(v) || v < 1) fail('documents', 'Invalid version.'); });
     if (!item.versions.length) fail('documents', 'versions must not be empty.');
     checkMaxBytes(item.maxBytes, 'documents');
@@ -125,7 +115,7 @@ export function checkAppRegistry(registry) {
   exactKeys(registry, ['format', 'version', 'apps'], ['name'], 'registry');
   if (registry.format !== '256t-registry') fail('format', 'format must be "256t-registry".');
   if (registry.version !== 1) fail('version', 'Unsupported registry version.');
-  if (Object.hasOwn(registry, 'name') && !plain(registry.name, 1, 100)) fail('registry', 'Invalid registry name.');
+  if (Object.hasOwn(registry, 'name') && !isPlainText(registry.name, 1, 100)) fail('registry', 'Invalid registry name.');
   if (!Array.isArray(registry.apps) || registry.apps.length > APP_LIMITS.registryApps) fail('registry', 'apps must be a list of at most 500.');
   const seen = new Set();
   for (const entry of registry.apps) {

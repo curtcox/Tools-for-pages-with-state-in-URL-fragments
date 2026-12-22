@@ -1,5 +1,5 @@
 import { element, createDialog } from '../ui/dialog.js';
-import { showFailure } from '../feedback/on-error.js';
+import { showFailure } from '../ui/on-error.js';
 import { bytes } from '../core/bytes.js';
 import { getRuntimeContext, registerHashBinPanel } from '../core/runtime-context.js';
 

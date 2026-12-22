@@ -1,18 +1,17 @@
 import { ServiceError } from './errors.js';
-import { HANDLE, MESSAGE_ID, TOPIC_NAME } from './subetha.js';
+import { HANDLE } from './subetha.js';
 import { decode64 } from '../core/bytes.js';
+import { ID, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'subetha';
 const PUSH_KEY = 'services:push';
 export const PUSH_MESSAGES = Object.freeze({ open: 'fragment-kit-push-open', pending: 'fragment-kit-push-pending' });
-const ENDPOINT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 /** Parses a worker handover `{topic, id}`; the full topic is `@<handle>/<ns>_<name>`. */
 export function parseHandover(data, names) {
-  if (!plain(data) || data.type !== PUSH_MESSAGES.open || typeof data.id !== 'string' || !MESSAGE_ID.test(data.id) || typeof data.topic !== 'string') return null;
+  if (!isPlainObject(data) || data.type !== PUSH_MESSAGES.open || typeof data.id !== 'string' || !ID.test(data.id) || typeof data.topic !== 'string') return null;
   const match = /^@([^/]+)\/(.+)$/.exec(data.topic);
-  if (!match || !HANDLE.test(match[1]) || !TOPIC_NAME.test(match[2])) return null;
+  if (!match || !HANDLE.test(match[1]) || !ID.test(match[2])) return null;
   const parsed = names.parse(match[2]);
   return parsed ? Object.freeze({ name: parsed.name, id: data.id }) : null;
 }
@@ -30,7 +29,7 @@ function address(subscription) {
 export function createPush({ transport, paid, subetha, config, storage, appName = '', navigator = globalThis.navigator, Notification = globalThis.Notification, PushManager = globalThis.PushManager, timeout = 10000 }) {
   const supported = Boolean(navigator?.serviceWorker && PushManager && Notification);
   function stored() {
-    try { const value = JSON.parse(storage.getItem(PUSH_KEY) ?? 'null'); return plain(value) && ENDPOINT_ID.test(value.endpointId) && Array.isArray(value.topics) ? value : null; } catch { return null; }
+    try { const value = JSON.parse(storage.getItem(PUSH_KEY) ?? 'null'); return isPlainObject(value) && ID.test(value.endpointId) && Array.isArray(value.topics) ? value : null; } catch { return null; }
   }
   const list = names => {
     if (!Array.isArray(names) || !names.length || names.length > 16 || new Set(names).size !== names.length) throw new ServiceError('invalid', 'Choose 1–16 topics for notifications.', { service: SERVICE });
@@ -94,11 +93,11 @@ export function createPush({ transport, paid, subetha, config, storage, appName 
           // One request registers the device-owned endpoint and subscribes it; the same address reuses it (200).
           const response = await transport.send({ service: SERVICE, method: 'POST', path: '/v1/endpoints', body: { kind: 'webpush', address: address(subscription), topics, ...(appName ? { name: String(appName).slice(0, 100) } : {}) }, signal });
           const endpoint = response.json;
-          if (!ENDPOINT_ID.test(endpoint?.id ?? '')) throw new ServiceError('invalid_response', 'subetha sent an invalid endpoint.', { service: SERVICE });
+          if (!ID.test(endpoint?.id ?? '')) throw new ServiceError('invalid_response', 'subetha sent an invalid endpoint.', { service: SERVICE });
           endpointId = endpoint.id; created = response.status === 201;
           // Re-registering only adds topics; drop the ones no longer chosen.
           for (const sub of Array.isArray(endpoint.subscriptions) ? endpoint.subscriptions : []) {
-            if (plain(sub) && ENDPOINT_ID.test(sub.id ?? '') && !topics.includes(sub.topic)) await transport.send({ service: SERVICE, method: 'DELETE', path: `/v1/subscriptions/${sub.id}`, signal }).catch(error => { if (!missing(error)) throw error; });
+            if (isPlainObject(sub) && ID.test(sub.id ?? '') && !topics.includes(sub.topic)) await transport.send({ service: SERVICE, method: 'DELETE', path: `/v1/subscriptions/${sub.id}`, signal }).catch(error => { if (!missing(error)) throw error; });
           }
           // Only the endpoint id and topic names are kept; the push subscription stays in the browser.
           storage.setItem(PUSH_KEY, JSON.stringify({ endpointId, topics: short }));
@@ -129,10 +128,10 @@ export function createPush({ transport, paid, subetha, config, storage, appName 
       const value = stored(); if (!value) return api.status();
       const { json } = await transport.send({ service: SERVICE, path: '/v1/endpoints', signal });
       if (!Array.isArray(json?.endpoints)) throw new ServiceError('invalid_response', 'subetha sent an invalid endpoint list.', { service: SERVICE });
-      const current = json.endpoints.find(e => plain(e) && e.id === value.endpointId);
+      const current = json.endpoints.find(e => isPlainObject(e) && e.id === value.endpointId);
       if (!current) forget();
       else {
-        const topics = (Array.isArray(current.subscriptions) ? current.subscriptions : []).map(s => plain(s) && typeof s.topic === 'string' ? /^@[^/]+\/(.+)$/.exec(s.topic)?.[1] : null).map(full => full && subetha.names.parse(full)?.name).filter(Boolean);
+        const topics = (Array.isArray(current.subscriptions) ? current.subscriptions : []).map(s => isPlainObject(s) && typeof s.topic === 'string' ? /^@[^/]+\/(.+)$/.exec(s.topic)?.[1] : null).map(full => full && subetha.names.parse(full)?.name).filter(Boolean);
         storage.setItem(PUSH_KEY, JSON.stringify({ endpointId: value.endpointId, topics }));
       }
       return api.status();
