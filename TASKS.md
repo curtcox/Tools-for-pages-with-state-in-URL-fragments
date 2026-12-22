@@ -1,6 +1,6 @@
 # Fragment Kit: work
 
-The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/v0.1.0/docs/formats/tasklines.md):
+The work list for this repository, in [Tasklines](https://github.com/curtcox/todo/blob/155fd140095286e1449c6c540c756ec7cb3953a2c71e76383761b6376a044c03/docs/formats/tasklines.md):
 the only record of what is done and what is left. The plans in [todo/](todo/) hold the designs, decisions
 and evidence: [master_plan.md](todo/master_plan.md), [ai_plan.md](todo/ai_plan.md),
 [library_plan.md](todo/library_plan.md), [services_plan.md](todo/services_plan.md) and
