@@ -143,8 +143,9 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
   - [ ] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate
   - [ ] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests
   - [ ] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats
-  - [ ] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests
-  - [/] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude
+  - [/] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests who:claude
+  - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21
+    UPSTREAM_SDK_SRI table; an SDK file without an entry now fails; npm test 459 pass, check pass
   - [ ] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey
   - [ ] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review
 
@@ -154,8 +155,10 @@ Tools in the build and release that would have flagged what "Architecture and DR
 ([architecture_plan.md](todo/architecture_plan.md), "Tools to evaluate").
 
 - [ ] Make the build and release catch structural duplication, density and backward imports ^structure-checks needs:js,tests
-  - [/] Survey tools that would have flagged each 2026-12-20 finding, with a pick per finding in the plan ^structure-tools-survey needs:docs who:claude
+  - [x] Survey tools that would have flagged each 2026-12-20 finding, with a pick per finding in the plan ^structure-tools-survey needs:docs who:claude done:2026-12-21
+    Trial results and a pick per finding are in todo/architecture_plan.md
   - [ ] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey
+    Curt chose 2026-12-21: ESLint + jscpd as pinned dev dependencies, with espree; import graph, helper names, regexes and format names stay custom, in scripts/.
   - [ ] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering
   - [ ] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats
   - [ ] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide

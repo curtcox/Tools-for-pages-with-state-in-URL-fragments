@@ -44,10 +44,40 @@ Line numbers are as of v0.11.0.
 - Dev-only tools are allowed (no production bundler, AGENTS.md). Pin exact versions, prefer few
   dependencies, and keep them out of `files` in package.json.
 
-## Tools to evaluate
+## Tool survey (2026-12-21)
 
-A starting list for `^structure-tools-survey`, not a decision: dependency-cruiser or madge (import
-direction and cycles), jscpd (copy-paste), ESLint core rules (`max-len`, `max-statements-per-line`,
-`max-lines`, `no-restricted-imports`, `complexity`), knip (unused exports and files), a formatter
-(Prettier or Biome), semgrep or ast-grep custom rules (repeated regex and string literals), and small
-custom checks in `tools/check.mjs` where a dependency is not worth it.
+Each candidate was run on `src/` at v0.11.0, outside the repository. All finish in under two seconds.
+
+| Tool | Version, license | What it reported |
+| --- | --- | --- |
+| dependency-cruiser | 18.9.1, MIT, 18 direct dependencies | 14 backward imports, among them every one in finding 6 except the sibling import of `text`; no cycles |
+| jscpd | 5.4.4, MIT, native binary, no JavaScript dependencies | 40 clones, 1.3% of tokens, at 40 tokens and 3 lines |
+| ESLint | 10.17.0, MIT, 30 direct dependencies | 285 lines over 200 characters, 576 lines with more than two statements, 5 files over 400 lines, 34 functions over complexity 25, 24 unused names |
+
+Not run: madge (dependency-cruiser covers it and also takes rules), knip (`exports` publishes `./*`, so
+every file is an entry point and it has little to say), semgrep and ast-grep (ESLint selectors and a
+small script cover the same rules without another binary), and Prettier or Biome (reformatting all
+of `src/` in one step would bury the real changes; the density limits get there file by file).
+
+Pick for each finding:
+
+1. **Validation helpers**: jscpd found the copied `plain`/`bad` blocks in `connect/`, but not one-line
+   copies elsewhere or same-purpose helpers with different names. Pick: jscpd, plus a custom check that
+   a module-level helper name is not defined in two files.
+2. **Identifier patterns**: none of the three. Pick: a custom check for a regex literal in two files.
+3. **Format and message names**: none. Pick: a custom check for a `fragment-kit-…` literal outside the
+   formats module, and a comparison for the classic worker script, which cannot import.
+4. **Near-duplicate procedures**: jscpd reported `base()` and `origin()` (77 tokens). Pick: jscpd.
+5. **Limits**: ESLint's `no-magic-numbers` flags too much to be useful. Pick: a custom check for byte
+   and count literals that already have a name.
+6. **Layering**: dependency-cruiser. The rule is a table of allowed areas and a cycle search, so a custom
+   check on the parsed imports does the same without 18 dependencies. Pick: custom.
+7. **Checks as procedure**: no tool. The SDK pins are now a table. The storage rule wants an AST: pick an
+   ESLint selector, which also sees `window.localStorage` and `localStorage['x']`.
+8. **Density**: ESLint `max-len`, `max-statements-per-line` and `max-lines`, with a ratchet kept as
+   counts per file.
+
+Recommended: adopt **ESLint** and **jscpd** at exact versions, with **espree** (ESLint's own parser)
+declared for the custom checks. Keep them in `devDependencies` and the checks in `scripts/`, outside
+the shipped kit: `tools/check.mjs` also runs in consumers, which have no dev dependencies. ESLint 10
+needs Node 22.13, one minor above the kit's stated 22.12; this affects development only.

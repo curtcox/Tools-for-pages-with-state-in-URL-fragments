@@ -10,6 +10,13 @@ import { makeManifest,verifyManifest } from './vendor-sync.mjs';
 import { check as checkSelfHosted } from './self-host-256t.mjs';
 import { validateSelfHostedConfig } from '../src/core/self-hosted.js';
 
+/** The SRI each HashBin SDK release published upstream, kept apart from vendor/integrity.json so both must agree. */
+export const UPSTREAM_SDK_SRI = Object.freeze({
+  '0.4.0': 'sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr',
+  '0.6.0': 'sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS',
+  '0.7.0': 'sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+',
+});
+
 export async function check({ root = fileURLToPath(new URL('../', import.meta.url)), appConfig,withoutBrowserEngine=false } = {}) {
   await prepareJsQR(true);
   const omitted=withoutBrowserEngine?new Set((await verifyManifest(root,{withoutBrowserEngine:true})).optionalFiles):new Set();
@@ -30,10 +37,13 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
       if (actual !== expected[key]) throw new Error(`Vendor ${key} mismatch: ${file}`);
     }
   }
-  const sdkPin = pins.files['hashbin-sdk-v0.4.0.mjs'].integrity;
-  if (sdkPin !== 'sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr') throw new Error('HashBin SDK differs from the upstream v0.4.0 SRI.');
-  if (pins.files['hashbin-sdk-v0.6.0.mjs'].integrity !== 'sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS') throw new Error('HashBin SDK differs from the upstream v0.6.0 SRI.');
-  if (pins.files['hashbin-sdk-v0.7.0.mjs'].integrity !== 'sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+') throw new Error('HashBin SDK differs from the upstream v0.7.0 SRI.');
+  for (const [version, integrity] of Object.entries(UPSTREAM_SDK_SRI)) {
+    if (pins.files[`hashbin-sdk-v${version}.mjs`]?.integrity !== integrity) throw new Error(`HashBin SDK differs from the upstream v${version} SRI.`);
+  }
+  for (const file of Object.keys(pins.files)) {
+    const version = /^hashbin-sdk-v(.+)\.mjs$/.exec(file)?.[1];
+    if (version && !Object.hasOwn(UPSTREAM_SDK_SRI, version)) throw new Error(`HashBin SDK v${version} has no upstream SRI.`);
+  }
   for (const directory of ['src', 'tools', 'testing', 'tests', 'demo']) {
     try {
       for (const file of await walk(root, directory)) {
