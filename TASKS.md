@@ -137,7 +137,7 @@ From a review on 2026-12-20 ([architecture_plan.md](todo/architecture_plan.md)):
 helper, constant and rule, and imports that follow the layering. Fix the shared definition, never a copy.
 
 - [ ] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests
-  - [ ] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests
+  - [/] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests who:claude
   - [ ] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate
   - [ ] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate
   - [ ] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate
