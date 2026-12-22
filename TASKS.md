@@ -164,7 +164,8 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
   - [x] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review who:claude done:2026-12-21
     Added with the wording Curt approved on 2026-12-21
   All ten parts done; npm run check keeps imports, copies and density from getting worse.
-- [/] Bring the 97 files still over a density limit under it, densest first: library.js, cronly.js, subetha.js, transport.js ^density-rest needs:js,tests who:claude
+- [x] Bring the 97 files still over a density limit under it, densest first: library.js, cronly.js, subetha.js, transport.js ^density-rest needs:js,tests who:claude done:2026-12-21
+  No file is over a density limit; the baseline is empty. Unit 477 passed; Chromium, Firefox, WebKit, Pixel 7 and iPhone 14: 342 passed, 3 skipped (8e7e8cb).
 
 ## Structural checks
 
