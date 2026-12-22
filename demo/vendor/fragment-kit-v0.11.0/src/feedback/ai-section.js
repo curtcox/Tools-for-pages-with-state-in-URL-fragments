@@ -10,7 +10,7 @@ const isPasteModel = (model, assistant) => assistant.mode === 'paste' || Boolean
  * `editor` is the rest of the panel: `capture()`, `restore(state)`, `write(report)` and `changed()`.
  */
 export function createAiSection(context, { assistant: initial, buildDraft, editor }) {
-  const { element, button, labelled, navigator: nav } = context;
+  const { element, button, labelled, maxCost, navigator: nav } = context;
   const cards = createReviewCards(context);
   let chosen = initial ?? null; // An assistant, false for none, or null to use the app's or the paste one.
   let paste = null, models = [], session = null, answered = [], beforeApply = null, busy = false;
@@ -18,7 +18,7 @@ export function createAiSection(context, { assistant: initial, buildDraft, edito
   const section = element('div', null, { className: 'fk-feedback-section fk-feedback-ai' });
   const picker = element('select', null, { id: 'feedback-ai-model', 'aria-label': 'AI model for report assistant' });
   const destination = element('p', '', { className: 'fk-ai-destination' });
-  const cost = element('input', null, { type: 'number', min: '0', step: '0.01', value: '0', 'aria-label': 'Maximum cost for unknown price (USD)' });
+  const cost = maxCost();
   const consent = element('input', null, { type: 'checkbox', id: 'feedback-ai-consent', 'aria-label': 'Allow sending redacted report text to AI' });
   const consentLabel = labelled(consent, ' Allow sending redacted report text (no raw screenshot bytes) to the destination above.');
   const promptDetails = element('details', null), prompt = element('pre', '');

@@ -124,21 +124,9 @@
     "ai/prompts.js": {
       "max-len": 3
     },
-    "ai/ui/ask-panel.js": {
-      "max-statements-per-line": 29,
-      "max-len": 20
-    },
     "ai/ui/chooser.js": {
       "max-len": 9,
       "max-statements-per-line": 8
-    },
-    "ai/ui/compare.js": {
-      "max-len": 28,
-      "max-statements-per-line": 31
-    },
-    "ai/ui/settings.js": {
-      "max-len": 17,
-      "max-statements-per-line": 21
     },
     "connect/balance.js": {
       "max-len": 4,
@@ -151,10 +139,6 @@
     "connect/cronly.js": {
       "max-len": 32,
       "max-statements-per-line": 20
-    },
-    "connect/dba.js": {
-      "max-len": 23,
-      "max-statements-per-line": 47
     },
     "connect/errors.js": {
       "max-statements-per-line": 1,
@@ -205,22 +189,6 @@
     "connect/transport.js": {
       "max-len": 24,
       "max-statements-per-line": 18
-    },
-    "connect/ui/common.js": {
-      "max-len": 6,
-      "max-statements-per-line": 9
-    },
-    "connect/ui/consent.js": {
-      "max-statements-per-line": 8,
-      "max-len": 8
-    },
-    "connect/ui/jobs.js": {
-      "max-len": 20,
-      "max-statements-per-line": 9
-    },
-    "connect/ui/messages.js": {
-      "max-len": 8,
-      "max-statements-per-line": 11
     },
     "connect/ui/p2pmfa.js": {
       "max-len": 1,
@@ -354,12 +322,7 @@
       "max-statements-per-line": 1
     },
     "named/documents.js": {
-      "max-len": 6,
-      "max-statements-per-line": 12
-    },
-    "named/panel.js": {
-      "max-len": 32,
-      "max-statements-per-line": 47
+      "max-len": 5
     },
     "offline/client.js": {
       "max-statements-per-line": 12,
@@ -400,9 +363,6 @@
     "share/shortener.js": {
       "max-statements-per-line": 4,
       "max-len": 3
-    },
-    "ui/dialog.js": {
-      "max-statements-per-line": 5
     },
     "ui/mobile-tabs.js": {
       "max-statements-per-line": 14,

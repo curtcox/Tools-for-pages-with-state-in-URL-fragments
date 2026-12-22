@@ -1,48 +1,87 @@
-import { createDialog, element } from '../../ui/dialog.js';
-import { button, money, showError } from './common.js';
+import { createDialog } from '../../ui/dialog.js';
+import { createServicePanel, money } from './common.js';
 import { createPendingList } from './pending.js';
 
-/** Connect panel and consent dialog. Nothing is created on devicebasedauth.org until "Allow and connect". */
-/** `onResume(item)` lets the panel offer "Send now" for an approved waiting request; only the app can supply its arguments again. */
+/** What the person reads before connecting: where requests go, what they may reach, and what they may cost. */
+function consentText(info, { dba, hosts, paidNote }, { element }) {
+  const line = (text, attributes) => element('p', text, attributes), list = element('ul');
+  list.append(...info.destinations.map(({ origin, actions, names }) => element('li', `${origin} — ${actions.join(', ')} — ${names}`)));
+  const text = [
+    line(`Requests go through ${info.via}. It keeps this app's device key and credentials; this app only receives service responses.`),
+    line('This app will be able to reach:'), list,
+    line(`Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. ${paidNote}`),
+  ];
+  if (info.combinedBudget === false) {
+    text.push(line(`${dba} does not keep a combined monthly limit for this app (${hosts?.notjustme ?? 'notjustme.us'} cannot join an app manifest `
+      + "yet); each site's monthly limit still applies."));
+  }
+  if (info.sharedOrigin) {
+    text.push(line('Warning: this address is shared by other apps. They can use the same device credential.', { className: 'fk-connect-warning' }));
+  }
+  if (info.push) text.push(line(`Notifications, if you turn them on, show ${info.push === 'generic' ? 'only the topic name' : 'the message title and text'}.`));
+  return text;
+}
+
+/**
+ * Connect panel and consent dialog. Nothing is created on devicebasedauth.org until "Allow and connect".
+ * `onResume(item)` lets the panel offer "Send now" for an approved waiting request; only the app can supply its arguments again.
+ */
 export function createConnectPanel({ services, container, document = globalThis.document, onChange = () => {}, onError = () => {}, onResume = null,
   paidNote = 'Every paid action shows its price and needs your confirmation.' }) {
-  const section = element('section', null, { className: 'fk-connect', 'aria-label': 'Services' }, document);
-  section.append(element('h2', 'Services', {}, document));
-  const status = element('p', '', { role: 'status', className: 'fk-connect-status' }, document);
-  container.append(section);
+  const ui = createServicePanel({ services, container, title: 'Services', document });
+  const { section, element, say, button } = ui;
   if (!services.available) {
-    status.textContent = services.reason; section.append(status);
-    return { section, destroy() { section.remove(); } };
+    say(services.reason);
+    section.append(ui.status);
+    return { section, destroy: () => section.remove() };
   }
   const info = services.describe(), dba = new URL(info.via).host;
   const dialog = createDialog('Connect services', { document, id: 'fk-connect-consent' });
-  const list = element('ul', null, {}, document);
-  for (const d of info.destinations) list.append(element('li', `${d.origin} — ${d.actions.join(', ')} — ${d.names}`, {}, document));
-  dialog.body.append(
-    element('p', `Requests go through ${info.via}. It keeps this app's device key and credentials; this app only receives service responses.`, {}, document),
-    element('p', 'This app will be able to reach:', {}, document), list,
-    element('p', `Spending caps: ${money(info.budget.day)} a day, ${money(info.budget.month)} a month. ${paidNote}`, {}, document));
-  if (info.combinedBudget === false) dialog.body.append(element('p', `${dba} does not keep a combined monthly limit for this app (${services.hosts?.notjustme ?? 'notjustme.us'} cannot join an app manifest yet); each site's monthly limit still applies.`, {}, document));
-  if (info.sharedOrigin) dialog.body.append(element('p', 'Warning: this address is shared by other apps. They can use the same device credential.', { className: 'fk-connect-warning' }, document));
-  if (info.push) dialog.body.append(element('p', `Notifications, if you turn them on, show ${info.push === 'generic' ? 'only the topic name' : 'the message title and text'}.`, {}, document));
-  const allow = button('Allow and connect', () => {
-    dialog.dialog.close(); status.textContent = `Waiting for ${dba}…`;
-    services.connect({ consented: true }).then(() => { status.textContent = `Connected through ${dba}.`; onChange(true); }, error => { showError(status, error, document); onError(error); });
-  }, document);
-  dialog.body.append(allow, button('Cancel', () => dialog.dialog.close(), document));
-  const actions = element('div', null, { className: 'fk-connect-actions' }, document);
-  actions.append(
-    button('Connect services…', () => dialog.open(), document),
-    button('Disconnect', () => { services.disconnect(); status.textContent = 'Disconnected.'; onChange(false); }, document),
-    button('Forget this device', () => { services.forget().then(() => { status.textContent = 'Device forgotten.'; onChange(false); }, error => showError(status, error, document)); }, document));
-  // Balances: free last-known values, or one metered summary per site that allowed account:read.
-  const balances = element('p', '', { className: 'fk-connect-status', 'aria-label': 'Balances' }, document);
-  const showBalances = values => { balances.textContent = Object.entries(values).map(([name, v]) => `${name}: ${money(v.balance)}`).join(' · ') || 'No balance reported yet.'; };
-  actions.append(button('Balances', () => {
-    if (!info.balances.length) return showBalances(services.balances());
-    Promise.all(info.balances.map(name => services.balance(name).then(v => [name, v]))).then(list => showBalances({ ...services.balances(), ...Object.fromEntries(list) }), error => showError(status, error, document));
-  }, document));
-  section.append(element('p', `Optional: use ${info.destinations.map(d => d.service).join(', ')} through ${info.via}.`, {}, document), actions, balances, status);
+  const allow = button('Allow and connect', async () => {
+    dialog.dialog.close();
+    say(`Waiting for ${dba}…`);
+    try {
+      await services.connect({ consented: true });
+    } catch (error) {
+      ui.showError(error);
+      onError(error);
+      return;
+    }
+    say(`Connected through ${dba}.`);
+    onChange(true);
+  });
+  dialog.body.append(...consentText(info, { dba, hosts: services.hosts, paidNote }, ui), allow, button('Cancel', () => dialog.dialog.close()));
+
+  const balances = element('p', '', { className: 'fk-connect-status', 'aria-label': 'Balances' });
+  /** Free last-known values, or one metered summary per site that allowed account:read. */
+  async function showBalances() {
+    const read = await Promise.all(info.balances.map(async name => [name, await services.balance(name)]));
+    const values = Object.entries({ ...services.balances(), ...Object.fromEntries(read) });
+    balances.textContent = values.map(([name, { balance }]) => `${name}: ${money(balance)}`).join(' · ') || 'No balance reported yet.';
+  }
+  const actions = ui.actions(
+    button('Connect services…', () => dialog.open()),
+    button('Disconnect', () => {
+      services.disconnect();
+      say('Disconnected.');
+      onChange(false);
+    }),
+    button('Forget this device', () => ui.attempt(async () => {
+      await services.forget();
+      say('Device forgotten.');
+      onChange(false);
+    })),
+    button('Balances', () => ui.attempt(showBalances)));
+  const names = info.destinations.map(({ service }) => service).join(', ');
+  section.append(element('p', `Optional: use ${names} through ${info.via}.`), actions, balances, ui.status);
   const waiting = services.pending ? createPendingList({ services, container: section, document, onResume }) : null;
-  return { section, dialog, waiting, open: () => dialog.open(), destroy() { waiting?.destroy(); dialog.destroy(); section.remove(); } };
+  return {
+    section, dialog, waiting,
+    open: () => dialog.open(),
+    destroy() {
+      waiting?.destroy();
+      dialog.destroy();
+      section.remove();
+    },
+  };
 }
