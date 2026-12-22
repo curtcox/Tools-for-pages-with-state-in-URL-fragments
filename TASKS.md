@@ -154,7 +154,7 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
   - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21
     UPSTREAM_SDK_SRI table; an SDK file without an entry now fails; npm test 459 pass, check pass
   - [/] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey who:claude
-  - [ ] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review
+  - [/] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review who:claude
 
 ## Structural checks
 
@@ -178,5 +178,5 @@ Tools in the build and release that would have flagged what "Architecture and DR
   - [x] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
     An ESLint selector refuses any localStorage or sessionStorage mention outside core/storage.js; the shell now uses the facade. The regex for consumer apps stays, as they have no parser
-  - [ ] Prove each new check with a fixture that must fail it, in npm test ^check-fixtures needs:tests after:check-import-graph,check-duplication,check-density
+  - [/] Prove each new check with a fixture that must fail it, in npm test ^check-fixtures needs:tests after:check-import-graph,check-duplication,check-density who:claude
   - [ ] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures
