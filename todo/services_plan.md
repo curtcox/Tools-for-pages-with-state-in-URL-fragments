@@ -17,8 +17,8 @@ A Fragment Kit client app can use cronly and subetha **through devicebasedauth.o
 | cronly (cronly.org) | Schedule jobs (create, edit, pause, resume, remove), run jobs, view job results |
 | subetha (subetha.us) | Send messages. Receive messages while the app is open, **and when it is closed, through Web Push** |
 
-**Slice B** comes later and keeps the 2026-11-22 scope: HashBin publishing through DBA,
-and direct (non-DBA) OAuth routes for cronly and subetha. The pilot app is still
+**Slice B** adds HashBin publishing through DBA, and direct routes (no frame) for cronly and
+subetha that sign in with DBA. The pilot app is still
 **Pages Online**.
 
 ## Decisions
@@ -41,7 +41,7 @@ and direct (non-DBA) OAuth routes for cronly and subetha. The pilot app is still
 | D4 | subetha namespaces use the topic pattern `@handle/<prefix>_*`, with no change to the topic grammar |
 | D5 | Pilot cronly actions are HTTP first; JS only after cronly opens public JavaScript |
 | D6 | The user's DBA account pays for each app origin's enrollment, at approved prices shown on the approval page |
-| D2 (Slice B) | cronly direct OAuth uses Clerk as authorization server, with CORS for exact registered origins only. **Revisit before Slice B:** subetha now signs in with DBA directly and Clerk is optional there, so DBA OIDC may be the better direct route for both |
+| D2 (Slice B) | Replaced 2026-12-16: devicebasedauth.org is the direct sign-in route for both cronly and subetha, not Clerk. See [Slice B](#slice-b) |
 
 ## Facts this plan depends on (read 2026-11-28)
 
@@ -272,16 +272,75 @@ page from a click. The kit never automates linking.
 - Live acceptance needs real accounts and spends real (small) money. Each paid
   step is an explicit owner action, recorded with spend in `rollout-status.md`.
 
-## Slice B (later)
+## Slice B
 
-Carried over from the 2026-11-22 plan, to be refreshed before starting:
+Rewritten 2026-12-21 for the owner's 2026-12-16 decision: devicebasedauth.org (DBA) is the direct
+sign-in route for both cronly and subetha, not Clerk. The facts were read that day from the local
+`main` of each repository (DBA `50478a23`, cronly `9ea850d`, subetha `5e397a2`), not checked live.
 
-- **HashBin through DBA:** `connect/hashbin.js` uploads with `POST /api/content`
-  through the frame, with the same CID and fingerprint checks as `HashBinStore`.
-  HashBin direct stays as it is today. Needs HashBin S24 owner steps.
-- **Direct routes:** `connect/oauth.js` (PKCE popup, tokens in memory only);
-  cronly as an OAuth resource server with origin-bound CORS; subetha public
-  PKCE clients. Revisit D2 first, since subetha's sign-in is now DBA OIDC.
+### HashBin through DBA
+
+Built. `src/connect/hashbin.js` uploads with `POST /api/content` through the frame, checks the CID
+locally, and handles personal and shared names. The frame carries at most 1 MiB, so larger documents
+keep using `HashBinStore`. What is left is not kit work: HashBin's S24 owner steps, then live
+acceptance.
+
+### Direct routes: what exists
+
+"Direct" means the app calls cronly.org or subetha.us itself, without the DBA frame.
+
+| Piece | Today |
+| --- | --- |
+| Signing in a static app | DBA has it: `/oauth/authorize` and `/oauth/token` with PKCE for public clients, which register at `/oauth/register` or publish a client metadata document. The token endpoint answers any origin |
+| What the app gets | A *connector token*: a bearer token (`at+jwt`) for one site, up to an hour, with the actions the owner allowed and a monthly limit, plus a refresh token that rotates |
+| Where cronly takes it | On `/mcp` only (`403 connector_token_mcp_only`), without CORS |
+| Where subetha takes it | On `/mcp` only (`403`, `connector_mcp_only`) |
+| Limiting it to an app's names | Not possible: an app's grant holds actions and a monthly limit, never resources such as `job:<ns>--*` or `@me/<ns>_*` |
+| Plain OIDC sign-in at DBA | Gives an ID token that says who signed in, for a registered audience. It is not a key to either service |
+| Service sessions after DBA sign-in | cronly's `crs_` session and subetha's `admin` token reach the whole account. An app must never get one |
+
+So no kit code can start: a token the kit could get today would be refused by both services' REST
+routes. The service work comes first.
+
+### Direct routes: design
+
+1. **DBA** lets a client ask for resources as well as actions, shows them at consent and puts them in
+   the token's grant. Ideally the token is bound to a key (DPoP), so a copied token is useless.
+2. **cronly and subetha** accept that token on the REST routes a namespaced device credential reaches
+   (`docs/browser-apps.md` in cronly, `docs/static-web-apps.md` in subetha), and on no others. Resources,
+   monthly limits and revocation are enforced as for a device. CORS allows the app's request.
+3. **Kit**: `src/connect/oauth.js`, a second transport beside the frame with the same `request` surface,
+   so `cronly.js`, `subetha.js`, the paid-call guard and the panels do not change.
+   - `routes: ["dba", "direct"]` in the app's config turns it on; the app's code picks the route, never a
+     silent fallback from one to the other.
+   - The popup opens synchronously in the click that follows the kit's own consent dialog. State and PKCE
+     verifier are single-use; the callback is checked for exact origin, `state` and `iss`.
+   - The access token lives in memory only. The refresh token is dropped, so a reload signs in again.
+     Nothing goes to storage, URLs, documents, drafts, reports or logs.
+   - The granted actions and resources are read back and compared with what was asked, as for the frame.
+   - Off on recovery origins (D3), which every app there shares.
+4. **Contract**: `docs/contracts.md` says credentials never reach the app origin. The direct route changes
+   that for this route alone, so the contract and the consent text must say so.
+
+Waiting requests (gates), Web Push and streaming are checked per service before the route claims them.
+
+### Direct routes: is it worth it?
+
+The frame already gives both services to any app, and keeps credentials off its origin, which is the
+stronger position. The direct route adds a way in for browsers that block or clear third-party frame
+storage, and requests over the frame's 1 MiB. No app has asked for either yet. The suggestion is to hold
+it until the Pages Online pilot (A7) shows a need; the owner decides (`^services-direct-go`).
+
+### Phases (Slice B)
+
+| # | Repo | Work | Depends on |
+| --- | --- | --- | --- |
+| B0 | owner | Go ahead now, or hold until the pilot shows a need | — |
+| B1 | DBA | Resources in app consent and tokens; decide on key binding | B0 |
+| B2 | cronly | Accept the token on namespaced REST routes, with CORS | B1 |
+| B3 | subetha | The same for topics, with CORS | B1 |
+| B4 | kit | `connect/oauth.js`, contract, fakes, browser tests showing that no token is stored and that links contact nothing | B1's token format |
+| B5 | owner | Live acceptance, with spend recorded | B2–B4 |
 
 ## Phases (Slice A)
 

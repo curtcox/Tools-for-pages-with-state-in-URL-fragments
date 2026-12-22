@@ -62,14 +62,20 @@ since 0.6.0 was tagged but never published.
 - [ ] A7: Pages Online pilot: pin, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin ^services-a7 after:services-a6
   No client has adopted the services entry point yet.
 
-Slice B (later; refresh the plan before starting).
+Slice B (todo/services_plan.md, rewritten 2026-12-21): HashBin through DBA, and direct routes that sign in with DBA.
 
 - [ ] HashBin uploads through DBA (`connect/hashbin.js`) ^services-hashbin-dba
   - [ ] HashBin S24 owner steps ^hashbin-s24 who:hashbin #external
+  Kit side is built (src/connect/hashbin.js, since 0.7.0); left: HashBin S24, then live acceptance.
 - [ ] Direct routes: `connect/oauth.js`, cronly as an OAuth resource server, subetha public PKCE clients ^services-direct
   - [x] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt done:2026-12-16
     Owner 2026-12-16 (asked in session): DBA is the direct sign-in route for both cronly and subetha, not Clerk. Work: ^slice-b-plan
-  - [/] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude
+  - [x] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude done:2026-12-21
+    todo/services_plan.md, Slice B, from the sibling repositories' local main: DBA already signs in static apps, but both services take its token only on /mcp and it cannot be limited to an app's names, so service work comes first.
+  - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide
+  - [ ] DBA: apps ask for resources as well as actions, and the token carries them ^direct-dba-resources who:dba after:services-direct-go #external
+  - [ ] cronly and subetha: accept that token on the namespaced REST routes, with CORS ^direct-service-routes who:curt after:direct-dba-resources #external
+  - [ ] Kit: connect/oauth.js, contract, fakes and browser tests ^direct-kit after:direct-dba-resources
 
 Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in 0.7.0.
 
