@@ -153,7 +153,7 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
     budget in core, on-error in ui, shell opens feedback through runtime-context, subetha off cronly; npm test 464 pass, browsers 342 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
   - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21
     UPSTREAM_SDK_SRI table; an SDK file without an entry now fails; npm test 459 pass, check pass
-  - [ ] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey
+  - [/] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey who:claude
   - [ ] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review
 
 ## Structural checks
@@ -166,9 +166,13 @@ Tools in the build and release that would have flagged what "Architecture and DR
     Trial results and a pick per finding are in todo/architecture_plan.md
   - [ ] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey
     Curt chose 2026-12-21: ESLint + jscpd as pinned dev dependencies, with espree; import graph, helper names, regexes and format names stay custom, in scripts/.
-  - [ ] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering
-  - [ ] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats
-  - [ ] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide
-  - [ ] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide
+  - [/] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering who:claude
+    Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
+  - [/] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats who:claude
+    Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
+  - [/] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide who:claude
+    Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
+  - [/] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide who:claude
+    Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
   - [ ] Prove each new check with a fixture that must fail it, in npm test ^check-fixtures needs:tests after:check-import-graph,check-duplication,check-density
   - [ ] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures
