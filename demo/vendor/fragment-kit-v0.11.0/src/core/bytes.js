@@ -1,4 +1,6 @@
-export const MAX_BYTES = 5 * 1024 * 1024;
+import { KIB, MIB } from './limits.js';
+
+export const MAX_BYTES = 5 * MIB;
 export const bytes = value => new TextEncoder().encode(value);
 export function bounded(value, maxBytes = MAX_BYTES) {
   const length = typeof value === 'string' ? value.length : value.byteLength;
@@ -8,11 +10,17 @@ export function bounded(value, maxBytes = MAX_BYTES) {
   return value;
 }
 export const text = value => new TextDecoder('utf-8', { fatal: true }).decode(value);
-export const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
-export function encode64(value) {
+export const formatBytes = size => size < KIB ? `${size} B` : size < MIB ? `${(size / KIB).toFixed(1)} KiB` : `${(size / MIB).toFixed(1)} MiB`;
+const CHUNK = 8192; // arguments one call can take on every engine
+/** Standard padded base64, as `data:` URLs and JSON use it. */
+export function encodeBase64(value) {
   let result = '';
-  for (let i = 0; i < value.length; i += 8192) result += String.fromCharCode(...value.subarray(i, i + 8192));
-  return btoa(result).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (let i = 0; i < value.length; i += CHUNK) result += String.fromCharCode(...value.subarray(i, i + CHUNK));
+  return btoa(result);
+}
+/** Unpadded base64url, as links use it. */
+export function encode64(value) {
+  return encodeBase64(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export function decode64(value, maxBytes = MAX_BYTES) {
   if (typeof value !== 'string' || !/^[\w-]*$/.test(value) || value.length % 4 === 1) throw new Error('Invalid base64url.');

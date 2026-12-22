@@ -1,6 +1,7 @@
 import { parseManifest } from './manifest.js';
 import { normalizeResult } from '../drivers/http.js';
 import { abort } from '../data.js';
+import { CALL_TIMEOUT_MS } from '../limits.js';
 export function createBrowserEngine({ manifest: input, cid, weights, Worker = globalThis.Worker } = {}) {
   const manifest = parseManifest(input); let worker, loaded, rejectPending, busy = false, sequence = 0;
   function destroy() { const reject = rejectPending; rejectPending = null; worker?.terminate(); worker = loaded = null; reject?.(new Error('Browser model was closed.')); }
@@ -8,7 +9,7 @@ export function createBrowserEngine({ manifest: input, cid, weights, Worker = gl
     abort(signal);
     return new Promise((resolve, reject) => {
       const id = ++sequence, currentWorker = worker;
-      const timer = setTimeout(() => finish(new Error('Browser model timed out. Try a smaller model.')), 120000);
+      const timer = setTimeout(() => finish(new Error('Browser model timed out. Try a smaller model.')), CALL_TIMEOUT_MS);
       const stop = () => finish(signal.reason);
       const receive = event => { if (event.data.id === id) finish(event.data.error ? new Error(event.data.error) : null, event.data.result); };
       const fail = () => finish(new Error('Browser model worker failed. Try a smaller model.'));

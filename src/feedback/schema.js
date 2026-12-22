@@ -1,8 +1,10 @@
-import { bytes as toBytes, bounded, formatBytes, text as decodeText, MAX_BYTES } from '../core/bytes.js';
+import { bytes as toBytes, bounded, encodeBase64, formatBytes, text as decodeText, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
 import { REPO, SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
+import { FORMATS } from '../core/formats.js';
+import { KIB } from '../core/limits.js';
 
-export const REPORT_FORMAT = 'fragment-kit-report';
+export const REPORT_FORMAT = FORMATS.report;
 export const REPORT_VERSION = 1;
 export const REPORT_KINDS = Object.freeze(['bug', 'feature']);
 export const REPORT_LOG_LEVELS = Object.freeze(['error', 'warn', 'info', 'log', 'debug', 'exception', 'rejection', 'network', 'breadcrumb']);
@@ -11,17 +13,17 @@ export const ALLOWED_IMAGE_MIMES = Object.freeze(['image/png', 'image/jpeg', 'im
 export const REPORT_LIMITS = Object.freeze({
   titleChars: 200,
   summaryChars: 2000,
-  notesChars: 64 * 1024,
-  detailChars: 16 * 1024,
+  notesChars: 64 * KIB,
+  detailChars: 16 * KIB,
   logs: 500,
   logMessageChars: 4096,
   logSourceChars: 512,
   screenshots: 8,
-  screenshotBytes: 1536 * 1024,
+  screenshotBytes: 1536 * KIB,
   captionChars: 500,
   qa: 20,
   qaChars: 4096,
-  extraBytes: 128 * 1024,
+  extraBytes: 128 * KIB,
   maxBytes: MAX_BYTES,
 });
 
@@ -34,6 +36,8 @@ export class ReportError extends Error {
   }
 }
 
+/** The widest or tallest viewport or screen a report may claim. */
+const MAX_SCREEN_PIXELS = 32768;
 const SHOT_ID = /^[\w.-]{1,64}$/;
 const invalid = message => new ReportError('invalid', `This report bundle is invalid: ${message}`);
 
@@ -109,12 +113,7 @@ export function decodeBase64Bytes(base64, maxBytes = REPORT_LIMITS.screenshotByt
   return out;
 }
 
-export function encodeBase64Bytes(data) {
-  const arr = data instanceof Uint8Array ? data : new Uint8Array(data);
-  let binary = '';
-  for (let i = 0; i < arr.length; i += 8192) binary += String.fromCharCode(...arr.subarray(i, i + 8192));
-  return btoa(binary);
-}
+export const encodeBase64Bytes = data => encodeBase64(data instanceof Uint8Array ? data : new Uint8Array(data));
 
 /** A name that is safe in a download or an archive. */
 export const safeFileName = (value, max = 80) => String(value ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, max);
@@ -203,13 +202,13 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   }
   if (isPlainObject(envIn.viewport)) {
     const vp = {};
-    for (const k of ['width', 'height']) if (Number.isInteger(envIn.viewport[k]) && envIn.viewport[k] >= 0 && envIn.viewport[k] <= 32768) vp[k] = envIn.viewport[k];
+    for (const k of ['width', 'height']) if (Number.isInteger(envIn.viewport[k]) && envIn.viewport[k] >= 0 && envIn.viewport[k] <= MAX_SCREEN_PIXELS) vp[k] = envIn.viewport[k];
     if (typeof envIn.viewport.dpr === 'number' && Number.isFinite(envIn.viewport.dpr) && envIn.viewport.dpr > 0 && envIn.viewport.dpr <= 16) vp.dpr = Math.round(envIn.viewport.dpr * 100) / 100;
     if (Object.keys(vp).length) environment.viewport = vp;
   }
   if (isPlainObject(envIn.screen)) {
     const scr = {};
-    for (const k of ['width', 'height']) if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= 32768) scr[k] = envIn.screen[k];
+    for (const k of ['width', 'height']) if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= MAX_SCREEN_PIXELS) scr[k] = envIn.screen[k];
     if (Object.keys(scr).length) environment.screen = scr;
   }
   if (Number.isInteger(envIn.hardwareConcurrency) && envIn.hardwareConcurrency > 0 && envIn.hardwareConcurrency <= 256) environment.hardwareConcurrency = envIn.hardwareConcurrency;

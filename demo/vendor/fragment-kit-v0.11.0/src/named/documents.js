@@ -1,10 +1,11 @@
 import { ServiceError } from '../connect/errors.js';
 import { computeCID } from '../core/cid.js';
 import { mergeDocuments } from '../core/merge.js';
+import { KIB } from '../core/limits.js';
 
 const KEY = 'named:documents';
 const REMEMBERED = 10;
-const REMEMBER_LIMIT = 256 * 1024; // characters of each copy kept for a later reload
+const REMEMBER_LIMIT = 256 * KIB; // characters of each copy kept for a later reload
 
 /**
  * Documents kept under a name on HashBin (`/groceries`), saved and loaded by explicit action from any

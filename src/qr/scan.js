@@ -1,4 +1,5 @@
 import { decodeQr } from './decoder.js';
+import { MAX_IMAGE_BYTES } from '../core/limits.js';
 
 export function decodePixels({ data, width, height }) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width * height > 16_777_216 || data.length !== width * height * 4) throw new Error('Invalid or oversized QR image.');
@@ -16,7 +17,7 @@ export class QrScanner {
     } catch { return null; }
   }
   async fromImage(blob) {
-    if (!blob || !blob.type?.startsWith('image/') || blob.size > 20 * 1024 * 1024) throw new Error('Choose an image smaller than 20 MiB.');
+    if (!blob || !blob.type?.startsWith('image/') || blob.size > MAX_IMAGE_BYTES) throw new Error('Choose an image smaller than 20 MiB.');
     const image = await createImageBitmap(blob);
     try {
       if (image.width * image.height > 16_777_216) throw new Error('QR image dimensions are too large.');

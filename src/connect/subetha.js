@@ -3,11 +3,12 @@ import { createNames } from './names.js';
 import { costOf, ndjson, usd, linkPage } from './transport.js';
 import { clipText, createServiceCalls, invalidInput } from './service.js';
 import { ID, isPlainObject } from '../core/validate.js';
+import { KIB } from '../core/limits.js';
 
 const SERVICE = 'subetha';
 export const HANDLE = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/;
 /** subetha's envelope limits are UTF-8 bytes; received text is bounded separately. */
-export const MESSAGE_LIMITS = Object.freeze({ title: 256, message: 4096, tag: 64, tags: 16, filterTags: 32, received: 64 * 1024 });
+export const MESSAGE_LIMITS = Object.freeze({ title: 256, message: 4096, tag: 64, tags: 16, filterTags: 32, received: 64 * KIB });
 const SEEN_KEY = 'services:subetha:seen';
 // A topic subetha has not seen yet (no publish, no push registration) cannot be streamed; look again this often.
 export const MISSING_TOPIC_RETRY = 60 * 1000;

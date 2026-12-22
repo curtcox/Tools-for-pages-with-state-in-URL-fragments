@@ -3,6 +3,7 @@ import { HASHBIN_CONTENT_BASE } from '../core/config.js';
 import { ReportError, formatReportMarkdown } from './schema.js';
 import { buildReportZip, reportBaseName, reportZipFileName } from './zip.js';
 import { CREDENTIAL_HEADER, EMAIL, HEADER_NAME, REPO, isSecureURL } from '../core/validate.js';
+import { FORMATS } from '../core/formats.js';
 
 export { buildReportZip, reportZipFileName };
 
@@ -245,7 +246,7 @@ export async function submitReportWebhook(urlInput, {
     safeHeaders[k] = v;
   }
   const body = JSON.stringify({
-    format: 'fragment-kit-report-submission',
+    format: FORMATS.reportSubmission,
     version: 1,
     cid: cid && isCID(cid) ? cid : null,
     url: cid && isCID(cid) ? report256tUrl(cid, { contentBase }) : null,

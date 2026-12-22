@@ -1,6 +1,7 @@
 import { bytes as toBytes, bounded, MAX_BYTES } from '../core/bytes.js';
 import { isCID } from '../core/cid.js';
 import { ReportError, decodeBase64Bytes, formatReportMarkdown, normalizeReport, safeFileName } from './schema.js';
+import { MIB } from '../core/limits.js';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -150,7 +151,7 @@ export function buildReportZip(reportInput, { cid = null, contentBase, payload =
   const markdown = formatReportMarkdown(report, { cid, contentBase, maxLogLines: report.logs.length || 40, screenshotPaths }) + '\n';
   files.unshift({ name: 'report.md', data: toBytes(markdown) });
 
-  const bytes = createZip(files, { maxBytes: maxBytes * 2 + 1024 * 1024, date: new Date(report.createdAt) });
+  const bytes = createZip(files, { maxBytes: maxBytes * 2 + MIB, date: new Date(report.createdAt) });
   return Object.freeze({
     bytes,
     fileName: reportZipFileName(report, cid),

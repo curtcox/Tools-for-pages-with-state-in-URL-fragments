@@ -1,5 +1,6 @@
 import { ENGINE_PINS } from './pins.js';
 import { readResponse, text, bounded, MAX_BYTES } from '../../core/bytes.js';
+import { MIB } from '../../core/limits.js';
 const originalFetch = globalThis.fetch.bind(globalThis), NativeWorker = globalThis.Worker;
 const noLog = Object.freeze({ debug() {}, log() {}, warn() {}, error() {} });
 let engine, busy = false, activeId;
@@ -7,7 +8,7 @@ async function asset(file) {
   const url = new URL(`../../../vendor/wllama-3.8.1/${file}`, import.meta.url);
   const response = await originalFetch(url);
   if (!response.ok) throw new Error('Engine file unavailable.');
-  const data = await readResponse(response, 32 * 1024 * 1024);
+  const data = await readResponse(response, 32 * MIB);
   const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(n => n.toString(16).padStart(2, '0')).join('');
   if (digest !== ENGINE_PINS[file]) throw new Error('Engine integrity mismatch.');
   return data;

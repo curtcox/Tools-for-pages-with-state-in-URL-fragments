@@ -15,6 +15,7 @@ import { jsonResponse } from './drivers/http.js';
 import { object, clone, number, abort, parseData } from './data.js';
 import { createFeedbackAssistant } from './feedback.js';
 import { registerAiAssistant } from '../core/runtime-context.js';
+import { CALL_TIMEOUT_MS, MAX_LIST_ITEMS } from './limits.js';
 export async function createAi({ config, type, href, getAuthorization, fetchSource = globalThis.fetch, models = [], budget: suppliedBudget, storage, connection: suppliedConnection } = {}) {
   validateAiConfig(config?.ai);
   if (!config.ai) return null;
@@ -46,7 +47,7 @@ export async function createAi({ config, type, href, getAuthorization, fetchSour
     if (model.ref.startsWith('256t:') && !browserModels.has(model.ref)) throw new Error('Browser model data is unavailable. Inspect and download its manifest in AI settings first.');
     if (model.ref.startsWith('paste:')) throw new Error('Use Copy prompt, then paste the reply for review.');
     const controller = new AbortController(); controllers.add(controller);
-    const signal = AbortSignal.any([controller.signal, ...(request.signal ? [request.signal] : []), AbortSignal.timeout(120000)]);
+    const signal = AbortSignal.any([controller.signal, ...(request.signal ? [request.signal] : []), AbortSignal.timeout(CALL_TIMEOUT_MS)]);
     abort(signal);
     const cost = estimateCost({ messages: kind === 'generate' ? request.messages : { state: request.state, questions: request.questions }, maxTokens: request.maxTokens, prices: model.prices, confirmedCost: request.confirmedCost });
     const reservation = budget.reserve(cost);
@@ -89,7 +90,7 @@ export async function createAi({ config, type, href, getAuthorization, fetchSour
           for (const entry of await getConnection().models({ signal })) { const m = modelEntry(entry); catalog.set(m.ref, m); }
         } else if (allowed.has('openrouter')) {
           const raw = await jsonResponse(await fetchSource('https://openrouter.ai/api/v1/models', { signal, credentials: 'omit', referrerPolicy: 'no-referrer' }));
-          if (!Array.isArray(raw.data) || raw.data.length > 10000) throw new Error('Invalid model catalog.');
+          if (!Array.isArray(raw.data) || raw.data.length > MAX_LIST_ITEMS) throw new Error('Invalid model catalog.');
           for (const entry of raw.data) {
             const m = modelEntry({ ref: `openrouter:${entry.id}`, name: entry.name, capabilities: ['generate', 'decide'], destination: 'OpenRouter and its selected model provider', pinned: !entry.id.includes('latest') && !entry.id.startsWith('~'), prices: entry.pricing?.prompt == null || entry.pricing?.completion == null ? null : { input: Number(entry.pricing.prompt) * 1e6, output: Number(entry.pricing.completion) * 1e6 }, contextTokens: entry.context_length });
             if (!catalog.has(m.ref)) catalog.set(m.ref, m);

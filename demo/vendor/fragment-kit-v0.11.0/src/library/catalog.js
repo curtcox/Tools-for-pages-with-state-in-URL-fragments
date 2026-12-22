@@ -3,8 +3,9 @@ import { isCID } from '../core/cid.js';
 import { LibraryError } from './backends.js';
 import { cleanName, cleanDescription, nameKey } from './names.js';
 import { ID, SLUG, checkFields, checkShape, isPlainObject, isoTime } from '../core/validate.js';
+import { FORMATS } from '../core/formats.js';
 
-export const CATALOG_FORMAT = 'fragment-kit-library';
+export const CATALOG_FORMAT = FORMATS.library;
 export const CATALOG_MODES = Object.freeze(['self-contained', 'compact', 'references']);
 export const CATALOG_LIMITS = Object.freeze({ entries: 1000, revisions: 10000 });
 const invalid = message => new LibraryError('invalid', `This library export is invalid: ${message}`);

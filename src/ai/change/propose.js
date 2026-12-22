@@ -2,6 +2,7 @@ import { changePrompt } from '../prompts.js';
 import { applyOutput, validateDocument } from './apply.js';
 import { diff } from './diff.js';
 import { clone, abort, parseData, byteLimit } from '../data.js';
+import { DEFAULT_MAX_TOKENS } from '../limits.js';
 export function createChangeRequests({ ai, type, getSnapshot, getFingerprint, onApply, urlState }) {
   let revision = 0, controller, undoEntry;
   const sessions = new WeakMap(), proposals = new WeakMap();
@@ -23,7 +24,7 @@ export function createChangeRequests({ ai, type, getSnapshot, getFingerprint, on
     proposals.set(proposal, { ...saved, output: clone(typeof output === 'string' ? JSON.parse(output) : output), document });
     return proposal;
   }
-  async function propose({ request, model, signal, onText, maxTokens = 2048, confirmedCost, refine }) {
+  async function propose({ request, model, signal, onText, maxTokens = DEFAULT_MAX_TOKENS, confirmedCost, refine }) {
     const previousProposal = refine ? proposals.get(refine)?.output : null;
     if (refine && !previousProposal) throw new Error('This refinement is no longer active.');
     cancel(); const current = revision; controller = new AbortController();

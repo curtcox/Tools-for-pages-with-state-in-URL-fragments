@@ -2,10 +2,11 @@ import { ServiceError } from './errors.js';
 import { HANDLE } from './subetha.js';
 import { decode64 } from '../core/bytes.js';
 import { ID, isPlainObject } from '../core/validate.js';
+import { MESSAGE_TYPES } from '../core/formats.js';
 
 const SERVICE = 'subetha';
 const PUSH_KEY = 'services:push';
-export const PUSH_MESSAGES = Object.freeze({ open: 'fragment-kit-push-open', pending: 'fragment-kit-push-pending' });
+export const PUSH_MESSAGES = Object.freeze({ open: MESSAGE_TYPES.pushOpen, pending: MESSAGE_TYPES.pushPending });
 
 /** Parses a worker handover `{topic, id}`; the full topic is `@<handle>/<ns>_<name>`. */
 export function parseHandover(data, names) {

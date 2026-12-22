@@ -4,12 +4,13 @@ import { anthropicDriver } from '../drivers/anthropic.js';
 import { compatibleDriver } from '../drivers/openai-compatible.js';
 import { decisionDriver } from '../drivers/decisions.js';
 import { string } from '../data.js';
+import { MAX_SECRET_CHARS } from '../limits.js';
 export function directConnection({ config, fetchSource = globalThis.fetch }) {
   const credentials = new Map(), controllers = new Set();
   const options = { fetchSource, title: config.name };
   const drivers = { openai: openaiDriver(options), openrouter: openrouterDriver(options), anthropic: anthropicDriver(options), gemini: compatibleDriver({ ...options, provider: 'gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/' }) };
   return {
-    connect(route, key) { if (!['openai', 'openrouter', 'anthropic', 'gemini'].includes(route)) throw new Error('This route does not accept a key.'); string(key, 'API key', 8192); if (/\s/.test(key)) throw new Error('Invalid API key.'); credentials.set(route, key); },
+    connect(route, key) { if (!['openai', 'openrouter', 'anthropic', 'gemini'].includes(route)) throw new Error('This route does not accept a key.'); string(key, 'API key', MAX_SECRET_CHARS); if (/\s/.test(key)) throw new Error('Invalid API key.'); credentials.set(route, key); },
     disconnect(route) { if (route) credentials.delete(route); else credentials.clear(); for (const controller of controllers) controller.abort(); },
     async call(kind, request, model) {
       const route = model.ref.split(':')[0], key = credentials.get(route);

@@ -1,4 +1,7 @@
 import { ID, keys, number, parseData } from './validate.js';
+import { MIB } from './limits.js';
+
+const MAX_RECORDS = 10_000;
 
 /** A spending ledger with caps per day, month and in all. Costs are held before a paid call and settled after it. */
 export function createBudget({ total = 0, day = total, month = total, storage, now = () => new Date(), key = 'ai:budget', label = 'AI' } = {}) {
@@ -7,8 +10,8 @@ export function createBudget({ total = 0, day = total, month = total, storage, n
   if (storage) {
     const raw = storage.getItem(key);
     if (raw !== null) {
-      const parsed = parseData(raw, 1024 * 1024);
-      if (!Array.isArray(parsed) || parsed.length > 10000) throw new Error(`Invalid ${label} budget ledger.`);
+      const parsed = parseData(raw, MIB);
+      if (!Array.isArray(parsed) || parsed.length > MAX_RECORDS) throw new Error(`Invalid ${label} budget ledger.`);
       records = parsed.map(r => { keys(r, ['date', 'cost', 'id'], 'ledger'); if (r.id !== undefined && (typeof r.id !== 'string' || !ID.test(r.id))) throw new Error('Invalid ledger id.'); if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) throw new Error('Invalid ledger date.'); number(r.cost, 'ledger cost'); return r; });
     }
   }
@@ -27,7 +30,7 @@ export function createBudget({ total = 0, day = total, month = total, storage, n
      */
     reserve(cost, { id: withId = false } = {}) {
       number(cost, 'estimated cost');
-      if (records.length >= 10000) throw new Error(`${label} budget ledger is full. Export it before starting another ledger.`);
+      if (records.length >= MAX_RECORDS) throw new Error(`${label} budget ledger is full. Export it before starting another ledger.`);
       const used = spent();
       if (Object.keys(caps).some(p => used[p] + cost > caps[p] + 1e-12)) throw new Error(`${label} budget reached. Increase the cap or wait for it to reset.`);
       const record = { date: date(), cost, ...(withId ? { id: crypto.randomUUID().replaceAll('-', '') } : {}) }; records.push(record);

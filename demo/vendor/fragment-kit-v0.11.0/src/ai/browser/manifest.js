@@ -2,11 +2,14 @@ import { cid as parseCID, isCID, cidLength } from '../../core/cid.js';
 import { loadContent } from '../../core/content.js';
 import { text } from '../../core/bytes.js';
 import { keys, string, number, parseData, endpoint } from '../data.js';
-export const MAX_MANIFEST_BYTES = 1024 * 1024, MAX_SHARD_BYTES = 64 * 1024 * 1024;
+import { FORMATS } from '../../core/formats.js';
+import { MAX_DATA_BYTES } from '../limits.js';
+import { MIB } from '../../core/limits.js';
+export const MAX_MANIFEST_BYTES = MAX_DATA_BYTES, MAX_SHARD_BYTES = 64 * MIB;
 export function parseManifest(input) {
   const m = parseData(input, MAX_MANIFEST_BYTES);
   keys(m, ['format', 'version', 'name', 'license', 'source', 'engine', 'capabilities', 'contextTokens', 'requires', 'files', 'mirrors'], 'model manifest');
-  if (m.format !== 'fragment-kit-model' || m.version !== 1) throw new Error('Unsupported model manifest.');
+  if (m.format !== FORMATS.model || m.version !== 1) throw new Error('Unsupported model manifest.');
   string(m.name, 'model name', 1024); keys(m.license, ['id', 'url'], 'license'); string(m.license.id, 'license ID', 200); endpoint(m.license.url, { loopback: false });
   endpoint(m.source, { loopback: false }); keys(m.engine, ['id', 'format'], 'engine');
   if (m.engine.id !== 'wllama' || m.engine.format !== 'gguf') throw new Error('This engine or model format is not allowlisted.');

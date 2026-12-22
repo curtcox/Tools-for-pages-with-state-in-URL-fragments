@@ -5,6 +5,7 @@ import { createStorage } from '../core/storage.js';
 import { redirectUri } from '../core/config.js';
 import { loadContent } from '../core/content.js';
 import { registerStore } from '../core/runtime-context.js';
+import { KIB } from '../core/limits.js';
 
 const DETACHED = Object.freeze(['library', 'revision', 'report']);
 
@@ -122,7 +123,7 @@ export class HashBinStore {
       // a different order, so reserializing their snapshot changes the CID.
       const raw = this.transactionStorage.getItem(`hashbin:publish:${this.clientId}:${params.get('hashbin_publish')}`);
       if (raw != null) {
-        bounded(raw, this.config.maxBytes * 3 + 65536);
+        bounded(raw, this.config.maxBytes * 3 + 64 * KIB);
         const transaction = JSON.parse(raw);
         if (typeof transaction.bytes === 'string') original = decode64(transaction.bytes, this.config.maxBytes);
         else if (isCID(transaction.cid) && cidLength(transaction.cid) <= 64) original = decode64(transaction.cid.slice(8), this.config.maxBytes);

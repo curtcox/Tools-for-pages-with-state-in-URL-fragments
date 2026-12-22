@@ -5,11 +5,13 @@ import { createStorage } from '../../core/storage.js';
 import { element } from '../../ui/dialog.js';
 import { endpoint, sha256 } from '../data.js';
 import { jsonResponse } from '../drivers/http.js';
+import { MESSAGE_TYPES } from '../../core/formats.js';
+import { MAX_SETTINGS_BYTES } from '../limits.js';
 const status = document.getElementById('host-status'), controls = document.getElementById('host-controls');
 const noopType = { type: 'ai-host', normalize: value => value };
 try {
   if (!handleAiCallback()) {
-  const config = await jsonResponse(await fetch(new URL('../../../ai-host.config.json', import.meta.url)), 65536);
+  const config = await jsonResponse(await fetch(new URL('../../../ai-host.config.json', import.meta.url)), MAX_SETTINGS_BYTES);
   const here = new URL(location.href), app = here.searchParams.get('app');
   const prefixFor = async origin => `${config.storagePrefix}-${(await sha256(origin)).slice(0, 24)}`;
   function credentialForm(onConnect, origin) {
@@ -46,7 +48,7 @@ try {
       try { if (credentials.remember) storage.setItem(name, JSON.stringify(credentials)); else storage.removeItem(name); } catch { status.textContent = 'Storage is unavailable. The key will be shared with the host frame for this session only.'; }
       const channel = new MessageChannel();
       channel.port1.onmessage = event => { if (event.data === 'ready') { channel.port1.postMessage(credentials); channel.port1.close(); window.close(); } };
-      window.opener.postMessage({ type: 'fragment-kit-ai-host-credentials', nonce }, here.origin, [channel.port2]);
+      window.opener.postMessage({ type: MESSAGE_TYPES.aiHostCredentials, nonce }, here.origin, [channel.port2]);
     }, app);
   } else if (window.parent !== window) {
     const approvedModels = new Map();
@@ -75,7 +77,7 @@ try {
       forget.onclick = async () => { ai.disconnect(); const storage = createStorage({ prefix: await prefixFor(origin) }); for (const route of config.routes) storage.removeItem(`ai:connection:${route}`); approvedModels.delete(origin); status.textContent = 'App credentials and consent removed from this host.'; };
       controls.replaceChildren(button, forget); document.getElementById('host-app').textContent = `Connection for ${origin}`;
       window.addEventListener('message', event => {
-        if (event.origin !== here.origin || event.source !== popup || event.data?.type !== 'fragment-kit-ai-host-credentials' || event.data.nonce !== nonce || event.ports.length !== 1) return;
+        if (event.origin !== here.origin || event.source !== popup || event.data?.type !== MESSAGE_TYPES.aiHostCredentials || event.data.nonce !== nonce || event.ports.length !== 1) return;
         const port = event.ports[0]; nonce = null;
         port.onmessage = async message => {
           try {

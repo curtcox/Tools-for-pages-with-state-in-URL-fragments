@@ -1,6 +1,7 @@
 import { ServiceError } from './errors.js';
 import { GATE_ID } from './dba.js';
 import { HEX_DIGEST } from '../core/validate.js';
+import { KIB } from '../core/limits.js';
 
 /** Paid calls a gate holds on devicebasedauth.org (a P2PMFA circle, or a vault procedure through a `webhook` gate). */
 export const PENDING_KEY = 'services:pending';
@@ -45,7 +46,7 @@ export function createPending({ storage, budget, frame, now = () => Date.now(), 
   const listeners = new Set();
   function read() {
     const raw = storage.getItem(PENDING_KEY);
-    if (raw === null || raw.length > 64 * 1024) return [];
+    if (raw === null || raw.length > 64 * KIB) return [];
     try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed.filter(validItem).slice(0, PENDING_LIMIT) : []; } catch { return []; }
   }
   function write(items) { storage.setItem(PENDING_KEY, JSON.stringify(items)); for (const listener of [...listeners]) { try { listener(items.map(view)); } catch {} } }

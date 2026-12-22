@@ -1,6 +1,7 @@
 import { bounded, MAX_BYTES } from '../../core/bytes.js';
 import { endpoint, abort } from '../data.js';
 import { createDialog } from '../../ui/dialog.js';
+import { CALL_TIMEOUT_MS } from '../limits.js';
 export const HOST_PROTOCOL = 'fragment-kit-ai-v1';
 export function hostConnection({ deployment, document = globalThis.document, window = globalThis.window, timeout = 15000 }) {
   let availableListener;
@@ -35,7 +36,7 @@ export function hostConnection({ deployment, document = globalThis.document, win
   async function rpc(method, payload, { signal, onText } = {}) {
     abort(signal); await init(); abort(signal); const id = String(++sequence);
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => finish(new Error('Host request timed out.')), 120000);
+      const timer = setTimeout(() => finish(new Error('Host request timed out.')), CALL_TIMEOUT_MS);
       const stop = () => { port?.postMessage({ type: 'abort', id }); finish(signal.reason); };
       function finish(error, result) { clearTimeout(timer); signal?.removeEventListener('abort', stop); pending.delete(id); error ? reject(error) : resolve(result); }
       pending.set(id, { resolve: r => finish(null, r), reject: finish, onText }); signal?.addEventListener('abort', stop, { once: true });

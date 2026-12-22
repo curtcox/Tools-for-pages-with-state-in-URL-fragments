@@ -4,6 +4,7 @@ import { clipText, createServiceCalls, invalidInput } from './service.js';
 import { costOf, usd } from './transport.js';
 import { SERVICES } from './config.js';
 import { HEADER_NAME, ID, checkShape, isInteger, isPlainObject } from '../core/validate.js';
+import { KIB, MAX_URL_CHARS } from '../core/limits.js';
 
 const SERVICE = 'cronly';
 const NAME = /^[a-z0-9-]{1,64}$/;
@@ -14,6 +15,8 @@ const ONCE_ID = /^[A-Za-z0-9_-]{16,64}$/;
 export const ONCE_STATES = Object.freeze(['scheduled', 'dispatching', 'dispatched', 'cancelled', 'refused', 'needs_attention']);
 /** cronly takes one-time runs at most this far ahead. */
 export const ONCE_HORIZON_MS = 30 * 86400 * 1000;
+/** cronly's own limits, in characters (`input` also in bytes, as a whole). */
+const LIMITS = Object.freeze({ body: 32 * KIB, output: 64 * KIB, input: 8 * KIB, field: 2 * KIB });
 const CURSOR = /^[A-Za-z0-9_.:=+/-]{1,512}$/;
 export const RUN_STATUSES = Object.freeze(['queued', 'running', 'success', 'failure', 'expired', 'paused']);
 const STATUS_TEXT = /^[a-z_]{1,32}$/;
@@ -24,7 +27,7 @@ const bad = invalidInput(SERVICE);
 const isFlag = value => typeof value === 'boolean';
 const oneOf = values => value => values.includes(value);
 function isActionURL(value) {
-  if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) return false;
+  if (typeof value !== 'string' || value.length > MAX_URL_CHARS || !URL.canParse(value)) return false;
   const url = new URL(value);
   // Templates may fill the path and query, never choose the host.
   return url.protocol === 'https:' && !url.username && !url.password && !value.split('/').slice(0, 3).join('/').includes('{{');
@@ -45,7 +48,7 @@ const ACTION = {
   method: { test: oneOf(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']), says: 'action method' },
   url: { required: true, test: isActionURL, says: 'action URL' },
   headers: {},
-  body: { test: value => typeof value === 'string' && value.length <= 32768, says: 'action body' },
+  body: { test: value => typeof value === 'string' && value.length <= LIMITS.body, says: 'action body' },
   timeout_seconds: { test: value => isInteger(value, 1, 30), says: 'action timeout' },
   follow_redirects: { test: isFlag, says: 'follow_redirects' },
   success_status: { test: value => Array.isArray(value) && value.length > 0 && value.length <= 10 && value.every(isStatusRange), says: 'success_status' },
@@ -76,7 +79,7 @@ export function createCronly({ transport, paid, config }) {
     if (value === undefined) return;
     if (!isPlainObject(value) || Object.keys(value).length > 32) bad('action headers');
     for (const [k, v] of Object.entries(value)) {
-      if (!HEADER_NAME.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > 2048 || /[\r\n]/.test(v)) bad('action headers');
+      if (!HEADER_NAME.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > LIMITS.field || /[\r\n]/.test(v)) bad('action headers');
       // `{{dba.<site>}}` makes cronly attach the job's own devicebasedauth.org proof; it is only valid as the whole Authorization value.
       if (v.includes('{{dba.') && !(k.toLowerCase() === 'authorization' && DBA_TEMPLATE.test(v))) bad('action headers');
     }
@@ -92,8 +95,8 @@ export function createCronly({ transport, paid, config }) {
   }
   function input(value = {}) {
     if (!isPlainObject(value) || Object.keys(value).length > 32) bad('run input');
-    for (const [k, v] of Object.entries(value)) if (!ID.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? 8192 : 2048)) bad('run input');
-    if (new TextEncoder().encode(JSON.stringify({ input: value })).length > 8192) bad('run input');
+    for (const [k, v] of Object.entries(value)) if (!ID.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? LIMITS.input : LIMITS.field)) bad('run input');
+    if (new TextEncoder().encode(JSON.stringify({ input: value })).length > LIMITS.input) bad('run input');
     return { ...value };
   }
   function jobView(name, value, runtime) {
@@ -119,8 +122,8 @@ export function createCronly({ transport, paid, config }) {
     const view = runView(result); if (!view) return null;
     const output = isPlainObject(result.output) ? result.output : null;
     return Object.freeze({ ...view, durationMs: isInteger(result.duration_ms, 0, 1e9) ? result.duration_ms : null, error: clipText(result.error, 512),
-      outputType: output && STATUS_TEXT.test(output.type ?? '') ? output.type : null, output: clipText(output?.text, 64 * 1024) ?? '', contentType: clipText(output?.content_type, 256),
-      truncated: output?.truncated === true, console: clipText(output?.console, 64 * 1024) ?? '' });
+      outputType: output && STATUS_TEXT.test(output.type ?? '') ? output.type : null, output: clipText(output?.text, LIMITS.output) ?? '', contentType: clipText(output?.content_type, 256),
+      truncated: output?.truncated === true, console: clipText(output?.console, LIMITS.output) ?? '' });
   }
   function triggerView(value) {
     if (!isPlainObject(value) || typeof value.id !== 'string' || !ID.test(value.id)) return null;
@@ -220,7 +223,7 @@ export function createCronly({ transport, paid, config }) {
         if (!parsed || !isPlainObject(value)) throw new ServiceError('invalid_response', 'cronly sent an invalid action.', { service: SERVICE });
         const type = STATUS_TEXT.test(value.type ?? 'http') ? value.type ?? 'http' : 'unknown';
         if (type !== 'http') return Object.freeze({ name: parsed.name, type });
-        return Object.freeze({ name: parsed.name, type, method: clipText(value.method, 8) ?? 'GET', url: clipText(value.url, 8192) ?? '', body: clipText(value.body, 32768) ?? '', timeoutSeconds: isInteger(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
+        return Object.freeze({ name: parsed.name, type, method: clipText(value.method, 8) ?? 'GET', url: clipText(value.url, 8192) ?? '', body: clipText(value.body, LIMITS.body) ?? '', timeoutSeconds: isInteger(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
       },
     }),
     run: paid.gated(async (name, value = {}, options = {}) => {

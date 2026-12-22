@@ -4,8 +4,9 @@
 import { bytes, text, readResponse } from './bytes.js';
 import { loadContent } from './content.js';
 import { SLUG, VERB, checkFields, deepFreeze, isExactOrigin, isObject, isPlainText, nestsDeeper } from './validate.js';
+import { KIB, MAX_URL_CHARS, MIB } from './limits.js';
 
-export const APP_LIMITS = Object.freeze({ manifestBytes: 65536, registryBytes: 1048576, registryApps: 500, depth: 16 });
+export const APP_LIMITS = Object.freeze({ manifestBytes: 64 * KIB, registryBytes: MIB, registryApps: 500, depth: 16 });
 const MEDIA = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
 const OPERATIONS = ['inspect', 'import', 'embed', 'run', 'export'];
 const OPENS = ['v1', 'cid', 'legacy'];
@@ -20,7 +21,7 @@ function exactKeys(value, required, optional, code) {
 }
 const checkAppOrigin = (value, code = 'origin') => { if (!isExactOrigin(value)) fail(code, 'An app origin must be an exact HTTPS origin.'); };
 function checkUrl(value, code) {
-  if (typeof value !== 'string' || value.length > 2048) fail(code, 'URL missing or too long.');
+  if (typeof value !== 'string' || value.length > MAX_URL_CHARS) fail(code, 'URL missing or too long.');
   let url; try { url = new URL(value); } catch { fail(code, 'Invalid URL.'); }
   checkAppOrigin(url.origin, code);
   if (url.username || url.password || value.includes('#') || url.href !== value) fail(code, 'A link must be a normalized URL without credentials or fragment.');
@@ -34,7 +35,7 @@ function list(value, code, max, check) {
   const keys = value.map(item => JSON.stringify(item));
   if (new Set(keys).size !== keys.length) fail(code, 'Duplicate entries.');
 }
-const checkMaxBytes = (value, code) => { if (!Number.isSafeInteger(value) || value < 1 || value > 1073741824) fail(code, 'maxBytes must be 1 byte to 1 GiB.'); };
+const checkMaxBytes = (value, code) => { if (!Number.isSafeInteger(value) || value < 1 || value > 1024 * MIB) fail(code, 'maxBytes must be 1 byte to 1 GiB.'); };
 
 /** Check a `256t-app` manifest object: exactly the spec's fields, no more. Returns it. */
 export function checkAppManifest(manifest) {

@@ -7,6 +7,10 @@
   fields are worded differently; error classes and codes are the same.
 - Services, AI and library-export formats are declared as shapes and checked by that module. Service and
   AI configuration refuses `null` where a field is optional; leave the field out instead.
+- Format names, message types and shared limits are named once (`src/core/formats.js`,
+  `src/core/limits.js`, `src/ai/limits.js`).
+- Fixed: an exported evaluation report said it came from kit 0.4.3 whatever the version. `createReport`
+  now defaults to the running kit's version.
 - `src/feedback/on-error.js` is now `src/ui/on-error.js`, and `createBudget` is in `src/core/budget.js`
   (still exported by `src/ai/budget.js`). Imports from the entry points are unchanged. An app that
   imports `src/ui/shell.js` alone gets the default feedback panel only if it also loads

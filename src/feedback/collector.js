@@ -1,6 +1,7 @@
 import { KIT_VERSION } from '../core/version.js';
 import { setCollectorFactory } from '../core/runtime-context.js';
 import { ALLOWED_IMAGE_MIMES, REPORT_LIMITS, REPORT_LOG_LEVELS, ReportError, encodeBase64Bytes, redactSensitive, safeFileName, sanitizeUrl } from './schema.js';
+import { KIB, MAX_IMAGE_BYTES } from '../core/limits.js';
 
 function stringifyArg(value, depth = 0, seen = new WeakSet()) {
   if (value === null) return 'null';
@@ -361,12 +362,12 @@ export async function processScreenshotBlob(blob, {
   caption = '',
   maxDimension = 1440,
   quality = 0.82,
-  maxBytes = 750 * 1024,
+  maxBytes = 750 * KIB,
   mimeType = 'image/webp',
   document: doc = globalThis.document,
 } = {}) {
   if (!blob || typeof blob.arrayBuffer !== 'function') throw new ReportError('capture', 'Expected an image file or blob.');
-  if (blob.size > 20 * 1024 * 1024) throw new ReportError('too-large', 'Source image exceeds the 20 MiB input limit.');
+  if (blob.size > MAX_IMAGE_BYTES) throw new ReportError('too-large', 'Source image exceeds the 20 MiB input limit.');
   const inputMime = blob.type || '';
   if (inputMime && !inputMime.startsWith('image/')) throw new ReportError('invalid', 'Only image files can be attached as screenshots.');
 

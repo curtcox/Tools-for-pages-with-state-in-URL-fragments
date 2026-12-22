@@ -145,8 +145,10 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
     exactURL and isExactOrigin in src/core/validate.js
   - [x] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate who:claude done:2026-12-21
     checkShape over declared shapes in connect/config, connect/cronly, core/config and library/catalog; npm test 464 pass, check pass
-  - [/] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests who:claude
-  - [ ] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats
+  - [x] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests who:claude done:2026-12-21
+    src/core/formats.js; tests/formats.test.js compares the classic sw-push worker; npm test 467 pass
+  - [x] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats who:claude done:2026-12-21
+    src/core/limits.js and src/ai/limits.js; npm test 467 pass, check pass
   - [x] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests who:claude done:2026-12-21
     budget in core, on-error in ui, shell opens feedback through runtime-context, subetha off cronly; npm test 464 pass, browsers 342 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
   - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21

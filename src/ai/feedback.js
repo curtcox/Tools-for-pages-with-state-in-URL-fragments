@@ -8,6 +8,7 @@ import {
   applyFeedbackOptimization,
 } from '../feedback/ai-handoff.js';
 import { object } from './data.js';
+import { DEFAULT_MAX_TOKENS } from './limits.js';
 
 export {
   FEEDBACK_ANALYZE_PROMPT_VERSION,
@@ -83,7 +84,7 @@ export function createFeedbackAssistant({ ai, config, type } = {}) {
     return Object.freeze({ proposal, preview: preview.report, stats: preview.stats, session });
   }
 
-  async function optimize({ report, answers = [], model, maxTokens = 2048, confirmedCost, signal, onText } = {}) {
+  async function optimize({ report, answers = [], model, maxTokens = DEFAULT_MAX_TOKENS, confirmedCost, signal, onText } = {}) {
     const session = await prepareOptimization(report, answers);
     const current = generation;
     const controller = new AbortController();

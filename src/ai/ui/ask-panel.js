@@ -2,6 +2,7 @@ import { showFailure } from '../../ui/on-error.js';
 import { element } from '../../ui/dialog.js';
 import { createChangeRequests } from '../change/propose.js';
 import { pasteHandoff } from '../connections/paste.js';
+import { DEFAULT_MAX_TOKENS } from '../limits.js';
 export function createAskPanel({ ai, type, getSnapshot, getFingerprint, onApply, urlState, container, document = globalThis.document }) {
   if (!ai) return null;
   const panel = container ?? element('section', null, { className: 'fk-ai-panel', id: 'ask-panel' }, document); panel.classList.add('fk-ai-panel');
@@ -38,7 +39,7 @@ export function createAskPanel({ ai, type, getSnapshot, getFingerprint, onApply,
       if (current !== disclosureRevision) return;
       promptText.textContent = prepared.prompt;
       let estimate = 'unknown price; confirm a positive maximum cost below';
-      try { estimate = `$${ai.estimate({ model:model.ref, messages:prepared.messages, maxTokens:2048 }).toFixed(6)} estimated maximum`; } catch { /* Explicit unknown-price confirmation. */ }
+      try { estimate = `$${ai.estimate({ model:model.ref, messages:prepared.messages, maxTokens:DEFAULT_MAX_TOKENS }).toFixed(6)} estimated maximum`; } catch { /* Explicit unknown-price confirmation. */ }
       destination.textContent = model ? `${model.destination} · ${estimate} · ${new TextEncoder().encode(prepared.prompt).length} prompt bytes` : 'Choose a model.';
       if (!busy) send.disabled = false;
     }).catch(error => { if(current===disclosureRevision) { showFailure(destination, error, { doing: 'Asking AI', instructions: true }); if(!busy)send.disabled=false; } });
@@ -57,7 +58,7 @@ export function createAskPanel({ ai, type, getSnapshot, getFingerprint, onApply,
     const current = ++generation; busy = true; send.disabled = true; reviewArea.hidden = true; stream.textContent = ''; stream.hidden = false; status.textContent = 'Preparing and sending your request…';
     try {
       ai.consent(model.destination);
-      const next = await change.propose({ request: request.value, model: model.ref, refine: refinement, maxTokens: 2048, ...(model.prices ? {} : { confirmedCost: Number(cost.value) }), onText: delta => { if (current === generation) stream.textContent += delta; } });
+      const next = await change.propose({ request: request.value, model: model.ref, refine: refinement, maxTokens: DEFAULT_MAX_TOKENS, ...(model.prices ? {} : { confirmedCost: Number(cost.value) }), onText: delta => { if (current === generation) stream.textContent += delta; } });
       if (current === generation) show(next);
     } catch (e) { if (current === generation) outcome(e); }
     finally { if (current === generation) { busy = false; send.disabled = false; } }

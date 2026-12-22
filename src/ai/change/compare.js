@@ -2,12 +2,13 @@ import { validateDocument } from './apply.js';
 import { createBudget } from '../budget.js';
 import { createChangeRequests } from './propose.js';
 import { changePrompt } from '../prompts.js';
+import { DEFAULT_MAX_TOKENS } from '../limits.js';
 /** A private, in-memory blind comparison. Acceptance remains an explicit action. */
 export async function compareChanges({ ai, type, request, models, budget, getSnapshot, getFingerprint, onApply, urlState, signal }) {
   if (!Array.isArray(models) || models.length < 2 || models.length > 4 || new Set(models).size !== models.length || models.some(m => m.startsWith('paste:'))) throw new Error('Choose 2–4 automated models.');
   const snapshot = structuredClone(getSnapshot()), fingerprint = getFingerprint(), cap = createBudget({ total: budget });
   const prompt = await changePrompt({ type, snapshot, request });
-  const costs = models.map(model => ai.estimate({ model, messages: prompt.messages, maxTokens: 2048 }));
+  const costs = models.map(model => ai.estimate({ model, messages: prompt.messages, maxTokens: DEFAULT_MAX_TOKENS }));
   // Refuse the entire comparison before making the first call.
   if (costs.reduce((a,b) => a+b,0) > budget) throw new Error('Comparison exceeds the budget.');
   const entries = [];

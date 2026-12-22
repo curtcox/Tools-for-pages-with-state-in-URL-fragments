@@ -3,6 +3,7 @@ import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 import { strictMessage } from './strict.js';
 import { HEADER_NAME, ID, cleanLine, isPlainObject } from '../core/validate.js';
+import { KIB, MIB } from '../core/limits.js';
 
 /**
  * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, and release 1.4's
@@ -13,7 +14,7 @@ import { HEADER_NAME, ID, cleanLine, isPlainObject } from '../core/validate.js';
 export const FRAME_VERSION = 1;
 // A buffered response arrives as one chunk of up to 4 MiB; streamed chunks are at most 64 KiB. The frame keeps at
 // most 8 durable gate requests per app origin.
-export const FRAME_LIMITS = Object.freeze({ message: 1024 * 1024, control: 512 * 1024, chunk: 64 * 1024, buffered: 4 * 1024 * 1024, body: 1024 * 1024, requests: 16, streams: 4, label: 60, gateRequests: 8 });
+export const FRAME_LIMITS = Object.freeze({ message: MIB, control: 512 * KIB, chunk: 64 * KIB, buffered: 4 * MIB, body: MIB, requests: 16, streams: 4, label: 60, gateRequests: 8 });
 /** Does a frame's `ready.release` (e.g. "1.4") support durable gate requests? */
 export function durableRelease(release) {
   const match = /(\d+)\.(\d+)$/.exec(String(release ?? ''));

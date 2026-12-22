@@ -5,8 +5,9 @@
 import { encode64, decode64, bytes, text } from './bytes.js';
 import { createStorage } from './storage.js';
 import { VERB, isExactOrigin, isObject, isPlainText, nestsDeeper } from './validate.js';
+import { KIB, MAX_URL_CHARS } from './limits.js';
 
-export const CALLBACK_LIMITS = Object.freeze({ returnUrl: 2048, encoded: 16384, json: 12288, depth: 16, message: 1000 });
+export const CALLBACK_LIMITS = Object.freeze({ returnUrl: MAX_URL_CHARS, encoded: 16 * KIB, json: 12 * KIB, depth: 16, message: 1000 });
 const STATE = /^[A-Za-z0-9_-]{22,64}$/, ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const PARAMS = ['return', 'state', 'verb'];
 const DEFAULT_TTL = 60 * 60 * 1000;

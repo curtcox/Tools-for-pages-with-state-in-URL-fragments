@@ -1,10 +1,11 @@
 import { bounded, bytes as toBytes, MAX_BYTES } from '../core/bytes.js';
 import { normalizeReport, reportSizeBreakdown, REPORT_LIMITS } from './schema.js';
 import { checkFields, object } from '../core/validate.js';
+import { KIB } from '../core/limits.js';
 
 export const FEEDBACK_ANALYZE_PROMPT_VERSION = 'fragment-kit-feedback-analyze-v1';
 export const FEEDBACK_OPTIMIZE_PROMPT_VERSION = 'fragment-kit-feedback-optimize-v1';
-const MAX_DOC_EXCERPT = 12 * 1024;
+const MAX_DOC_EXCERPT = 12 * KIB;
 const MAX_PROMPT_LOGS = 150;
 
 const assertKeys = (value, allowed, label) => checkFields(value, { allowed }, label, detail => { throw new Error(`${detail}.`); });
@@ -106,7 +107,7 @@ export async function prepareFeedbackAnalysis({ report, config, type } = {}) {
   });
 }
 
-export function parseFeedbackAnalysis(raw, { maxBytes = 64 * 1024 } = {}) {
+export function parseFeedbackAnalysis(raw, { maxBytes = 64 * KIB } = {}) {
   const data = extractJsonReply(raw, maxBytes);
   assertKeys(data, ['completeness', 'missingContext', 'questions', 'privacyWarnings'], 'feedback analysis');
   const completeness = data.completeness === 'ready' || data.completeness === 'needs-info' ? data.completeness : 'needs-info';
@@ -180,7 +181,7 @@ export async function prepareFeedbackOptimization({ report, answers = [], config
   });
 }
 
-export function parseFeedbackOptimization(raw, snapshot, { maxBytes = 128 * 1024 } = {}) {
+export function parseFeedbackOptimization(raw, snapshot, { maxBytes = 128 * KIB } = {}) {
   const data = extractJsonReply(raw, maxBytes);
   assertKeys(
     data,

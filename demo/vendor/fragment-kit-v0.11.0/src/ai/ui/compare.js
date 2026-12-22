@@ -9,6 +9,8 @@ import { contentOptions } from '../../core/content.js';
 import { getRuntimeContext } from '../../core/runtime-context.js';
 import { metrics } from '../eval/metrics.js';
 import { changePrompt } from '../prompts.js';
+import { FORMATS } from '../../core/formats.js';
+import { DEFAULT_MAX_TOKENS } from '../limits.js';
 /** `config` (default: the app's registered config) says which hosts and content base report links and loads use. */
 export function createCompareModels({ ai, type, suite: input, container, storage, onPublish, getSnapshot, getFingerprint, onApply, urlState, config, document = globalThis.document }) {
   const siteSuite = parseSuite(input, type), dialog = createDialog('Compare models', { id: 'ai-compare', document }); dialog.body.classList.add('fk-ai-compare');
@@ -41,7 +43,7 @@ export function createCompareModels({ ai, type, suite: input, container, storage
     try {
       for (const c of suite.cases) {
         const messages = c.kind === 'change' ? (await changePrompt({ type, snapshot: c.base, request: c.request })).messages : [{ role: 'user', content: JSON.stringify({ state: c.state, questions: { answer: c.question } }) }];
-        for (const model of refs) cost += ai.estimate({ model, capability: c.kind === 'change' ? 'generate' : 'decide', messages, maxTokens: 2048 }) * Number(repeats.value);
+        for (const model of refs) cost += ai.estimate({ model, capability: c.kind === 'change' ? 'generate' : 'decide', messages, maxTokens: DEFAULT_MAX_TOKENS }) * Number(repeats.value);
       }
       if (current === revision) explanation.textContent = `${refs.length * suite.cases.length * Number(repeats.value)} calls · estimated maximum $${cost.toFixed(6)} · destinations: ${[...new Set(models.filter(m => refs.includes(m.ref)).map(m => m.destination))].join(', ')}. Results stay on this device.`;
     } catch { if (current === revision) explanation.textContent = 'A selected model has an unknown price. Add a priced model before automated evaluation.'; }
@@ -69,7 +71,7 @@ export function createCompareModels({ ai, type, suite: input, container, storage
     catch (e) { showFailure(status, e, { doing: 'Comparing AI models', instructions: true }); } finally { run.disabled = false; }
   };
   stop.onclick = () => controller?.abort(); reveal.onclick = () => { revealed = true; render(); };
-  save.disabled = reveal.disabled = true; save.onclick = () => download(new Blob([JSON.stringify(latest.format === 'fragment-kit-eval-report' ? latest : createReport(latest), null, 2)], { type: 'application/json' }), 'ai-evaluation.json');
+  save.disabled = reveal.disabled = true; save.onclick = () => download(new Blob([JSON.stringify(latest.format === FORMATS.evalReport ? latest : createReport(latest), null, 2)], { type: 'application/json' }), 'ai-evaluation.json');
   dialog.dialog.addEventListener('close', () => controller?.abort()); repeats.oninput = estimate;
   dialog.body.append(explanation, choices, repeats, budget, consentLabel, run, stop, reveal, save, status, results);
   dialog.body.append(element('p','Saved cases contain your document and request. They stay on this device, use exact document matching, and are excluded from report export.',{},document),includeLabel,caseList);

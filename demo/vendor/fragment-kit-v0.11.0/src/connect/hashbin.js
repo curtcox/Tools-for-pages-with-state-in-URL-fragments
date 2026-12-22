@@ -5,10 +5,11 @@ import { ALIAS_NAME, computeCID, isCID } from '../core/cid.js';
 import { INVITATION } from '../core/named-link.js';
 import { bytes as utf8 } from '../core/bytes.js';
 import { CONTENT_TYPE, isInteger, isPlainObject, removeHidden } from '../core/validate.js';
+import { FRAME_LIMITS } from './dba.js';
 
 const SERVICE = 'hashbin';
 /** The frame carries at most 1 MiB per request; larger documents use the HashBin SDK popup (HashBinStore). */
-export const UPLOAD_LIMIT = 1024 * 1024;
+export const UPLOAD_LIMIT = FRAME_LIMITS.body;
 const MEMBER = /^mem_[0-9a-f]{16}$/;
 const bad = invalidInput(SERVICE);
 const cents = value => Number.isSafeInteger(value) && value >= 0 ? value / 100 : null;

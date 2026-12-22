@@ -1,6 +1,7 @@
 import { createDialog, element, download } from '../ui/dialog.js';
 import { describeError } from '../ui/on-error.js';
 import { formatBytes } from '../core/bytes.js';
+import { KIB, MAX_URL_CHARS } from '../core/limits.js';
 import { createDocuments } from '../core/envelope.js';
 import { isCID } from '../core/cid.js';
 import {
@@ -382,7 +383,7 @@ export function createFeedbackPanel({
           included: true,
           envelope,
           ...(docCid ? { cid: docCid } : {}),
-          ...(link && link.length <= 2048 ? { url: link } : {}),
+          ...(link && link.length <= MAX_URL_CHARS ? { url: link } : {}),
         };
       } catch (error) {
         statusEl.textContent = `Document snapshot skipped: ${error.message}`;
@@ -884,7 +885,7 @@ export function createFeedbackPanel({
     qrArea.hidden = !qrOpen;
     if (qrOpen) {
       const shotBytes = screenshots.reduce((sum, s) => sum + s.bytes, 0);
-      qrIncludeShots.checked = screenshots.length > 0 && shotBytes <= 10 * 1024;
+      qrIncludeShots.checked = screenshots.length > 0 && shotBytes <= 10 * KIB;
       qrIncludeShotsLabel.hidden = screenshots.length === 0;
       void refreshQr();
     } else {

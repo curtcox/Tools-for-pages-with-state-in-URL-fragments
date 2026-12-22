@@ -1,7 +1,8 @@
 import { string } from './data.js';
+import { MAX_LIST_ITEMS } from './limits.js';
 export async function chooseSample({ ai, catalog, request, model, signal, confirmedCost, limit = 20 }) {
   string(request, 'sample request');
-  if (!Array.isArray(catalog) || catalog.length > 10000 || !Number.isInteger(limit) || limit < 2 || limit > 100) throw new Error('Invalid sample catalog or limit.');
+  if (!Array.isArray(catalog) || catalog.length > MAX_LIST_ITEMS || !Number.isInteger(limit) || limit < 2 || limit > 100) throw new Error('Invalid sample catalog or limit.');
   const terms = request.toLowerCase().split(/\W+/).filter(Boolean);
   const entries = catalog.map(entry => {
     string(entry.id, 'sample ID', 100); string(entry.title, 'sample title');

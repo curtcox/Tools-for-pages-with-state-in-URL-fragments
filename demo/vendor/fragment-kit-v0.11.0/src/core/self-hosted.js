@@ -1,5 +1,6 @@
 import { readResponse, text } from './bytes.js';
 import { isCID } from './cid.js';
+import { MIB } from './limits.js';
 
 /**
  * Self-hosted 256t content, the same format as HashBin SDK v0.7.0: an app serves copies of CIDs
@@ -7,7 +8,7 @@ import { isCID } from './cid.js';
  * listed copy first and fall back to 256t.us; every copy is still verified against its CID.
  */
 export const SELF_HOSTED_FORMAT = '256t-self-hosted/v1';
-export const SELF_HOSTED_MAX_MANIFEST_BYTES = 1024 * 1024;
+export const SELF_HOSTED_MAX_MANIFEST_BYTES = MIB;
 
 /** The CIDs in a manifest (`{format, cids}` or a bare array). Throws on anything else. */
 export function parseSelfHostedManifest(value) {

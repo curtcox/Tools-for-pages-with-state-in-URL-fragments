@@ -2,10 +2,12 @@ import { parseData, keys, string } from '../data.js';
 import { validateQuestions } from '../drivers/decisions.js';
 import { validateDocument } from '../change/apply.js';
 import { validateCheck, checkDocument } from './checks.js';
+import { FORMATS } from '../../core/formats.js';
+import { MAX_DATA_BYTES } from '../limits.js';
 export function parseSuite(input, type) {
-  const suite = parseData(input, 1024 * 1024);
+  const suite = parseData(input, MAX_DATA_BYTES);
   keys(suite, ['format', 'version', 'app', 'cases'], 'suite');
-  if (suite.format !== 'fragment-kit-eval-suite' || suite.version !== 1 || suite.app !== type.type || !Array.isArray(suite.cases) || !suite.cases.length || suite.cases.length > 1000) throw new Error('Invalid evaluation suite.');
+  if (suite.format !== FORMATS.evalSuite || suite.version !== 1 || suite.app !== type.type || !Array.isArray(suite.cases) || !suite.cases.length || suite.cases.length > 1000) throw new Error('Invalid evaluation suite.');
   const ids = new Set();
   for (const c of suite.cases) {
     keys(c, ['id', 'kind', 'base', 'request', 'checks', 'reference', 'question', 'state', 'expected', 'private'], 'case');

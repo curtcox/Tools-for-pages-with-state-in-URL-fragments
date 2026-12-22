@@ -6,7 +6,8 @@ import { parseSuite, validateReferences } from './suite.js';
 import { checkDocument, changedRatio } from './checks.js';
 import { probabilityMetrics, metrics } from './metrics.js';
 import { number, sha256, parseData, abort } from '../data.js';
-export async function runEval({ ai, type, suite: input, models, repeats = 1, budget = 0, signal, onProgress = () => {}, storage, maxTokens = 2048 } = {}) {
+import { DEFAULT_MAX_TOKENS, MAX_SETTINGS_BYTES } from '../limits.js';
+export async function runEval({ ai, type, suite: input, models, repeats = 1, budget = 0, signal, onProgress = () => {}, storage, maxTokens = DEFAULT_MAX_TOKENS } = {}) {
   const suite = parseSuite(input, type); await validateReferences(suite, type);
   number(repeats, 'repeats', { min: 1, max: 100, integer: true });
   if (!Array.isArray(models) || models.length < 1 || models.length > 4 || new Set(models).size !== models.length || models.some(m => typeof m !== 'string' || m.startsWith('paste:'))) throw new Error('Choose 1–4 automated models. Paste comparisons run one request at a time.');
@@ -18,7 +19,7 @@ export async function runEval({ ai, type, suite: input, models, repeats = 1, bud
     const prompt = c.kind === 'change' ? await changePrompt({ type, snapshot: c.base, request: c.request }) : { promptHash: await sha256('fragment-kit-decide-v1'), messages: [{ role: 'user', content: JSON.stringify({ state: c.state, questions: { answer: c.question } }) }] };
     const key = `ai:eval:${suiteCID}:${c.id}:${model}:${repeat}:${prompt.promptHash}:${maxTokens}`;
     const cached = storage?.getItem(key);
-    if (cached) { results.push(parseData(cached, 65536)); onProgress({ completed: results.length, cached: true }); continue; }
+    if (cached) { results.push(parseData(cached, MAX_SETTINGS_BYTES)); onProgress({ completed: results.length, cached: true }); continue; }
     let reservation;
     try { reservation = cap.reserve(ai.estimate({ model, capability: c.kind === 'change' ? 'generate' : 'decide', messages: prompt.messages, maxTokens })); }
     catch { stopped = 'budget'; break outer; }

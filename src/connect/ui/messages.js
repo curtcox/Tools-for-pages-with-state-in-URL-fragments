@@ -1,5 +1,6 @@
 import { element } from '../../ui/dialog.js';
 import { button, field, paidAction, showError } from './common.js';
+import { MESSAGE_LIMITS } from '../subetha.js';
 
 const INBOX_LIMIT = 200;
 /** subetha Messages panel: compose, inbox, topic picker and "Notify me when closed". Messages render as text only. */
@@ -11,8 +12,8 @@ export function createMessagesPanel({ services, container, document = globalThis
   if (!subetha) { section.append(element('p', services.reason ?? 'subetha is not enabled for this app.', {}, document)); return { section, destroy() { section.remove(); } }; }
   const status = element('p', '', { role: 'status', className: 'fk-connect-status' }, document);
   const topic = field('Topic', { autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Topic', value: 'inbox' }, document);
-  const title = field('Title', { autocomplete: 'off', 'aria-label': 'Message title', maxlength: '256' }, document);
-  const body = field('Message', { 'aria-label': 'Message text', maxlength: '4096', rows: '3' }, document, 'textarea');
+  const title = field('Title', { autocomplete: 'off', 'aria-label': 'Message title', maxlength: MESSAGE_LIMITS.title }, document);
+  const body = field('Message', { 'aria-label': 'Message text', maxlength: MESSAGE_LIMITS.message, rows: '3' }, document, 'textarea');
   const priority = field('Priority', { 'aria-label': 'Message priority' }, document, 'select');
   for (const [value, label] of [['', 'Default'], ['1', '1 (lowest)'], ['2', '2'], ['4', '4'], ['5', '5 (urgent)']]) priority.input.append(element('option', label, { value }, document));
   const tags = field('Tags (comma-separated)', { autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Message tags' }, document);

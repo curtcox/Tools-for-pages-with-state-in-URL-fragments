@@ -13,6 +13,7 @@ import { createPending } from './gated.js';
 import { createNotjustme } from './notjustme.js';
 import { createBudget } from '../core/budget.js';
 import { isPlainObject, removeHidden } from '../core/validate.js';
+import { KIB } from '../core/limits.js';
 import { createStorage } from '../core/storage.js';
 import { registerServices } from '../core/runtime-context.js';
 
@@ -52,7 +53,7 @@ export function servicesGrants(services) {
 }
 
 /** devicebasedauth.org refuses serialized manifests above 8 KiB. */
-export const MANIFEST_LIMIT = 8 * 1024;
+export const MANIFEST_LIMIT = 8 * KIB;
 /** One composite consent; the issuer monitors the combined cap as well as each site caveat. */
 export function servicesManifest(services, { name, purpose, origin }) {
   // devicebasedauth.org app manifests name only its own sibling sites; an app that uses notjustme.us connects with plain grants.

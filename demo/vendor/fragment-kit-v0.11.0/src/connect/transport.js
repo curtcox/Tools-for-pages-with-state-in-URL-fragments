@@ -5,8 +5,8 @@ import { requestDigest, heldError } from './gated.js';
 import { FRAME_LIMITS } from './dba.js';
 import { CONTENT_TYPE } from '../core/validate.js';
 
-export const RESPONSE_LIMIT = 4 * 1024 * 1024;
-export const LINE_LIMIT = 64 * 1024;
+export const RESPONSE_LIMIT = FRAME_LIMITS.buffered;
+export const LINE_LIMIT = FRAME_LIMITS.chunk;
 /** Each site's own pages, from its devicebasedauth.org discovery (`link_url`, `deposit_url`): fixed paths on the site's configured origin, never taken from a response. */
 const LINK_PATHS = Object.freeze({ cronly: '/app.html#account', subetha: '/console/#tab=devices', hashbin: '/account#dba' });
 const DEPOSIT_PATHS = Object.freeze({ cronly: '/app.html#account', subetha: '/console/#tab=billing', hashbin: '/deposit.html' });

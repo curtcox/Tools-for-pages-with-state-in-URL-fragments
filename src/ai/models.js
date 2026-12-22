@@ -1,5 +1,6 @@
 import { isCID } from '../core/cid.js';
 import { keys, string, number, endpoint, clone } from './data.js';
+import { MAX_FIELD_CHARS } from './limits.js';
 export const routeFor = ref => ref.startsWith('256t:') ? 'browser' : ref.split(':')[0];
 export const ROUTES = ['openrouter', 'openai', 'anthropic', 'gemini', 'local', 'browser', 'paste'];
 export const defaultModels = [
@@ -7,7 +8,7 @@ export const defaultModels = [
 ];
 export function modelEntry(input) {
   keys(input, ['ref', 'name', 'capabilities', 'destination', 'pinned', 'prices', 'contextTokens', 'baseURL', 'nativeDecisions'], 'model');
-  const value = clone(input); string(value.ref, 'model ref', 2048);
+  const value = clone(input); string(value.ref, 'model ref', MAX_FIELD_CHARS);
   const [prefix, ...parts] = value.ref.split(':'); const route = routeFor(value.ref);
   if (!ROUTES.includes(route) || !parts.join(':').trim() || /[\s\x00-\x1f]/u.test(value.ref)) throw new Error('Invalid model ref.');
   if (route === 'browser' && (prefix !== '256t' || !isCID(parts.join(':')))) throw new Error('Browser model ref must name a manifest CID.');
