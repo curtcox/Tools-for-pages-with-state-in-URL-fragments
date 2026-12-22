@@ -1,3 +1,4 @@
+import { plural } from '../ui/words.js';
 import { formatBytes } from '../core/bytes.js';
 import { element, download } from '../ui/dialog.js';
 import { qrSvg, qrPng } from '../qr/encode.js';
@@ -140,7 +141,7 @@ export function createQrSequencePlayer({
       sequence = seq;
       index = 0;
       const ratio = seq.encoding === 'z' ? `${formatBytes(seq.encodedBytes)} compressed from ${formatBytes(seq.bytes)}` : formatBytes(seq.bytes);
-      meta.textContent = `${seq.total} QR frame${seq.total === 1 ? '' : 's'} · ${ratio} · CID ${seq.cid.slice(0, 14)}…`;
+      meta.textContent = `${plural(seq.total, 'QR frame')} · ${ratio} · CID ${seq.cid.slice(0, 14)}…`;
       renderFrame();
       const reducedMotion = Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
       if (autoPlay && seq.total > 1 && !reducedMotion) start();

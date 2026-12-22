@@ -12,7 +12,7 @@
 - Fixed: an exported evaluation report said it came from kit 0.4.3 whatever the version. `createReport`
   now defaults to the running kit's version.
 - Fixed: a report edited while **Save to HashBin** was preparing it could be published without the edit.
-  The panel now asks to save again.
+  The panel now asks to save again. The same went for a library export whose selection changed.
 - `src/feedback/on-error.js` is now `src/ui/on-error.js`, and `createBudget` is in `src/core/budget.js`
   (still exported by `src/ai/budget.js`). Imports from the entry points are unchanged. An app that
   imports `src/ui/shell.js` alone gets the default feedback panel only if it also loads

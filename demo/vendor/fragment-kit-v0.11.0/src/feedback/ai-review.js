@@ -1,6 +1,5 @@
 import { formatBytes } from '../core/bytes.js';
-
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+import { plural } from '../ui/words.js';
 
 /** Cards for what an AI said about a report: a completeness check, or a proposed rewrite. */
 export function createReviewCards({ element, button }) {

@@ -1,3 +1,4 @@
+import { plural } from '../ui/words.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { button, field, money, showError } from '../connect/ui/common.js';
 import { createConnectPanel } from '../connect/ui/consent.js';
@@ -184,7 +185,7 @@ export function createNamedPanel({ named, services, storage, container, getDocum
   const listButton = button(`My ${noun}s`, () => void act('Looking…', async () => {
     const names = await named.list();
     mine.replaceChildren(...names.map(item => { const entry = node('li'); entry.append(button(path(item.name), () => { name.input.value = path(item.name); void act(`Loading ${path(item.name)}…`, () => load(item.name)); }, document), ...(item.shared ? [' shared with you'] : [])); return entry; }));
-    say(names.length ? `${names.length} name${names.length === 1 ? '' : 's'} on your account.` : `No names yet. Type one, such as /groceries, and choose Save.`);
+    say(names.length ? `${plural(names.length, 'name')} on your account.` : `No names yet. Type one, such as /groceries, and choose Save.`);
   }), document);
 
   /* Sharing */

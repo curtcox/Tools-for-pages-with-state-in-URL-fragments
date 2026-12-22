@@ -1,6 +1,7 @@
 import { formatBytes } from '../core/bytes.js';
 import { createDocuments } from '../core/envelope.js';
 import { MAX_URL_CHARS } from '../core/limits.js';
+import { plural } from '../ui/words.js';
 import { reportSizeBreakdown } from './schema.js';
 
 const LOG_CHOICES = [['all', 'All captured logs'], ['errors', 'Errors, warnings & network failures'], ['none', 'No console logs']];
@@ -83,7 +84,7 @@ export function createEvidence(context, { onChange, say }) {
         report.document.included ? `doc ${formatBytes(sections.document)}` : null,
         `logs ${report.logs.length} (${formatBytes(sections.logs)})`,
         `screenshots ${report.screenshots.length} (${formatBytes(sections.screenshots)})`,
-        redacted ? `auto-redacted ${redacted} secret${redacted === 1 ? '' : 's'}` : null,
+        redacted ? `auto-redacted ${plural(redacted, 'secret')}` : null,
       ].filter(Boolean).join(' · ');
       logsSummary.textContent = `Captured console & error logs (${report.logs.length}${keptLogs !== null ? ', AI-pruned' : ''})`;
       logs.preview.textContent = report.logs.map(formatLog).join('\n') || 'No logs captured.';

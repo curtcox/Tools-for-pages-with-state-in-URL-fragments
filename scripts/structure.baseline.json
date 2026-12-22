@@ -353,17 +353,12 @@
       "max-len": 1,
       "max-statements-per-line": 1
     },
-    "library/panel.js": {
-      "max-len": 23,
-      "max-statements-per-line": 66,
-      "max-lines": 1
-    },
     "named/documents.js": {
       "max-len": 6,
       "max-statements-per-line": 12
     },
     "named/panel.js": {
-      "max-len": 33,
+      "max-len": 32,
       "max-statements-per-line": 47
     },
     "offline/client.js": {

@@ -1,3 +1,4 @@
+import { plural } from '../ui/words.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { processScreenshotBlob } from './collector.js';
 import { ReportError } from './schema.js';
@@ -151,7 +152,7 @@ export function openScreenshotAnnotator(shot, {
     dragging.h = pt.y - dragging.y;
     if (Math.abs(dragging.w) >= 4 && Math.abs(dragging.h) >= 4) {
       ops.push({ ...dragging });
-      status.textContent = `${ops.length} edit${ops.length === 1 ? '' : 's'} applied. Click Save screenshot to keep.`;
+      status.textContent = `${plural(ops.length, 'edit')} applied. Click Save screenshot to keep.`;
     }
     dragging = null;
     redraw();
@@ -162,7 +163,7 @@ export function openScreenshotAnnotator(shot, {
   undoBtn.onclick = () => {
     ops.pop();
     redraw();
-    status.textContent = ops.length ? `${ops.length} edit${ops.length === 1 ? '' : 's'} remaining.` : 'All edits undone.';
+    status.textContent = ops.length ? `${plural(ops.length, 'edit')} remaining.` : 'All edits undone.';
   };
   clearBtn.onclick = () => {
     ops.length = 0;

@@ -8,6 +8,19 @@ export function element(tag, text, attributes = {}, document = globalThis.docume
   }
   return node;
 }
+/** The node builders a panel uses throughout, for one document. */
+export function createElements(document) {
+  return Object.freeze({
+    element: (tag, text, attributes) => element(tag, text, attributes, document),
+    button: (text, id, attributes) => element('button', text, { type: 'button', ...(id ? { id } : {}), ...attributes }, document),
+    /** A label holding `input` and then `text`. */
+    labelled(input, text) {
+      const label = element('label', null, {}, document);
+      label.append(input, document.createTextNode(text));
+      return label;
+    },
+  });
+}
 export function createDialog(title, { document = globalThis.document, id = `fk-dialog-${++sequence}`, onClose = () => {} } = {}) {
   const dialog = element('dialog', null, { id, className: 'fk-dialog', 'aria-labelledby': id + '-title' }, document);
   const heading = element('h2', title, { id: id + '-title' }, document);

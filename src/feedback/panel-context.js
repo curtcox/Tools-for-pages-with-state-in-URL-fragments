@@ -1,4 +1,4 @@
-import { element } from '../ui/dialog.js';
+import { createElements } from '../ui/dialog.js';
 import { ensureRuntimeCollector, getRuntimeContext, registerCollector } from '../core/runtime-context.js';
 
 /**
@@ -18,14 +18,7 @@ export function createPanelContext(options) {
     window: win,
     navigator: nav,
     options,
-    element: (tag, text, attributes) => element(tag, text, attributes, doc),
-    button: (text, id, attributes) => element('button', text, { type: 'button', ...(id ? { id } : {}), ...attributes }, doc),
-    /** A label holding `input` and then `text`. */
-    labelled(input, text) {
-      const label = element('label', null, {}, doc);
-      label.append(input, doc.createTextNode(text));
-      return label;
-    },
+    ...createElements(doc),
     config,
     contentBase: () => config().hashbin?.contentBase,
     /** Where the app is, or where it lives when this page has no address. */

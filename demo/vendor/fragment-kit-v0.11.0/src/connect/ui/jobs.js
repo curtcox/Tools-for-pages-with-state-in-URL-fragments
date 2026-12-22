@@ -1,3 +1,4 @@
+import { plural } from '../../ui/words.js';
 import { element } from '../../ui/dialog.js';
 import { button, field, paidAction, showError } from './common.js';
 import { hostText } from '../errors.js';
@@ -98,7 +99,7 @@ export function createJobsPanel({ services, container, document = globalThis.doc
     item.append(tools); return item;
   }
   async function refresh() {
-    try { const list = await cronly.jobs.list(); jobs.replaceChildren(...(list.length ? list.map(row) : [element('li', 'No jobs yet.', {}, document)])); status.textContent = `${list.length} job${list.length === 1 ? '' : 's'}.`; return list; }
+    try { const list = await cronly.jobs.list(); jobs.replaceChildren(...(list.length ? list.map(row) : [element('li', 'No jobs yet.', {}, document)])); status.textContent = `${plural(list.length, 'job')}.`; return list; }
     catch (error) { showError(status, error, document); return []; }
   }
   section.append(name.label, action.label, cron.label, timezone.label, url.label, method.label, editorActions, explanation, fires,

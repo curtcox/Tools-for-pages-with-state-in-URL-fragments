@@ -1,3 +1,4 @@
+import { plural } from '../../ui/words.js';
 import { element } from '../../ui/dialog.js';
 import { button, field, paidAction, showError } from './common.js';
 import { MESSAGE_LIMITS } from '../subetha.js';
@@ -40,7 +41,7 @@ export function createMessagesPanel({ services, container, document = globalThis
       .finally(() => { if (listening === controller) { listening = null; listen.textContent = 'Listen'; } });
   }, document, { 'aria-pressed': 'false' });
   const catchUp = button('Catch up', async () => {
-    try { const list = await subetha.poll(names()); list.forEach(m => show(m)); status.textContent = `${list.length} new message${list.length === 1 ? '' : 's'}.`; } catch (error) { showError(status, error, document); }
+    try { const list = await subetha.poll(names()); list.forEach(m => show(m)); status.textContent = `${plural(list.length, 'new message')}.`; } catch (error) { showError(status, error, document); }
   }, document);
   const actions = element('div', null, { className: 'fk-connect-actions' }, document);
   actions.append(paidAction({ hosts: services.hosts, label: 'Send', document, status, quote: () => services.quote('subetha.send', topic.input.value.trim(), content()), run: cost => subetha.send(topic.input.value.trim(), content(), { confirmedCost: cost }), onDone: () => { body.input.value = ''; } }), listen, catchUp);

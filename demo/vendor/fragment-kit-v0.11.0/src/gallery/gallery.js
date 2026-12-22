@@ -1,3 +1,4 @@
+import { plural } from '../ui/words.js';
 import { element } from '../ui/dialog.js';
 import { safeURL } from '../core/config.js';
 
@@ -17,7 +18,7 @@ export function mountGallery({ container, catalog, urlState, base = globalThis.l
       card.append(element('h2', example.title), element('p', example.description ?? ''), element('small', example.tags?.join(' · ') ?? ''), element('a', 'Open', { href: urlState.build(example.document).href, 'aria-label': `Open ${example.title}` }));
       return card;
     }));
-    count.textContent = `${matches.length} example${matches.length === 1 ? '' : 's'}`;
+    count.textContent = plural(matches.length, 'example');
   }
   search.oninput = tags.onchange = render; container.append(filters, count, grid); render();
   return { render, destroy() { filters.remove(); count.remove(); grid.remove(); } };
