@@ -16,12 +16,14 @@ export function strictMessage(data, { ready, entry, maxResponse, now = Date.now(
   if (!ready) return false;
   if (OTHER.includes(data.type)) return true;
   if (data.type === 'show') return SHOW_REASONS.includes(data.reason) && Number.isFinite(data.height) && data.height >= 0 && data.height <= 1600;
-  if (data.type === 'connected') return Array.isArray(data.audiences) && Array.isArray(data.grants) && Number.isSafeInteger(data.expires_at) && data.expires_at * 1000 > now;
+  if (data.type === 'connected')
+    return Array.isArray(data.audiences) && Array.isArray(data.grants) && Number.isSafeInteger(data.expires_at) && data.expires_at * 1000 > now;
   if (!['head', 'chunk', 'end'].includes(data.type)) return false;
   const request = entry(data.id);
   if (!request) return true;
   if (data.type === 'end') return request.head;
-  if (data.type === 'chunk') return request.head && data.bytes instanceof Uint8Array && (request.stream || request.received + data.bytes.byteLength <= maxResponse);
+  if (data.type === 'chunk')
+    return request.head && data.bytes instanceof Uint8Array && (request.stream || request.received + data.bytes.byteLength <= maxResponse);
   if (request.head || !Number.isInteger(data.status) || data.status < 200 || data.status > 599 || !isPlainObject(data.headers)) return false;
   const headers = Object.entries(data.headers);
   return headers.length <= 32 && headers.every(([name, value]) => typeof value === 'string' && !SECRET_HEADERS.includes(name.toLowerCase()) &&

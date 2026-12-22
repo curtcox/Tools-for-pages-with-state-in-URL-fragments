@@ -27,7 +27,9 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
   const remembered = () => {
     try {
       const list = JSON.parse(storage.getItem(KEY) ?? '[]');
-      return Array.isArray(list) ? list.filter(entry => typeof entry?.name === 'string' && typeof entry.base === 'string' && typeof entry.text === 'string') : [];
+      return Array.isArray(list)
+        ? list.filter(entry => typeof entry?.name === 'string' && typeof entry.base === 'string' && typeof entry.text === 'string')
+        : [];
     } catch { return []; }
   };
   function remember() {
@@ -45,14 +47,15 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     remember();
     onChange(view());
   }
-  const view = () => current ? Object.freeze({ name: current.name, cid: current.cid, role: current.role, shared: current.shared, changed: latest !== current.base }) : null;
+  const view = () =>
+    current ? Object.freeze({ name: current.name, cid: current.cid, role: current.role, shared: current.shared, changed: latest !== current.base }) : null;
 
   async function load(cid, signal) {
     signal?.throwIfAborted();
     try {
       return await store.load(cid);
-    }
-    catch (cause) { throw new ServiceError('unavailable', `The saved version could not be loaded: ${cause.message} It may have passed the time it was kept for.`, { service: 'hashbin', cause }); }
+    } catch (cause) { throw new ServiceError('unavailable',
+      `The saved version could not be loaded: ${cause.message} It may have passed the time it was kept for.`, { service: 'hashbin', cause }); }
   }
   const missing = error => error instanceof ServiceError && error.detail === 'alias_not_found';
 
@@ -78,7 +81,10 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     /** The names this account can open: its own, and those shared with it. */
     async list(options) {
       const { personal, joined } = await hashbin.aliases.list(options);
-      return Object.freeze([...personal.map(alias => Object.freeze({ name: alias.name, shared: false })), ...joined.map(name => Object.freeze({ name, shared: true }))]);
+      return Object.freeze([
+        ...personal.map(alias => Object.freeze({ name: alias.name, shared: false })),
+        ...joined.map(name => Object.freeze({ name, shared: true })),
+      ]);
     },
 
     async open(name, { signal } = {}) {
@@ -127,8 +133,7 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
       }
       try {
         await hashbin.aliases.point(name, cid, { expected: alias.cid });
-      }
-      catch (error) {
+      } catch (error) {
         // Someone saved between the look and the save. HashBin kept theirs.
         if (error instanceof ServiceError && error.detail === 'alias_changed') return reconcile(name, doc, await hashbin.aliases.get(name));
         throw error;
@@ -160,7 +165,9 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
      */
     opened(doc) {
       const now = text(doc), found = remembered().find(entry => entry.text === now);
-      current = found ? { name: found.name, cid: found.cid, base: found.base, role: found.role === 'member' ? 'member' : 'owner', shared: found.shared === true } : null;
+      current = found
+        ? { name: found.name, cid: found.cid, base: found.base, role: found.role === 'member' ? 'member' : 'owner', shared: found.shared === true }
+        : null;
       latest = found ? now : null;
       onChange(view());
     },

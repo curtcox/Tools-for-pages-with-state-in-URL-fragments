@@ -2,7 +2,10 @@
 /** How is.gd starts a refusal in its plain-text reply. */
 const UPSTREAM_ERROR = /^\s*Error\b/i;
 class ShareError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
 }
 
 class ShareClient {
@@ -25,9 +28,13 @@ class ShareClient {
     const controller = new AbortController();
     let timer;
     const cancellation = new Promise((_, reject) => {
-      this.pending = { cancel: () => { controller.abort(); reject(new Error('Cancelled')); } };
+      this.pending = { cancel: () => {
+        controller.abort();
+        reject(new Error('Cancelled'));
+      } };
       timer = this.timers.setTimeout(() => {
-        reject(new ShareError('timeout', `Link shortening did not respond within ${this.timeout / 1000} seconds. Retry later, or choose Save to HashBin for a shorter saved-source link.`));
+        reject(new ShareError('timeout',
+          `Link shortening did not respond within ${this.timeout / 1000} seconds. Retry later, or choose Save to HashBin for a shorter saved-source link.`));
         controller.abort();
       }, this.timeout);
     });
@@ -40,13 +47,16 @@ class ShareClient {
       } catch (_) {
         const online = this.isOnline();
         throw new ShareError(online ? 'network' : 'offline', online
-          ? 'Could not reach AllOrigins, the proxy used to contact is.gd. Your browser did not provide a response, so a service outage, connection problem, or browser restriction may be responsible. Check your connection and content blockers, then retry later or choose Save to HashBin.'
+          ? 'Could not reach AllOrigins, the proxy used to contact is.gd. Your browser did not provide a response, so a service outage, '
+            + 'connection problem, or browser restriction may be responsible. Check your connection and content blockers, then retry later or '
+            + 'choose Save to HashBin.'
           : 'You are offline. Reconnect and try Shorten link again.');
       }
       if (!response.ok) throw this.httpError('AllOrigins (shortening proxy)', response.status);
       let result;
-      try { result = await response.json(); }
-      catch (_) { throw new ShareError('response', 'AllOrigins returned an unreadable response. Retry later, or choose Save to HashBin.'); }
+      try {
+        result = await response.json();
+      } catch (_) { throw new ShareError('response', 'AllOrigins returned an unreadable response. Retry later, or choose Save to HashBin.'); }
       const upstreamStatus = Number(result?.status?.http_code);
       if (Number.isInteger(upstreamStatus) && upstreamStatus >= 400 &&
           !(typeof result?.contents === 'string' && UPSTREAM_ERROR.test(result.contents))) {
@@ -54,7 +64,8 @@ class ShareClient {
       }
       if (typeof result?.contents !== 'string' || !result.contents.trim() ||
           (result.contents.length > 256 && !UPSTREAM_ERROR.test(result.contents))) {
-        throw new ShareError('response', 'AllOrigins returned an incomplete or unexpected response instead of a short link. Retry later, or choose Save to HashBin.');
+        throw new ShareError('response',
+          'AllOrigins returned an incomplete or unexpected response instead of a short link. Retry later, or choose Save to HashBin.');
       }
       const contents = result.contents.trim();
       if (/^Error\b/i.test(contents)) {
@@ -73,7 +84,9 @@ class ShareClient {
         throw new ShareError('provider', `is.gd could not shorten the link: ${reason}${/[.!?]$/.test(reason) ? '' : '.'} ${guidance}`);
       }
       let url;
-      try { url = new URL(contents); } catch (_) { /* Rejected below. */ }
+      try {
+        url = new URL(contents);
+      } catch (_) { /* Rejected below. */ }
       if (!url) throw new ShareError('response', 'is.gd returned an invalid short link. Retry later, or choose Save to HashBin.');
       if (url.protocol !== 'https:' || url.hostname !== 'is.gd' || url.port || url.username || url.password ||
           url.search || url.hash || !/^\/[A-Za-z0-9_-]+$/.test(url.pathname)) {

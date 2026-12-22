@@ -3,7 +3,8 @@ import { MAX_BYTES } from '../core/bytes.js';
 export { clone, object, keys, string, number, parseData, abort } from '../core/validate.js';
 export function endpoint(value, { loopback = true } = {}) {
   const url = new URL(value);
-  if (url.username || url.password || url.search || url.hash || !(loopback ? isSecureURL(url) : url.protocol === 'https:')) throw new Error('Use an HTTPS endpoint, or HTTP on localhost, without credentials or query.');
+  if (url.username || url.password || url.search || url.hash || !(loopback ? isSecureURL(url) : url.protocol === 'https:'))
+    throw new Error('Use an HTTPS endpoint, or HTTP on localhost, without credentials or query.');
   return url;
 }
 export async function sha256(value) {
@@ -14,7 +15,10 @@ export function pointer(doc, path) {
   const parts = path.slice(1).split('/').map(p => p.replace(/~1/g, '/').replace(/~0/g, '~'));
   if (parts.some(p => !p || isUnsafeKey(p))) throw new Error('Unsafe edit path.');
   let parent = doc;
-  for (const part of parts.slice(0, -1)) { if (!Object.hasOwn(object(parent), part)) throw new Error('Unknown edit path.'); parent = parent[part]; }
+  for (const part of parts.slice(0, -1)) {
+    if (!Object.hasOwn(object(parent), part)) throw new Error('Unknown edit path.');
+    parent = parent[part];
+  }
   const key = parts.at(-1);
   if (!Object.hasOwn(object(parent), key)) throw new Error('Unknown edit path.');
   return { parent, key, value: parent[key] };

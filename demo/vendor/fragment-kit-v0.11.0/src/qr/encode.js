@@ -27,10 +27,22 @@ import { isLoopback } from '../core/validate.js';
 const encodeQr = (() => {
   // Indexed by error correction level (low, medium, quartile, high), then version; index 0 is unused
   const ECC_CODEWORDS_PER_BLOCK = [
-    [-1,  7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-    [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
-    [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
-    [-1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [
+      -1,  7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30,
+      30, 30, 30, 30, 30, 30, 30, 30,
+    ],
+    [
+      -1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+      28, 28, 28, 28, 28, 28, 28, 28,
+    ],
+    [
+      -1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30,
+      30, 30, 30, 30, 30, 30, 30, 30,
+    ],
+    [
+      -1, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30,
+      30, 30, 30, 30, 30, 30, 30, 30,
+    ],
   ];
   const NUM_ERROR_CORRECTION_BLOCKS = [
     [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4,  4,  4,  4,  4,  6,  6,  6,  6,  7,  8,  8,  9,  9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
@@ -97,7 +109,9 @@ const encodeQr = (() => {
     for (const b of data) {
       const factor = b ^ result.shift();
       result.push(0);
-      divisor.forEach((coef, i) => { result[i] ^= rsMultiply(coef, factor); });
+      divisor.forEach((coef, i) => {
+        result[i] ^= rsMultiply(coef, factor);
+      });
     }
     return result;
   }
@@ -140,7 +154,10 @@ const encodeQr = (() => {
     const size = ver * 4 + 17;
     const modules = Array.from({ length: size }, () => new Array(size).fill(false));
     const isFunction = Array.from({ length: size }, () => new Array(size).fill(false));
-    const setFunction = (x, y, dark) => { modules[y][x] = dark; isFunction[y][x] = true; };
+    const setFunction = (x, y, dark) => {
+      modules[y][x] = dark;
+      isFunction[y][x] = true;
+    };
 
     function drawFormatBits(mask) {
       const data = FORMAT_BITS[ecl] << 3 | mask;
@@ -294,7 +311,8 @@ const encodeQr = (() => {
     const data = new TextEncoder().encode(text);
     const usedBits = (ver) => 4 + (ver < 10 ? 8 : 16) + data.length * 8;
     const requested = options.ecc === undefined ? null : ['L', 'M', 'Q', 'H'].indexOf(options.ecc);
-    if (requested === -1 || (options.version !== undefined && (!Number.isInteger(options.version) || options.version < 1 || options.version > 40))) throw new Error('Invalid QR version or ECC level.');
+    if (requested === -1 || (options.version !== undefined && (!Number.isInteger(options.version) || options.version < 1 || options.version > 40)))
+      throw new Error('Invalid QR version or ECC level.');
     let ver = options.version ?? 1;
     while (usedBits(ver) > numDataCodewords(ver, requested ?? 0) * 8) {
       if (options.version !== undefined) return null;
@@ -318,7 +336,9 @@ const encodeQr = (() => {
     for (let pad = 0xEC; bits.length < capacity; pad ^= 0xEC ^ 0x11) append(pad, 8);
 
     const codewords = new Array(bits.length / 8).fill(0);
-    bits.forEach((b, i) => { codewords[i >>> 3] |= b << (7 - (i & 7)); });
+    bits.forEach((b, i) => {
+      codewords[i >>> 3] |= b << (7 - (i & 7));
+    });
     return build(ver, ecl, codewords);
   };
 })();
@@ -326,13 +346,17 @@ const encodeQr = (() => {
 function qrSvg(qr) {
   const dim = qr.size + 8;
   let path = '';
-  qr.modules.forEach((row, y) => row.forEach((dark, x) => { if (dark) path += `M${x+4},${y+4}h1v1h-1z`; }));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${dim*8}" height="${dim*8}" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges" role="img" aria-label="QR code of share link"><rect width="${dim}" height="${dim}" fill="white"/><path d="${path}" fill="black"/></svg>`;
+  qr.modules.forEach((row, y) => row.forEach((dark, x) => {
+    if (dark) path += `M${x+4},${y+4}h1v1h-1z`;
+  }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${dim*8}" height="${dim*8}" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges" `
+    + `role="img" aria-label="QR code of share link"><rect width="${dim}" height="${dim}" fill="white"/><path d="${path}" fill="black"/></svg>`;
 }
 function qrNotes(url, qr) {
   const notes = [];
   const parsed = new URL(url);
-  if (parsed.protocol === 'file:' || isLoopback(parsed.hostname)) notes.push('This link points to this computer. Save to HashBin on the published site to share with a phone.');
+  if (parsed.protocol === 'file:' || isLoopback(parsed.hostname))
+    notes.push('This link points to this computer. Save to HashBin on the published site to share with a phone.');
   if (!qr) notes.push('This URL is too long for a QR code. Save to HashBin for a short link.');
   else if (qr.version > 20) notes.push('This QR code is dense and may be hard to scan. Save to HashBin for a short link.');
   return notes.join(' ');
@@ -344,8 +368,11 @@ export function qrPng(qr, scale = 8, document = globalThis.document) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = (qr.size + 8) * scale;
   const context = canvas.getContext('2d');
-  context.fillStyle = 'white'; context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = 'black';
-  qr.modules.forEach((row, y) => row.forEach((dark, x) => { if (dark) context.fillRect((x + 4) * scale, (y + 4) * scale, scale, scale); }));
+  qr.modules.forEach((row, y) => row.forEach((dark, x) => {
+    if (dark) context.fillRect((x + 4) * scale, (y + 4) * scale, scale, scale);
+  }));
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG export failed.')), 'image/png'));
 }

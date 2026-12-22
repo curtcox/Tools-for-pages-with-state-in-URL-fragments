@@ -32,11 +32,22 @@ function changes(from, to) {
   }
   const found = [];
   let i = 0, j = 0, open = null;
-  const change = () => { if (!open) found.push(open = { start: head + i, end: head + i, lines: [] }); return open; };
+  const change = () => {
+    if (!open) found.push(open = { start: head + i, end: head + i, lines: [] });
+    return open;
+  };
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) { open = null; i++; j++; }
-    else if (j >= b.length || (i < a.length && longest[(i + 1) * width + j] >= longest[i * width + j + 1])) { change().end++; i++; }
-    else { change().lines.push(b[j]); j++; }
+    if (i < a.length && j < b.length && a[i] === b[j]) {
+      open = null;
+      i++;
+      j++;
+    } else if (j >= b.length || (i < a.length && longest[(i + 1) * width + j] >= longest[i * width + j + 1])) {
+      change().end++;
+      i++;
+    } else {
+      change().lines.push(b[j]);
+      j++;
+    }
   }
   // Lines replaced one for one are that many separate changes.
   return found.flatMap(hunk => hunk.end - hunk.start === hunk.lines.length && hunk.lines.length > 1
@@ -53,7 +64,10 @@ function additions(theirs, mine, once) {
   if (!once) return [...theirs, ...mine];
   const result = [];
   let at = 0;
-  for (const { start, end, lines } of changes(theirs, mine)) { result.push(...theirs.slice(at, end), ...lines); at = Math.max(at, end, start); }
+  for (const { start, end, lines } of changes(theirs, mine)) {
+    result.push(...theirs.slice(at, end), ...lines);
+    at = Math.max(at, end, start);
+  }
   return [...result, ...theirs.slice(at)];
 }
 
@@ -69,23 +83,58 @@ export function mergeText(base, mine, theirs, { prefer = 'mine', once = false } 
   const left = changes(lines, mine.split('\n')), right = changes(lines, theirs.split('\n'));
   const out = [], conflicts = [];
   let at = 0, i = 0, j = 0;
-  const copyTo = position => { for (; at < position; at++) out.push(lines[at]); };
+  const copyTo = position => {
+    for (; at < position; at++) out.push(lines[at]);
+  };
   while (i < left.length || j < right.length) {
     const a = left[i], b = right[j];
-    if (!b || (a && !overlap(a, b) && (a.start < b.start || (a.start === b.start && a.end <= b.end)))) { copyTo(a.start); out.push(...a.lines); at = a.end; i++; continue; }
-    if (!a || !overlap(a, b)) { copyTo(b.start); out.push(...b.lines); at = b.end; j++; continue; }
+    if (!b || (a && !overlap(a, b) && (a.start < b.start || (a.start === b.start && a.end <= b.end)))) {
+      copyTo(a.start);
+      out.push(...a.lines);
+      at = a.end;
+      i++;
+      continue;
+    }
+    if (!a || !overlap(a, b)) {
+      copyTo(b.start);
+      out.push(...b.lines);
+      at = b.end;
+      j++;
+      continue;
+    }
     // Everything that touches these two changes, on either side, is settled together.
     const start = Math.min(a.start, b.start), ours = [], others = [];
     let end = Math.max(a.end, b.end);
     for (let grew = true; grew;) {
       grew = false;
-      const within = hunk => hunk && (hunk.start < end || (hunk.start === start && ours.length + others.length === 0) || (start === end && hunk.start === start && isInsertion(hunk)));
-      if (within(left[i])) { ours.push(left[i]); end = Math.max(end, left[i].end); i++; grew = true; }
-      if (within(right[j])) { others.push(right[j]); end = Math.max(end, right[j].end); j++; grew = true; }
+      const within = hunk =>
+        hunk && (hunk.start < end || (hunk.start === start && ours.length + others.length === 0)
+          || (start === end && hunk.start === start && isInsertion(hunk)));
+      if (within(left[i])) {
+        ours.push(left[i]);
+        end = Math.max(end, left[i].end);
+        i++;
+        grew = true;
+      }
+      if (within(right[j])) {
+        others.push(right[j]);
+        end = Math.max(end, right[j].end);
+        j++;
+        grew = true;
+      }
     }
-    const apply = hunks => { const result = []; let from = start; for (const hunk of hunks) { result.push(...lines.slice(from, hunk.start), ...hunk.lines); from = hunk.end; } return [...result, ...lines.slice(from, end)]; };
+    const apply = hunks => {
+      const result = [];
+      let from = start;
+      for (const hunk of hunks) {
+        result.push(...lines.slice(from, hunk.start), ...hunk.lines);
+        from = hunk.end;
+      }
+      return [...result, ...lines.slice(from, end)];
+    };
     const m = apply(ours), t = apply(others);
-    copyTo(start); at = end;
+    copyTo(start);
+    at = end;
     if (same(m, t)) out.push(...m);
     else if (start === end) out.push(...additions(t, m, once));
     else {

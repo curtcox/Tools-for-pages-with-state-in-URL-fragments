@@ -15,7 +15,10 @@ export async function computeCID(value) {
   const content = typeof value === 'string' ? bytes(value) : value;
   const prefix = new Uint8Array(6);
   let length = content.length;
-  for (let i = 5; i >= 0; i--) { prefix[i] = length % 256; length = Math.floor(length / 256); }
+  for (let i = 5; i >= 0; i--) {
+    prefix[i] = length % 256;
+    length = Math.floor(length / 256);
+  }
   return encode64(prefix) + encode64(content.length <= 64 ? content : new Uint8Array(await crypto.subtle.digest('SHA-512', content)));
 }
 export async function verify(value, content) {

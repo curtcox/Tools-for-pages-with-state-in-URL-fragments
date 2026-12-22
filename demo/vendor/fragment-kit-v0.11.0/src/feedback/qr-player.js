@@ -53,7 +53,10 @@ export function createQrSequencePlayer({
 
   function stop() {
     playing = false;
-    if (timer !== null) { timers.clearInterval(timer); timer = null; }
+    if (timer !== null) {
+      timers.clearInterval(timer);
+      timer = null;
+    }
     playBtn.textContent = 'Play';
   }
 
@@ -86,7 +89,10 @@ export function createQrSequencePlayer({
     playBtn.textContent = 'Pause';
     const fps = Math.max(1, Math.min(10, Number(fpsSelect.value) || 2));
     timer = timers.setInterval(() => {
-      if (!sequence) { stop(); return; }
+      if (!sequence) {
+        stop();
+        return;
+      }
       index = (index + 1) % sequence.total;
       renderFrame();
     }, Math.round(1000 / fps));
@@ -104,14 +110,19 @@ export function createQrSequencePlayer({
     index = (index + 1) % sequence.total;
     renderFrame();
   };
-  playBtn.onclick = () => { if (playing) stop(); else start(); };
+  playBtn.onclick = () => {
+    if (playing) stop();
+    else start();
+  };
   scrubber.oninput = () => {
     if (!sequence) return;
     stop();
     index = Math.max(0, Math.min(sequence.total - 1, Number(scrubber.value) - 1));
     renderFrame();
   };
-  fpsSelect.onchange = () => { if (playing) start(); };
+  fpsSelect.onchange = () => {
+    if (playing) start();
+  };
   presetSelect.onchange = () => {
     if (onPresetChange) onPresetChange(presetSelect.value);
     else if (lastPayload !== null) void setPayload(lastPayload);
@@ -163,6 +174,11 @@ export function createQrSequencePlayer({
     stop,
     getSequence: () => sequence,
     getIndex: () => index,
-    destroy() { stop(); revision++; sequence = null; root.remove(); },
+    destroy() {
+      stop();
+      revision++;
+      sequence = null;
+      root.remove();
+    },
   });
 }

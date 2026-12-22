@@ -1,8 +1,15 @@
 export class LibraryError extends Error {
-  constructor(code, message, detail = {}) { super(message); this.name = 'LibraryError'; Object.assign(this, { code, ...detail }); }
+  constructor(code, message, detail = {}) {
+    super(message);
+    this.name = 'LibraryError';
+    Object.assign(this, { code, ...detail });
+  }
 }
 const unavailable = () => new LibraryError('unavailable', 'This browser cannot keep a local library here. Your work stays in drafts and links.');
-const request = value => new Promise((resolve, reject) => { value.onsuccess = () => resolve(value.result); value.onerror = () => reject(value.error); });
+const request = value => new Promise((resolve, reject) => {
+  value.onsuccess = () => resolve(value.result);
+  value.onerror = () => reject(value.error);
+});
 
 /** IndexedDB backend. `work` may only await the operations it is given: other awaits let IndexedDB commit early. */
 export function indexedDBBackend({ name, factory }) {
@@ -10,7 +17,10 @@ export function indexedDBBackend({ name, factory }) {
   return {
     name,
     async open(schema) {
-      let idb; try { idb = factory ?? globalThis.indexedDB; } catch { idb = null; }
+      let idb;
+      try {
+        idb = factory ?? globalThis.indexedDB;
+      } catch { idb = null; }
       if (!idb) throw unavailable();
       let db;
       try {
@@ -19,7 +29,8 @@ export function indexedDBBackend({ name, factory }) {
           const database = opening.result, upgrade = opening.transaction;
           for (const [store, { key, indexes = {} }] of Object.entries(schema.stores)) {
             const target = database.objectStoreNames.contains(store) ? upgrade.objectStore(store) : database.createObjectStore(store, { keyPath: key });
-            for (const [index, { path, unique = false }] of Object.entries(indexes)) if (!target.indexNames.contains(index)) target.createIndex(index, path, { unique });
+            for (const [index, { path, unique = false }] of Object.entries(indexes))
+              if (!target.indexNames.contains(index)) target.createIndex(index, path, { unique });
           }
         };
         opening.onblocked = () => {};
@@ -30,7 +41,12 @@ export function indexedDBBackend({ name, factory }) {
         transaction(stores, mode, work) {
           return new Promise((resolve, reject) => {
             let tx, result, failed;
-            try { tx = db.transaction(stores, mode); } catch (error) { reject(error); return; }
+            try {
+              tx = db.transaction(stores, mode);
+            } catch (error) {
+              reject(error);
+              return;
+            }
             const ops = {
               get: (store, key) => request(tx.objectStore(store).get(key)),
               put: (store, value) => request(tx.objectStore(store).put(value)),
@@ -39,7 +55,14 @@ export function indexedDBBackend({ name, factory }) {
               keys: store => request(tx.objectStore(store).getAllKeys()),
               index: (store, index, value) => request(tx.objectStore(store).index(index).getAll(value)),
             };
-            Promise.resolve().then(() => work(ops)).then(value => { result = value; }, error => { failed = error; try { tx.abort(); } catch { /* already aborting */ } });
+            Promise.resolve().then(() => work(ops)).then(value => {
+              result = value;
+            }, error => {
+              failed = error;
+              try {
+                tx.abort();
+              } catch { /* already aborting */ }
+            });
             tx.oncomplete = () => failed ? reject(failed) : resolve(result);
             tx.onabort = () => reject(failed ?? tx.error ?? new DOMException('The library transaction was aborted.', 'AbortError'));
           });
@@ -67,17 +90,25 @@ export function memoryBackend() {
               if (!stores.includes(store)) throw new DOMException(`${store} is not in this transaction.`, 'NotFoundError');
               return draft.get(store);
             };
-            const writable = () => { if (mode !== 'readwrite') throw new DOMException('Read-only transaction.', 'ReadOnlyError'); };
+            const writable = () => {
+              if (mode !== 'readwrite') throw new DOMException('Read-only transaction.', 'ReadOnlyError');
+            };
             const ops = {
               async get(store, key) { return structuredClone(scope(store).get(key)); },
               async put(store, value) {
-                writable(); const { key, indexes = {} } = opened.stores[store], rows = scope(store), id = value[key];
+                writable();
+                const { key, indexes = {} } = opened.stores[store], rows = scope(store), id = value[key];
                 for (const { path, unique } of Object.values(indexes)) {
-                  if (unique && [...rows.values()].some(row => row[key] !== id && row[path] === value[path])) throw new DOMException(`Duplicate ${path}.`, 'ConstraintError');
+                  if (unique && [...rows.values()].some(row => row[key] !== id && row[path] === value[path]))
+                    throw new DOMException(`Duplicate ${path}.`, 'ConstraintError');
                 }
-                rows.set(id, structuredClone(value)); return id;
+                rows.set(id, structuredClone(value));
+                return id;
               },
-              async delete(store, key) { writable(); scope(store).delete(key); },
+              async delete(store, key) {
+                writable();
+                scope(store).delete(key);
+              },
               async all(store) { return [...scope(store).values()].map(row => structuredClone(row)); },
               async keys(store) { return [...scope(store).keys()]; },
               async index(store, index, value) {
@@ -89,7 +120,9 @@ export function memoryBackend() {
             if (mode === 'readwrite') for (const [store, rows] of draft) data.set(store, rows);
             return result;
           };
-          const pending = queue.then(run); queue = pending.catch(() => {}); return pending;
+          const pending = queue.then(run);
+          queue = pending.catch(() => {});
+          return pending;
         },
         close() {},
       };

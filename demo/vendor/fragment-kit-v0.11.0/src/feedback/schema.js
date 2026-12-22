@@ -1,8 +1,13 @@
-import { bytes as toBytes, bounded, encodeBase64, formatBytes, text as decodeText, MAX_BYTES } from '../core/bytes.js';
+import { bytes as toBytes, bounded, encodeBase64, text as decodeText, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
 import { REPO, SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
 import { FORMATS } from '../core/formats.js';
 import { KIB } from '../core/limits.js';
+import { redactSensitive, sanitizeUrl } from './redact.js';
+import { formatReportMarkdown, reportSizeBreakdown } from './report-markdown.js';
+
+export { redactSensitive, sanitizeUrl };
+export { formatReportMarkdown, reportSizeBreakdown };
 
 export const REPORT_FORMAT = FORMATS.report;
 export const REPORT_VERSION = 1;
@@ -41,42 +46,6 @@ const MAX_SCREEN_PIXELS = 32768;
 const SHOT_ID = /^[\w.-]{1,64}$/;
 const invalid = message => new ReportError('invalid', `This report bundle is invalid: ${message}`);
 
-// Redaction rules built dynamically where needed to avoid false positives in static secret scans.
-const SECRET_RULES = Object.freeze([
-  ['pem-private-key', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[REDACTED:PRIVATE_KEY]'],
-  ['auth-header', /\b(authorization\s*[:=]\s*)(?:bearer|basic|token)\s+[^\s"',;]+/gi, '$1[REDACTED:AUTH]'],
-  ['bearer-token', /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/g, '$1[REDACTED:TOKEN]'],
-  ['provider-key', new RegExp('\\b(?:' + 'sk' + '-(?:proj-|or-v1-|ant-api\\d+-|live-|test-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[A-Za-z0-9-]{16,})\\b', 'g'), '[REDACTED:KEY]'],
-  ['url-secret-param', /([?&#](?:access_token|id_token|refresh_token|api_?key|token|secret|password|passwd|auth|session|hashbin_publish|code)=)[^&#\s"'<>]+/gi, '$1[REDACTED]'],
-]);
-
-/** Redact common credentials, tokens, and secret URL parameters from text. */
-export function redactSensitive(input) {
-  const source = typeof input === 'string' ? input : String(input ?? '');
-  let result = source, count = 0;
-  const applied = new Set();
-  for (const [name, pattern, replacement] of SECRET_RULES) {
-    pattern.lastIndex = 0;
-    result = result.replace(pattern, (...args) => {
-      count++;
-      applied.add(name);
-      if (typeof replacement === 'string' && replacement.includes('$1')) return args[1] + replacement.slice(2);
-      return replacement;
-    });
-  }
-  return { text: result, count, rules: [...applied] };
-}
-
-/** Strip credentials, query strings, and fragments from a URL for safe environment reporting. */
-export function sanitizeUrl(input) {
-  if (typeof input !== 'string' || !input.trim()) return '';
-  try {
-    const url = new URL(input);
-    if (!['http:', 'https:'].includes(url.protocol)) return '';
-    return `${url.origin}${url.pathname}`;
-  } catch { return ''; }
-}
-
 function cleanText(value, limit, { redact = false, tracker = null } = {}) {
   let str = typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
   if (redact && str) {
@@ -92,7 +61,9 @@ function cleanText(value, limit, { redact = false, tracker = null } = {}) {
 }
 
 function checkOnly(value, allowed, required, where) {
-  checkFields(value, { allowed, required }, where, detail => { throw invalid(`${detail}.`); });
+  checkFields(value, { allowed, required }, where, detail => {
+    throw invalid(`${detail}.`);
+  });
 }
 
 function parseIso(value, where) {
@@ -133,7 +104,10 @@ export function validateReportImage(shot, index = 0) {
   const width = Number.isInteger(shot.width) && shot.width > 0 && shot.width <= 16384 ? shot.width : null;
   const height = Number.isInteger(shot.height) && shot.height > 0 && shot.height <= 16384 ? shot.height : null;
   const caption = typeof shot.caption === 'string' ? shot.caption.trim().slice(0, REPORT_LIMITS.captionChars) : '';
-  return { id, name, mime: shot.mime, ...(width ? { width } : {}), ...(height ? { height } : {}), ...(caption ? { caption } : {}), bytes: raw.byteLength, data: shot.data };
+  return {
+    id, name, mime: shot.mime, ...(width ? { width } : {}), ...(height ? { height } : {}), ...(caption ? { caption } : {}),
+    bytes: raw.byteLength, data: shot.data,
+  };
 }
 
 function cloneSafeJson(value, maxBytes, tracker, redact) {
@@ -202,17 +176,22 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   }
   if (isPlainObject(envIn.viewport)) {
     const vp = {};
-    for (const k of ['width', 'height']) if (Number.isInteger(envIn.viewport[k]) && envIn.viewport[k] >= 0 && envIn.viewport[k] <= MAX_SCREEN_PIXELS) vp[k] = envIn.viewport[k];
-    if (typeof envIn.viewport.dpr === 'number' && Number.isFinite(envIn.viewport.dpr) && envIn.viewport.dpr > 0 && envIn.viewport.dpr <= 16) vp.dpr = Math.round(envIn.viewport.dpr * 100) / 100;
+    for (const k of ['width', 'height'])
+      if (Number.isInteger(envIn.viewport[k]) && envIn.viewport[k] >= 0 && envIn.viewport[k] <= MAX_SCREEN_PIXELS) vp[k] = envIn.viewport[k];
+    if (typeof envIn.viewport.dpr === 'number' && Number.isFinite(envIn.viewport.dpr) && envIn.viewport.dpr > 0 && envIn.viewport.dpr <= 16)
+      vp.dpr = Math.round(envIn.viewport.dpr * 100) / 100;
     if (Object.keys(vp).length) environment.viewport = vp;
   }
   if (isPlainObject(envIn.screen)) {
     const scr = {};
-    for (const k of ['width', 'height']) if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= MAX_SCREEN_PIXELS) scr[k] = envIn.screen[k];
+    for (const k of ['width', 'height'])
+      if (Number.isInteger(envIn.screen[k]) && envIn.screen[k] >= 0 && envIn.screen[k] <= MAX_SCREEN_PIXELS) scr[k] = envIn.screen[k];
     if (Object.keys(scr).length) environment.screen = scr;
   }
-  if (Number.isInteger(envIn.hardwareConcurrency) && envIn.hardwareConcurrency > 0 && envIn.hardwareConcurrency <= 256) environment.hardwareConcurrency = envIn.hardwareConcurrency;
-  if (typeof envIn.deviceMemory === 'number' && Number.isFinite(envIn.deviceMemory) && envIn.deviceMemory > 0 && envIn.deviceMemory <= 1024) environment.deviceMemory = Math.round(envIn.deviceMemory * 100) / 100;
+  if (Number.isInteger(envIn.hardwareConcurrency) && envIn.hardwareConcurrency > 0 && envIn.hardwareConcurrency <= 256)
+    environment.hardwareConcurrency = envIn.hardwareConcurrency;
+  if (typeof envIn.deviceMemory === 'number' && Number.isFinite(envIn.deviceMemory) && envIn.deviceMemory > 0 && envIn.deviceMemory <= 1024)
+    environment.deviceMemory = Math.round(envIn.deviceMemory * 100) / 100;
   if (isPlainObject(envIn.storage)) {
     const st = {};
     for (const k of ['usage', 'quota']) if (Number.isSafeInteger(envIn.storage[k]) && envIn.storage[k] >= 0) st[k] = envIn.storage[k];
@@ -220,13 +199,16 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
   }
   if (isPlainObject(envIn.memory)) {
     const mem = {};
-    for (const k of ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit']) if (Number.isSafeInteger(envIn.memory[k]) && envIn.memory[k] >= 0) mem[k] = envIn.memory[k];
+    for (const k of ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'])
+      if (Number.isSafeInteger(envIn.memory[k]) && envIn.memory[k] >= 0) mem[k] = envIn.memory[k];
     if (Object.keys(mem).length) environment.memory = mem;
   }
   if (isPlainObject(envIn.performance)) {
     const perf = {};
-    for (const k of ['uptimeMs', 'domContentLoadedMs', 'loadMs']) if (Number.isSafeInteger(envIn.performance[k]) && envIn.performance[k] >= 0 && envIn.performance[k] <= 86400000 * 365) perf[k] = envIn.performance[k];
-    if (typeof envIn.performance.navigationType === 'string' && envIn.performance.navigationType.trim()) perf.navigationType = envIn.performance.navigationType.trim().slice(0, 32);
+    for (const k of ['uptimeMs', 'domContentLoadedMs', 'loadMs'])
+      if (Number.isSafeInteger(envIn.performance[k]) && envIn.performance[k] >= 0 && envIn.performance[k] <= 86400000 * 365) perf[k] = envIn.performance[k];
+    if (typeof envIn.performance.navigationType === 'string' && envIn.performance.navigationType.trim())
+      perf.navigationType = envIn.performance.navigationType.trim().slice(0, 32);
     if (Object.keys(perf).length) environment.performance = perf;
   }
 
@@ -299,8 +281,10 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
     ...(tracker.count > 0 ? { redactions: { count: tracker.count, applied: [...tracker.rules].sort() } } : {}),
   };
 
-  try { bounded(JSON.stringify(report), maxBytes); }
-  catch { throw new ReportError('too-large', `Report exceeds the ${maxBytes === MAX_BYTES ? '5 MiB' : maxBytes + ' byte'} limit.`, { breakdown: reportSizeBreakdown(report) }); }
+  try {
+    bounded(JSON.stringify(report), maxBytes);
+  } catch { throw new ReportError('too-large', `Report exceeds the ${maxBytes === MAX_BYTES ? '5 MiB' : maxBytes + ' byte'} limit.`,
+    { breakdown: reportSizeBreakdown(report) }); }
 
   return report;
 }
@@ -308,23 +292,30 @@ export function normalizeReport(input, { maxBytes = REPORT_LIMITS.maxBytes, reda
 /** Strictly parse and validate an untrusted JSON string or Uint8Array report bundle. */
 export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } = {}) {
   const payload = typeof input === 'string' ? input : decodeText(bounded(input, maxBytes));
-  try { bounded(payload, maxBytes); }
-  catch { throw new ReportError('too-large', `Report bundles can be at most ${maxBytes} bytes.`); }
+  try {
+    bounded(payload, maxBytes);
+  } catch { throw new ReportError('too-large', `Report bundles can be at most ${maxBytes} bytes.`); }
   let value;
-  try { value = JSON.parse(payload); } catch { throw invalid('it is not JSON.'); }
+  try {
+    value = JSON.parse(payload);
+  } catch { throw invalid('it is not JSON.'); }
   if (!isPlainObject(value)) throw invalid('root must be an object.');
   if (value.format !== REPORT_FORMAT) throw new ReportError('invalid', 'This is not a Fragment Kit report bundle.');
   if (value.version !== REPORT_VERSION) throw new ReportError('invalid', 'This report bundle uses an unsupported version.');
   checkOnly(
     value,
-    ['format', 'version', 'kind', 'createdAt', 'title', 'summary', 'notes', 'details', 'app', 'environment', 'document', 'logs', 'screenshots', 'qa', 'extra', 'redactions'],
+    [
+      'format', 'version', 'kind', 'createdAt', 'title', 'summary', 'notes', 'details', 'app', 'environment', 'document', 'logs',
+      'screenshots', 'qa', 'extra', 'redactions',
+    ],
     ['format', 'version', 'kind', 'createdAt', 'title', 'notes', 'app', 'environment', 'document', 'logs', 'screenshots'],
     'The report'
   );
   if (!REPORT_KINDS.includes(value.kind)) throw invalid('unknown report kind.');
   parseIso(value.createdAt, 'The report');
   if (typeof value.title !== 'string' || value.title.length > REPORT_LIMITS.titleChars) throw invalid('invalid title.');
-  if (value.summary !== undefined && (typeof value.summary !== 'string' || value.summary.length > REPORT_LIMITS.summaryChars)) throw invalid('invalid summary.');
+  if (value.summary !== undefined && (typeof value.summary !== 'string' || value.summary.length > REPORT_LIMITS.summaryChars))
+    throw invalid('invalid summary.');
   if (typeof value.notes !== 'string' || value.notes.length > REPORT_LIMITS.notesChars) throw invalid('invalid notes.');
   if (value.details !== undefined) {
     checkOnly(value.details, ['stepsToReproduce', 'expected', 'actual', 'useCase', 'acceptanceCriteria'], [], 'details');
@@ -333,12 +324,17 @@ export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } =
   checkOnly(value.app, ['slug', 'name', 'repo', 'documentType', 'appVersion', 'kitVersion', 'canonicalOrigin', 'deployment'], [], 'app');
   if (value.app.slug !== undefined && (typeof value.app.slug !== 'string' || !SLUG.test(value.app.slug))) throw invalid('malformed app slug.');
   if (value.app.repo !== undefined && (typeof value.app.repo !== 'string' || !REPO.test(value.app.repo))) throw invalid('malformed app repo.');
-  checkOnly(value.environment, ['userAgent', 'platform', 'language', 'timezone', 'colorScheme', 'serviceWorker', 'online', 'standalone', 'offlineReady', 'viewport', 'screen', 'hardwareConcurrency', 'deviceMemory', 'storage', 'memory', 'performance'], [], 'environment');
+  checkOnly(value.environment,
+    [
+      'userAgent', 'platform', 'language', 'timezone', 'colorScheme', 'serviceWorker', 'online', 'standalone', 'offlineReady', 'viewport',
+      'screen', 'hardwareConcurrency', 'deviceMemory', 'storage', 'memory', 'performance',
+    ], [], 'environment');
   if (value.environment.viewport !== undefined) checkOnly(value.environment.viewport, ['width', 'height', 'dpr'], [], 'viewport');
   if (value.environment.screen !== undefined) checkOnly(value.environment.screen, ['width', 'height'], [], 'screen');
   if (value.environment.storage !== undefined) checkOnly(value.environment.storage, ['usage', 'quota'], [], 'storage');
   if (value.environment.memory !== undefined) checkOnly(value.environment.memory, ['usedJSHeapSize', 'totalJSHeapSize', 'jsHeapSizeLimit'], [], 'memory');
-  if (value.environment.performance !== undefined) checkOnly(value.environment.performance, ['uptimeMs', 'navigationType', 'domContentLoadedMs', 'loadMs'], [], 'performance');
+  if (value.environment.performance !== undefined)
+    checkOnly(value.environment.performance, ['uptimeMs', 'navigationType', 'domContentLoadedMs', 'loadMs'], [], 'performance');
   checkOnly(value.document, ['included', 'cid', 'envelope', 'url', 'bytes'], ['included'], 'document');
   if (typeof value.document.included !== 'boolean') throw invalid('document.included must be boolean.');
   if (value.document.cid !== undefined && !isCID(value.document.cid)) throw invalid('document.cid is not a valid CID.');
@@ -350,9 +346,11 @@ export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } =
     parseIso(entry.at, `Log entry ${i + 1}`);
     if (!REPORT_LOG_LEVELS.includes(entry.level)) throw invalid(`Log entry ${i + 1} has an unknown level.`);
     if (typeof entry.message !== 'string' || entry.message.length > REPORT_LIMITS.logMessageChars) throw invalid(`Log entry ${i + 1} message is invalid.`);
-    if (entry.source !== undefined && (typeof entry.source !== 'string' || entry.source.length > REPORT_LIMITS.logSourceChars)) throw invalid(`Log entry ${i + 1} source is invalid.`);
+    if (entry.source !== undefined && (typeof entry.source !== 'string' || entry.source.length > REPORT_LIMITS.logSourceChars))
+      throw invalid(`Log entry ${i + 1} source is invalid.`);
   }
-  if (!Array.isArray(value.screenshots) || value.screenshots.length > REPORT_LIMITS.screenshots) throw invalid(`at most ${REPORT_LIMITS.screenshots} screenshots are allowed.`);
+  if (!Array.isArray(value.screenshots) || value.screenshots.length > REPORT_LIMITS.screenshots)
+    throw invalid(`at most ${REPORT_LIMITS.screenshots} screenshots are allowed.`);
   value.screenshots.forEach((shot, i) => validateReportImage(shot, i));
   if (value.qa !== undefined) {
     if (!Array.isArray(value.qa) || value.qa.length > REPORT_LIMITS.qa) throw invalid('invalid Q&A list.');
@@ -363,7 +361,8 @@ export function parseReportBundle(input, { maxBytes = REPORT_LIMITS.maxBytes } =
   }
   if (value.redactions !== undefined) {
     checkOnly(value.redactions, ['count', 'applied'], ['count', 'applied'], 'redactions');
-    if (!Number.isInteger(value.redactions.count) || value.redactions.count < 0 || !Array.isArray(value.redactions.applied)) throw invalid('malformed redactions.');
+    if (!Number.isInteger(value.redactions.count) || value.redactions.count < 0 || !Array.isArray(value.redactions.applied))
+      throw invalid('malformed redactions.');
   }
   return normalizeReport(value, { maxBytes, redact: false });
 }
@@ -376,135 +375,4 @@ export async function serializeReport(input, { maxBytes = REPORT_LIMITS.maxBytes
   const rawBytes = toBytes(payload);
   const cid = await computeCID(rawBytes);
   return Object.freeze({ payload, bytes: rawBytes.byteLength, cid, report });
-}
-
-/** Report UTF-8 byte breakdown across sections so users and AI can prune intelligently. */
-export function reportSizeBreakdown(report) {
-  const sizeOf = value => value === undefined ? 0 : toBytes(JSON.stringify(value)).byteLength;
-  const screenshots = (report.screenshots ?? []).map(s => ({ id: s.id, name: s.name, bytes: sizeOf(s), imageBytes: s.bytes ?? 0 }));
-  const sections = {
-    metadata: sizeOf({ format: report.format, version: report.version, kind: report.kind, createdAt: report.createdAt, app: report.app, environment: report.environment, redactions: report.redactions }),
-    notes: sizeOf({ title: report.title, summary: report.summary, notes: report.notes, details: report.details }),
-    document: sizeOf(report.document),
-    logs: sizeOf(report.logs),
-    screenshots: sizeOf(report.screenshots),
-    qa: sizeOf(report.qa),
-    extra: sizeOf(report.extra),
-  };
-  return { total: sizeOf(report), sections, screenshots };
-}
-
-/** Format a human- and agent-readable Markdown summary of a report bundle. */
-export function formatReportMarkdown(report, { cid = null, contentBase = 'https://256t.us/', maxLogLines = 40, screenshotPaths = null } = {}) {
-  const kindLabel = report.kind === 'feature' ? 'Feature Request' : 'Bug Report';
-  const lines = [];
-  lines.push(`# [${kindLabel}] ${report.title || 'Untitled report'}`);
-  lines.push('');
-  if (cid && isCID(cid)) {
-    lines.push(`- **256t Report Bundle:** ${contentBase ?? 'https://256t.us/'}${cid}`);
-    lines.push(`- **CID:** \`${cid}\``);
-  }
-  lines.push(`- **Type:** ${report.kind}`);
-  lines.push(`- **Created:** ${report.createdAt}`);
-  if (report.app?.name || report.app?.slug) {
-    const appParts = [report.app.name || report.app.slug];
-    if (report.app.appVersion) appParts.push(`app ${report.app.appVersion}`);
-    if (report.app.kitVersion) appParts.push(`fragment-kit ${report.app.kitVersion}`);
-    lines.push(`- **App:** ${appParts.join(' · ')}`);
-  }
-  if (report.app?.deployment) lines.push(`- **Deployment:** ${report.app.deployment}`);
-  if (report.document?.included) {
-    lines.push(`- **Document:** included (${report.document.bytes ?? 0} bytes${report.document.cid ? `, CID \`${report.document.cid}\`` : ''})`);
-  }
-  if (report.screenshots?.length) lines.push(`- **Screenshots:** ${report.screenshots.length}`);
-  if (report.logs?.length) lines.push(`- **Console/Error logs:** ${report.logs.length} entries`);
-  if (report.redactions?.count) lines.push(`- **Auto-redactions:** ${report.redactions.count} (${report.redactions.applied.join(', ')})`);
-
-  if (report.summary) {
-    lines.push('', '## Summary', '', report.summary);
-  }
-  if (report.notes) {
-    lines.push('', '## Notes', '', report.notes);
-  }
-  if (report.details && Object.keys(report.details).length) {
-    lines.push('', '## Details');
-    const labels = {
-      stepsToReproduce: 'Steps to reproduce',
-      expected: 'Expected behavior',
-      actual: 'Actual behavior',
-      useCase: 'Use case',
-      acceptanceCriteria: 'Acceptance criteria',
-    };
-    for (const [k, label] of Object.entries(labels)) {
-      if (report.details[k]) lines.push('', `### ${label}`, '', report.details[k]);
-    }
-  }
-  if (report.qa?.length) {
-    lines.push('', '## Clarifying Q&A');
-    for (const { question, answer } of report.qa) {
-      lines.push('', `**Q:** ${question}`, `**A:** ${answer}`);
-    }
-  }
-  if (report.environment && Object.keys(report.environment).length) {
-    lines.push('', '## Environment', '');
-    const env = report.environment;
-    if (env.userAgent) lines.push(`- User-Agent: \`${env.userAgent}\``);
-    if (env.platform) lines.push(`- Platform: ${env.platform}`);
-    if (env.viewport) lines.push(`- Viewport: ${env.viewport.width ?? '?'}×${env.viewport.height ?? '?'} (dpr ${env.viewport.dpr ?? '?'})`);
-    if (env.screen) lines.push(`- Screen: ${env.screen.width ?? '?'}×${env.screen.height ?? '?'}`);
-    if (env.hardwareConcurrency || env.deviceMemory) {
-      const hw = [env.hardwareConcurrency ? `${env.hardwareConcurrency} cores` : '', env.deviceMemory ? `${env.deviceMemory} GB RAM` : ''].filter(Boolean).join(', ');
-      lines.push(`- Device: ${hw}`);
-    }
-    if (env.colorScheme) lines.push(`- Color scheme: ${env.colorScheme}`);
-    if (env.language) lines.push(`- Language: ${env.language}`);
-    if (env.timezone) lines.push(`- Timezone: ${env.timezone}`);
-    if (typeof env.online === 'boolean') lines.push(`- Online: ${env.online}`);
-    if (typeof env.standalone === 'boolean') lines.push(`- Standalone PWA: ${env.standalone}`);
-    if (env.serviceWorker) lines.push(`- Service worker: ${env.serviceWorker}`);
-    if (typeof env.offlineReady === 'boolean') lines.push(`- Offline ready: ${env.offlineReady}`);
-    if (env.storage) {
-      lines.push(`- Storage estimate: ${env.storage.usage !== undefined ? formatBytes(env.storage.usage) : '?'} used / ${env.storage.quota !== undefined ? formatBytes(env.storage.quota) : '?'} quota`);
-    }
-    if (env.memory?.usedJSHeapSize !== undefined) {
-      const mb = n => `${(n / 1024 / 1024).toFixed(1)} MiB`;
-      lines.push(`- JS Heap: ${mb(env.memory.usedJSHeapSize)}${env.memory.totalJSHeapSize ? ` / ${mb(env.memory.totalJSHeapSize)}` : ''}`);
-    }
-    if (env.performance) {
-      const p = env.performance;
-      const parts = [
-        p.navigationType ? `nav=${p.navigationType}` : '',
-        p.domContentLoadedMs !== undefined ? `domReady=${p.domContentLoadedMs}ms` : '',
-        p.loadMs !== undefined ? `load=${p.loadMs}ms` : '',
-        p.uptimeMs !== undefined ? `uptime=${p.uptimeMs}ms` : '',
-      ].filter(Boolean);
-      if (parts.length) lines.push(`- Timing: ${parts.join(', ')}`);
-    }
-  }
-  if (report.screenshots?.length) {
-    lines.push('', '## Screenshots', '');
-    report.screenshots.forEach((shot, i) => {
-      const dims = shot.width && shot.height ? ` (${shot.width}×${shot.height}, ${shot.bytes} B)` : ` (${shot.bytes} B)`;
-      const caption = shot.caption ? ` — ${shot.caption}` : '';
-      if (screenshotPaths?.[i]) {
-        lines.push(`![${shot.caption || shot.name}](${screenshotPaths[i]})`);
-        lines.push(`*${shot.name}${dims}${caption}*`, '');
-      } else {
-        lines.push(`- ${shot.name}${dims}${caption}`);
-      }
-    });
-  }
-  if (report.logs?.length) {
-    const shown = report.logs.slice(-maxLogLines);
-    lines.push('', `## Console & Error Logs (${shown.length} of ${report.logs.length})`, '', '```text');
-    for (const entry of shown) {
-      const src = entry.source ? ` [${entry.source}]` : '';
-      lines.push(`${entry.at} [${entry.level.toUpperCase()}]${src} ${entry.message}`);
-    }
-    lines.push('```');
-  }
-  if (report.extra !== undefined) {
-    lines.push('', '## App Diagnostics', '', '```json', JSON.stringify(report.extra, null, 2), '```');
-  }
-  return lines.join('\n');
 }

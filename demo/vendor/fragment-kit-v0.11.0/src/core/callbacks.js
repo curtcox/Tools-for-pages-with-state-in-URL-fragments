@@ -14,9 +14,15 @@ const DEFAULT_TTL = 60 * 60 * 1000;
 
 /** A callback that cannot be used. `code` names the first rule broken, as in spec/r1-callbacks.md §3. */
 export class CallbackError extends Error {
-  constructor(code, message) { super(message); this.name = 'CallbackError'; this.code = code; }
+  constructor(code, message) {
+    super(message);
+    this.name = 'CallbackError';
+    this.code = code;
+  }
 }
-const fail = (code, message) => { throw new CallbackError(code, message); };
+const fail = (code, message) => {
+  throw new CallbackError(code, message);
+};
 
 function checkCallbackOrigin(value, code) {
   if (!isExactOrigin(value)) fail(code, 'A callback origin must be an exact HTTPS origin.');
@@ -24,7 +30,10 @@ function checkCallbackOrigin(value, code) {
 }
 function checkReturn(value) {
   if (typeof value !== 'string' || value.length > CALLBACK_LIMITS.returnUrl) fail('return', 'The return URL is missing or too long.');
-  let url; try { url = new URL(value); } catch { fail('return', 'Invalid return URL.'); }
+  let url;
+  try {
+    url = new URL(value);
+  } catch { fail('return', 'Invalid return URL.'); }
   checkCallbackOrigin(url.origin, 'return');
   if (url.username || url.password) fail('return', 'The return URL carries credentials.');
   if (value.includes('#')) fail('return', 'The return URL carries a fragment.');
@@ -33,10 +42,14 @@ function checkReturn(value) {
 }
 function checkResult(result) {
   if (!isObject(result) || Object.keys(result).length !== 1) fail('result', 'A callback result has exactly one of ok, cancelled or error.');
-  if (Object.hasOwn(result, 'cancelled')) { if (result.cancelled !== true) fail('result', 'cancelled must be true.'); return; }
+  if (Object.hasOwn(result, 'cancelled')) {
+    if (result.cancelled !== true) fail('result', 'cancelled must be true.');
+    return;
+  }
   if (Object.hasOwn(result, 'error')) {
     const error = result.error;
-    if (!isObject(error) || Object.keys(error).length !== 2 || !ERROR_CODE.test(error.code) || !isPlainText(error.message, 0, CALLBACK_LIMITS.message)) fail('result', 'Invalid callback error.');
+    if (!isObject(error) || Object.keys(error).length !== 2 || !ERROR_CODE.test(error.code) || !isPlainText(error.message, 0, CALLBACK_LIMITS.message))
+      fail('result', 'Invalid callback error.');
     return;
   }
   if (!Object.hasOwn(result, 'ok')) fail('result', 'A callback result has exactly one of ok, cancelled or error.');
@@ -45,7 +58,8 @@ function checkResult(result) {
 export function checkCallbackPayload(payload) {
   if (!isObject(payload)) fail('payload', 'A callback payload must be an object.');
   const keys = Object.keys(payload);
-  if (keys.length !== 4 || !['from', 'verb', 'state', 'result'].every(key => keys.includes(key))) fail('payload', 'A callback payload has exactly from, verb, state and result.');
+  if (keys.length !== 4 || !['from', 'verb', 'state', 'result'].every(key => keys.includes(key)))
+    fail('payload', 'A callback payload has exactly from, verb, state and result.');
   checkCallbackOrigin(payload.from, 'from');
   if (typeof payload.verb !== 'string' || !VERB.test(payload.verb)) fail('verb', 'Invalid callback verb.');
   if (typeof payload.state !== 'string' || !STATE.test(payload.state)) fail('state', 'Invalid callback state.');
@@ -66,8 +80,12 @@ export function parseCallbackFragment(hash) {
   const encoded = hash.slice(4);
   if (encoded.length > CALLBACK_LIMITS.encoded) fail('size', 'The callback payload is too large.');
   let json, payload;
-  try { json = decode64(encoded, CALLBACK_LIMITS.json); } catch (error) { fail(/limit/.test(error.message) ? 'size' : 'encoding', 'The callback payload is not valid base64url.'); }
-  try { payload = JSON.parse(text(json)); } catch { fail('encoding', 'The callback payload is not UTF-8 JSON.'); }
+  try {
+    json = decode64(encoded, CALLBACK_LIMITS.json);
+  } catch (error) { fail(/limit/.test(error.message) ? 'size' : 'encoding', 'The callback payload is not valid base64url.'); }
+  try {
+    payload = JSON.parse(text(json));
+  } catch { fail('encoding', 'The callback payload is not UTF-8 JSON.'); }
   return checkCallbackPayload(payload);
 }
 /** B: the callback request in a URL, `{return, state, verb}` (verb may be null), or null if there is none. */
@@ -116,7 +134,10 @@ export function createCallbacks({ config, storage, kind = 'sessionStorage', ttl 
   const store = createStorage({ prefix: config?.storagePrefix, storage, kind });
   const key = state => `r1:${state}`;
   function pending(state) {
-    try { const value = JSON.parse(store.getItem(key(state))); return isObject(value) ? value : null; } catch { return null; }
+    try {
+      const value = JSON.parse(store.getItem(key(state)));
+      return isObject(value) ? value : null;
+    } catch { return null; }
   }
   return Object.freeze({
     /**
@@ -128,12 +149,16 @@ export function createCallbacks({ config, storage, kind = 'sessionStorage', ttl 
       checkCallbackOrigin(url.origin, 'origin');
       if (url.username || url.password) fail('origin', 'A callback target cannot carry credentials.');
       if (verb !== null && (typeof verb !== 'string' || !VERB.test(verb))) fail('verb', 'Invalid callback verb.');
-      let back; try { back = new URL(returnUrl ?? globalThis.location?.href); } catch { fail('return', 'Give the URL to return to.'); }
+      let back;
+      try {
+        back = new URL(returnUrl ?? globalThis.location?.href);
+      } catch { fail('return', 'Give the URL to return to.'); }
       back.hash = '';
       checkReturn(back.href);
       for (const name of PARAMS) url.searchParams.delete(name);
       const state = randomState(crypto);
-      url.searchParams.set('return', back.href); url.searchParams.set('state', state);
+      url.searchParams.set('return', back.href);
+      url.searchParams.set('state', state);
       if (verb) url.searchParams.set('verb', verb);
       store.setItem(key(state), JSON.stringify({ origin: url.origin, verb, expiresAt: now() + ttl }));
       return Object.freeze({ href: url.href, state });

@@ -20,15 +20,25 @@ function pixelateRegion(ctx, x, y, w, h, blockSize = 12) {
       for (let py = by; py < maxY; py++) {
         for (let px = bx; px < maxX; px++) {
           const i = (py * rw + px) * 4;
-          r += d[i]; g += d[i + 1]; b += d[i + 2]; a += d[i + 3]; count++;
+          r += d[i];
+          g += d[i + 1];
+          b += d[i + 2];
+          a += d[i + 3];
+          count++;
         }
       }
       if (!count) continue;
-      r = Math.round(r / count); g = Math.round(g / count); b = Math.round(b / count); a = Math.round(a / count);
+      r = Math.round(r / count);
+      g = Math.round(g / count);
+      b = Math.round(b / count);
+      a = Math.round(a / count);
       for (let py = by; py < maxY; py++) {
         for (let px = bx; px < maxX; px++) {
           const i = (py * rw + px) * 4;
-          d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a;
+          d[i] = r;
+          d[i + 1] = g;
+          d[i + 2] = b;
+          d[i + 3] = a;
         }
       }
     }
@@ -77,7 +87,9 @@ export function openScreenshotAnnotator(shot, {
     onClose: () => { ui.destroy(); },
   });
 
-  const hint = element('p', 'Drag on the image to black out or blur sensitive info, or highlight a bug area. Redactions are permanently baked into the saved image.', { className: 'fk-entry-meta' }, doc);
+  const hint = element('p',
+    'Drag on the image to black out or blur sensitive info, or highlight a bug area. Redactions are permanently baked into the saved image.',
+    { className: 'fk-entry-meta' }, doc);
 
   const toolsBar = element('div', null, { className: 'fk-annotate-tools', role: 'toolbar', 'aria-label': 'Screenshot annotation tools' }, doc);
   let activeTool = 'redact';
@@ -158,7 +170,10 @@ export function openScreenshotAnnotator(shot, {
     redraw();
   };
   canvas.addEventListener('pointerup', finishDrag);
-  canvas.addEventListener('pointercancel', () => { dragging = null; redraw(); });
+  canvas.addEventListener('pointercancel', () => {
+    dragging = null;
+    redraw();
+  });
 
   undoBtn.onclick = () => {
     ops.pop();
@@ -202,7 +217,10 @@ export function openScreenshotAnnotator(shot, {
     redraw();
     status.textContent = 'Ready. Drag across the screenshot to redact, blur, or highlight.';
   };
-  img.onerror = () => { status.textContent = 'Could not load screenshot image.'; saveBtn.disabled = true; };
+  img.onerror = () => {
+    status.textContent = 'Could not load screenshot image.';
+    saveBtn.disabled = true;
+  };
   img.src = `data:${shot.mime};base64,${shot.data}`;
 
   ui.open();

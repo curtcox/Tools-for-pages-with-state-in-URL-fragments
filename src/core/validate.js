@@ -65,7 +65,9 @@ export function exactURL(value, { origin = false } = {}) {
 /** Whether `value` is written exactly as a secure origin: no path, not even `/`. */
 export const isExactOrigin = value => typeof value === 'string' && URL.canParse(value) && new URL(value).origin === value && isSecureURL(new URL(value));
 
-/** `fail(text, field)` must throw; `field` is given for a missing or wrong one. The value is a plain object with only `allowed` fields and every `required` one. */
+/**
+ * `fail(text, field)` must throw; `field` is given for a missing or wrong one. The value is a plain object with only `allowed` fields and every `required` one.
+ */
 export function checkFields(value, { allowed, required = [] }, label, fail) {
   if (!isPlainObject(value)) fail(`${label} must be an object`);
   for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${label} has an unknown field ${JSON.stringify(key.slice(0, 64))}`);
@@ -117,4 +119,6 @@ export function number(value, label, { min = 0, max = Number.MAX_SAFE_INTEGER, i
 export function parseData(value, max = MAX_BYTES) {
   return JSON.parse(bounded(typeof value === 'string' ? value : JSON.stringify(value), max));
 }
-export function abort(signal) { signal?.throwIfAborted(); }
+export function abort(signal) {
+  signal?.throwIfAborted();
+}

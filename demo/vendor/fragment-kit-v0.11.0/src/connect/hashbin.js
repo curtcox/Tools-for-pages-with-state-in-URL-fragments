@@ -25,14 +25,26 @@ export function createHashbin({ transport, paid, config }) {
   const { can, call } = createServiceCalls({ service: SERVICE, config, transport, paid });
   function content(value, { contentType = 'application/octet-stream', retentionMonths = config.retentionMonths } = {}) {
     const data = typeof value === 'string' ? utf8(value) : value instanceof Uint8Array ? value : bad('content');
-    if (!data.length || data.length > UPLOAD_LIMIT) throw new ServiceError('too_large', `HashBin uploads through ${transport.hosts?.dba ?? 'devicebasedauth.org'} are limited to 1 MiB. Use Save to HashBin for larger documents.`, { service: SERVICE });
+    if (!data.length || data.length > UPLOAD_LIMIT)
+      throw new ServiceError('too_large',
+        `HashBin uploads through ${transport.hosts?.dba ?? 'devicebasedauth.org'} are limited to 1 MiB. Use Save to HashBin for larger documents.`,
+        { service: SERVICE });
     if (typeof contentType !== 'string' || !CONTENT_TYPE.test(contentType)) bad('content type');
     if (!isInteger(retentionMonths, 1, 120)) bad('retention');
     return { data, contentType, retentionMonths };
   }
-  const aliasName = name => { if (typeof name !== 'string' || !ALIAS_NAME.test(name) || name.includes('..') || isCID(name)) bad('alias name'); return name; };
-  const aliasCid = value => { if (!isCID(value)) bad('CID'); return value; };
-  const months = value => { if (!isInteger(value, 1, 120)) bad('alias term'); return value; };
+  const aliasName = name => {
+    if (typeof name !== 'string' || !ALIAS_NAME.test(name) || name.includes('..') || isCID(name)) bad('alias name');
+    return name;
+  };
+  const aliasCid = value => {
+    if (!isCID(value)) bad('CID');
+    return value;
+  };
+  const months = value => {
+    if (!isInteger(value, 1, 120)) bad('alias term');
+    return value;
+  };
   function aliasView(value) {
     if (!isPlainObject(value) || typeof value.name !== 'string' || !ALIAS_NAME.test(value.name) || !isCID(value.cid)) return null;
     return Object.freeze({ name: value.name, cid: value.cid, paidThrough: shortTime(value.paid_through), autoRenew: value.auto_renew === true });
@@ -45,10 +57,15 @@ export function createHashbin({ transport, paid, config }) {
   function currentView(value) {
     const alias = aliasView(value);
     if (!alias) throw invalid('alias');
-    return Object.freeze({ ...alias, role: value.role === 'member' ? 'member' : 'owner', shared: value.shared === true, changedAt: shortTime(value.changed_at), changedBy: person(value.changed_by),
-      history: Object.freeze(list(value.history).filter(entry => isCID(entry?.cid)).map(entry => Object.freeze({ cid: entry.cid, at: shortTime(entry.at), by: person(entry.by) }))),
-      members: Object.freeze(list(value.members).filter(entry => MEMBER.test(entry?.id)).map(entry => Object.freeze({ id: entry.id, label: person(entry).label ?? '', joinedAt: shortTime(entry.joined_at) }))),
-      openInvites: Number.isSafeInteger(value.open_invites) ? value.open_invites : 0 });
+    return Object.freeze({
+      ...alias, role: value.role === 'member' ? 'member' : 'owner', shared: value.shared === true, changedAt: shortTime(value.changed_at),
+      changedBy: person(value.changed_by),
+      history: Object.freeze(list(value.history).filter(entry => isCID(entry?.cid)).map(entry =>
+        Object.freeze({ cid: entry.cid, at: shortTime(entry.at), by: person(entry.by) }))),
+      members: Object.freeze(list(value.members).filter(entry => MEMBER.test(entry?.id)).map(entry =>
+        Object.freeze({ id: entry.id, label: person(entry).label ?? '', joinedAt: shortTime(entry.joined_at) }))),
+      openInvites: Number.isSafeInteger(value.open_invites) ? value.open_invites : 0,
+    });
   }
   const personal = (name, rest = '') => `/api/user/aliases/personal/${encodeURIComponent(aliasName(name))}${rest}`;
   /** Price for `size` bytes kept `retentionMonths`: HashBin's public calculator; content of 64 bytes or less is inline and free. */
@@ -62,9 +79,11 @@ export function createHashbin({ transport, paid, config }) {
   async function listAliases(signal) {
     can('aliases:read');
     const json = await call({ path: '/api/user/aliases', signal });
-    if (!Array.isArray(json.personal) || json.personal.length > 1000) throw new ServiceError('invalid_response', 'HashBin sent an invalid alias list.', { service: SERVICE });
+    if (!Array.isArray(json.personal) || json.personal.length > 1000)
+      throw new ServiceError('invalid_response', 'HashBin sent an invalid alias list.', { service: SERVICE });
     return Object.freeze({ personal: Object.freeze(json.personal.map(aliasView).filter(Boolean)),
-      joined: Object.freeze(list(json.joined).map(entry => entry?.name).filter(name => typeof name === 'string' && ALIAS_NAME.test(name))), changesLeft: Number.isSafeInteger(json.changes_left) ? json.changes_left : null,
+      joined: Object.freeze(list(json.joined).map(entry => entry?.name).filter(name => typeof name === 'string' && ALIAS_NAME.test(name))),
+      changesLeft: Number.isSafeInteger(json.changes_left) ? json.changes_left : null,
       monthlyPrice: cents(json.monthly_price_cents), maxMonths: Number.isSafeInteger(json.max_months) ? json.max_months : 120 });
   }
   return Object.freeze({
@@ -79,7 +98,8 @@ export function createHashbin({ transport, paid, config }) {
       if (operation === 'hashbin.aliases.create') {
         can('aliases:purchase');
         const [name, cid, options = {}] = args, term = months(options.months ?? 12);
-        aliasName(name); aliasCid(cid);
+        aliasName(name);
+        aliasCid(cid);
         const { monthlyPrice } = await listAliases();
         if (monthlyPrice === null) throw new ServiceError('invalid_response', 'HashBin sent an invalid alias price.', { service: SERVICE });
         return paid.remember(operation, [name, cid, term], Math.round(monthlyPrice * term * 100) / 100);
@@ -98,9 +118,8 @@ export function createHashbin({ transport, paid, config }) {
       const reservation = paid.reserve('hashbin.publish', [cid, contentType, retentionMonths], confirmedCost, { pending });
       // HashBin refuses (409 max_cost_exceeded) before charging more than the confirmed price.
       const query = { retention_months: retentionMonths, max_cost_cents: Math.ceil(reservation.confirmed * 100 - 1e-9) };
-      let result;
-      try { result = await transport.send({ service: SERVICE, method: 'POST', path: '/api/content', query, raw: data, contentType, signal, paid: reservation }); }
-      catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
+      const result = await paid.attempt(reservation, () =>
+        transport.send({ service: SERVICE, method: 'POST', path: '/api/content', query, raw: data, contentType, signal, paid: reservation }));
       const json = result.json ?? {};
       reservation.settle(costOf(result.headers, json) ?? cents(json.cost_cents) ?? reservation.confirmed);
       if (json.cid !== cid) throw new ServiceError('invalid_response', 'HashBin content does not match its CID.', { service: SERVICE });
@@ -119,12 +138,15 @@ export function createHashbin({ transport, paid, config }) {
       /** Buys a personal alias for `months` (default 12) after a quote. The request id makes a retry safe. */
       create: paid.gated(async (name, cid, { months: term = 12, confirmedCost, signal, pending } = {}) => {
         can('aliases:purchase');
-        aliasName(name); aliasCid(cid); months(term);
+        aliasName(name);
+        aliasCid(cid);
+        months(term);
         const reservation = paid.reserve('hashbin.aliases.create', [name, cid, term], confirmedCost, { pending });
-        let json;
         // The request id is the reservation's key, so a resumed purchase is the same request.
-        try { json = await call({ method: 'POST', path: '/api/user/aliases/personal', body: { name, cid, months: term, request_id: reservation.key }, signal, paid: reservation }); }
-        catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
+        const json = await paid.attempt(reservation, () => call({
+          method: 'POST', path: '/api/user/aliases/personal', body: { name, cid, months: term, request_id: reservation.key }, signal,
+          paid: reservation,
+        }));
         reservation.settle(cents(json.charged_cents) ?? reservation.confirmed);
         return aliasView(json.alias);
       }),
@@ -136,12 +158,19 @@ export function createHashbin({ transport, paid, config }) {
       async point(name, cid, { expected, signal } = {}) {
         can('aliases:write');
         try {
-          const json = await call({ method: 'PUT', path: personal(name), body: { cid: aliasCid(cid), ...(expected === undefined ? {} : { expected_cid: aliasCid(expected) }) }, signal });
-          return aliasView(json.alias) ?? (() => { throw invalid('alias'); })();
+          const json = await call({
+            method: 'PUT', path: personal(name),
+            body: { cid: aliasCid(cid), ...(expected === undefined ? {} : { expected_cid: aliasCid(expected) }) }, signal,
+          });
+          return aliasView(json.alias) ?? (() => {
+            throw invalid('alias');
+          })();
         } catch (error) {
           if (error instanceof ServiceError && error.detail === 'alias_changed') {
             if (!isCID(error.current?.cid)) throw invalid('alias');
-            error.current = Object.freeze({ cid: error.current.cid, changedAt: shortTime(error.current.changed_at), changedBy: person(error.current.changed_by) });
+            error.current = Object.freeze({
+              cid: error.current.cid, changedAt: shortTime(error.current.changed_at), changedBy: person(error.current.changed_by),
+            });
           }
           throw error;
         }
@@ -164,7 +193,10 @@ export function createHashbin({ transport, paid, config }) {
         if (!INVITATION.test(invite)) bad('invitation');
         if (typeof code !== 'string' || !code.trim() || code.length > 40) bad('code');
         if (typeof label !== 'string' || !label.trim() || label.length > 80) bad('name for others to see');
-        return currentView((await call({ method: 'POST', path: '/api/user/aliases/joined', body: { invite, code: code.trim(), label: label.trim(), ...(name === undefined ? {} : { name: aliasName(name) }) }, signal })).alias);
+        return currentView((await call({
+          method: 'POST', path: '/api/user/aliases/joined',
+          body: { invite, code: code.trim(), label: label.trim(), ...(name === undefined ? {} : { name: aliasName(name) }) }, signal,
+        })).alias);
       },
       /** The owner takes an account off a name. */
       async removeMember(name, id, { signal } = {}) {

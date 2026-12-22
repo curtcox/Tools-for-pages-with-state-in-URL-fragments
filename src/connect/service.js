@@ -4,7 +4,9 @@ import { costOf } from './transport.js';
 /** Untrusted text at most `max` characters long, or null when it is not text. */
 export const clipText = (value, max) => typeof value === 'string' ? (value.length > max ? value.slice(0, max) + '…' : value) : null;
 /** Throws the error for an argument the app got wrong: `Invalid <what>.` */
-export const invalidInput = service => what => { throw new ServiceError('invalid', `Invalid ${what}.`, { service }); };
+export const invalidInput = service => what => {
+  throw new ServiceError('invalid', `Invalid ${what}.`, { service });
+};
 
 /** What every service client does the same way: check the app's declared actions, and send free or metered requests. */
 export function createServiceCalls({ service, config, transport, paid, cost = result => costOf(result.headers, result.json) }) {
@@ -21,7 +23,8 @@ export function createServiceCalls({ service, config, transport, paid, cost = re
   }
   return {
     can(action) {
-      if (!config.actions.includes(action)) throw new ServiceError('forbidden_action', `This app did not ask for ${SERVICE_NAMES[service]} ${action} access.`, { service });
+      if (!config.actions.includes(action))
+        throw new ServiceError('forbidden_action', `This app did not ask for ${SERVICE_NAMES[service]} ${action} access.`, { service });
     },
     send,
     /** `send`, resolving with the reply's JSON (an empty object when there is none). */

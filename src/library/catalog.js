@@ -9,7 +9,9 @@ export const CATALOG_FORMAT = FORMATS.library;
 export const CATALOG_MODES = Object.freeze(['self-contained', 'compact', 'references']);
 export const CATALOG_LIMITS = Object.freeze({ entries: 1000, revisions: 10000 });
 const invalid = message => new LibraryError('invalid', `This library export is invalid: ${message}`);
-const refuse = detail => { throw invalid(`${detail}.`); };
+const refuse = detail => {
+  throw invalid(`${detail}.`);
+};
 const id = { required: true, test: value => typeof value === 'string' && ID.test(value), says: 'is malformed' };
 const date = { required: true, test: value => isoTime(value) !== null, says: 'is an invalid date' };
 const EXPORT = {
@@ -17,7 +19,10 @@ const EXPORT = {
   app: { test: value => typeof value === 'string' && SLUG.test(value), says: 'is malformed' },
   exportedAt: date,
   mode: { required: true, test: value => CATALOG_MODES.includes(value), says: 'is unknown' },
-  entries: { required: true, test: value => Array.isArray(value) && value.length <= CATALOG_LIMITS.entries, says: `must list at most ${CATALOG_LIMITS.entries} documents` },
+  entries: {
+    required: true, test: value => Array.isArray(value) && value.length <= CATALOG_LIMITS.entries,
+    says: `must list at most ${CATALOG_LIMITS.entries} documents`,
+  },
   blobs: { required: true, test: isPlainObject, says: 'must be an object' },
 };
 const ENTRY = {
@@ -25,21 +30,32 @@ const ENTRY = {
   nameGenerated: { test: value => typeof value === 'boolean', says: 'must be true or false' },
   revisions: { required: true, test: value => Array.isArray(value) && value.length > 0, says: 'must list at least one revision' },
 };
-const REVISION = { id, cid: { required: true, test: isCID, says: 'is an invalid CID' }, parent: { ...id, test: value => value === null || id.test(value) }, savedAt: date };
+const REVISION = {
+  id, cid: { required: true, test: isCID, says: 'is an invalid CID' }, parent: { ...id, test: value => value === null || id.test(value) },
+  savedAt: date,
+};
 function cleaned(clean, value, where) {
-  try { return clean(value); } catch (error) { throw invalid(`${where}: ${error.message}`); }
+  try {
+    return clean(value);
+  } catch (error) { throw invalid(`${where}: ${error.message}`); }
 }
 
 /** Strictly validates catalog structure. Blob CIDs and documents are verified separately (asynchronously). */
 export function parseCatalog(input, { type, maxBytes }) {
   const payload = typeof input === 'string' ? input : decodeText(bounded(input, maxBytes));
-  try { bounded(payload, maxBytes); } catch { throw new LibraryError('too-large', `Library exports can be at most ${maxBytes} bytes.`); }
+  try {
+    bounded(payload, maxBytes);
+  } catch { throw new LibraryError('too-large', `Library exports can be at most ${maxBytes} bytes.`); }
   let value;
-  try { value = JSON.parse(payload); } catch { throw invalid('it is not JSON.'); }
+  try {
+    value = JSON.parse(payload);
+  } catch { throw invalid('it is not JSON.'); }
   if (value?.format !== CATALOG_FORMAT) throw new LibraryError('invalid', 'This is not a Fragment Kit library export.');
   if (value.version !== 1) throw new LibraryError('invalid', 'This library export uses an unsupported version.');
   checkFields(value, { allowed: Object.keys(EXPORT) }, 'The export', refuse);
-  if (value.type !== type.type) throw new LibraryError('wrong-type', `This library export is for ${typeof value.type === 'string' ? value.type.slice(0, 40) : 'another app'}, not ${type.type}.`);
+  if (value.type !== type.type)
+    throw new LibraryError('wrong-type',
+      `This library export is for ${typeof value.type === 'string' ? value.type.slice(0, 40) : 'another app'}, not ${type.type}.`);
   checkShape(value, EXPORT, 'The export', refuse);
   const revisions = new Map(), blobs = new Map(), names = new Set();
   for (const [cid, text] of Object.entries(value.blobs)) {
@@ -53,7 +69,8 @@ export function parseCatalog(input, { type, maxBytes }) {
       checkShape(revision, REVISION, `${where} revision`, refuse);
       if (revisions.has(revision.id)) throw invalid(`${where} has a repeated revision id.`);
       const row = { id: revision.id, cid: revision.cid, parent: revision.parent, savedAt: isoTime(revision.savedAt), entry: index };
-      revisions.set(row.id, row); return row;
+      revisions.set(row.id, row);
+      return row;
     });
     if (revisions.size > CATALOG_LIMITS.revisions) throw invalid(`it must contain at most ${CATALOG_LIMITS.revisions} revisions.`);
     if (!rows.some(row => row.id === entry.head)) throw invalid(`${where} has an unknown current revision.`);

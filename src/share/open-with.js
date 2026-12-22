@@ -6,7 +6,10 @@ import { createDialog, element } from '../ui/dialog.js';
 import { createAppRegistry } from '../core/apps.js';
 import { bytes, formatBytes } from '../core/bytes.js';
 
-const baseURL = href => { const url = new URL(href); return url.origin + url.pathname.replace(/[^/]*$/, ''); };
+const baseURL = href => {
+  const url = new URL(href);
+  return url.origin + url.pathname.replace(/[^/]*$/, '');
+};
 
 /**
  * The apps that can open `doc`, with the link each would get and what the person should know. Data only.
@@ -40,24 +43,44 @@ export function createOpenWithDialog({ config, urlState, type, getSnapshot, regi
   const ui = createDialog('Open with…', { id: 'open-with-dialog', document });
   const list = element('ul', null, { className: 'fk-open-with', id: 'open-with-list' }, document);
   const status = element('p', '', { role: 'status', id: 'open-with-status' }, document);
-  ui.body.append(element('p', `Apps from ${registry.name ? `the ${registry.name} list` : 'this app\'s list'} that open ${type.type} documents. Each opens in a new tab with a copy of this document; this one stays as it is.`, {}, document), list, status);
+  ui.body.append(element('p',
+    `Apps from ${registry.name
+      ? `the ${registry.name} list`
+      : 'this app\'s list'} that open ${type.type} documents. Each opens in a new tab with a copy of this document; this one stays as it is.`, {},
+        document), list, status);
   function render() {
     status.textContent = '';
     let choices;
-    try { choices = openWithChoices({ registry, urlState, type, doc: structuredClone(getSnapshot()), exclude }); }
-    catch (error) { list.replaceChildren(); status.textContent = error.message; return; }
-    if (!choices.length) { list.replaceChildren(); status.textContent = `No other app in the list opens ${type.type} documents of this size.`; return; }
+    try {
+      choices = openWithChoices({ registry, urlState, type, doc: structuredClone(getSnapshot()), exclude });
+    } catch (error) {
+      list.replaceChildren();
+      status.textContent = error.message;
+      return;
+    }
+    if (!choices.length) {
+      list.replaceChildren();
+      status.textContent = `No other app in the list opens ${type.type} documents of this size.`;
+      return;
+    }
     list.replaceChildren(...choices.map(choice => {
       const item = element('li', null, {}, document);
       const heading = element('p', null, {}, document);
       heading.append(element('strong', choice.app.name, {}, document), ` — ${choice.host}`);
       const details = element('ul', null, {}, document);
-      details.append(element('li', `Sends: ${choice.sends}`, {}, document), ...choice.lost.map(text => element('li', `Stays here: ${text}`, {}, document)), element('li', choice.runs, {}, document));
+      details.append(element('li', `Sends: ${choice.sends}`, {}, document),
+        ...choice.lost.map(text => element('li', `Stays here: ${text}`, {}, document)), element('li', choice.runs, {}, document));
       const go = element('button', `Open in ${choice.app.name}`, { type: 'button', 'aria-label': `Open in ${choice.app.name} at ${choice.host}` }, document);
-      go.onclick = () => { open(choice.href); status.textContent = `Opened ${choice.app.name} in a new tab.`; };
+      go.onclick = () => {
+        open(choice.href);
+        status.textContent = `Opened ${choice.app.name} in a new tab.`;
+      };
       item.append(heading, ...(choice.app.description ? [element('p', choice.app.description, {}, document)] : []), details, go);
       return item;
     }));
   }
-  return { ...ui, render, open() { render(); ui.open(); } };
+  return { ...ui, render, open() {
+    render();
+    ui.open();
+  } };
 }

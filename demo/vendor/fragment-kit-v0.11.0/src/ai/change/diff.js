@@ -12,6 +12,7 @@ export function diff(before, after) {
   for (const line of a.slice(start, a.length - end)) out.push('-' + line);
   for (const line of b.slice(start, b.length - end)) out.push('+' + line);
   for (const line of b.slice(b.length - end, b.length - end + 2)) out.push(' ' + line);
-  if (JSON.stringify({ ...before, src: '' }) !== JSON.stringify({ ...after, src: '' })) out.push('Settings: ' + JSON.stringify({ ...before, src: undefined }) + ' → ' + JSON.stringify({ ...after, src: undefined }));
+  if (JSON.stringify({ ...before, src: '' }) !== JSON.stringify({ ...after, src: '' }))
+    out.push('Settings: ' + JSON.stringify({ ...before, src: undefined }) + ' → ' + JSON.stringify({ ...after, src: undefined }));
   return out.join('\n');
 }

@@ -70,8 +70,10 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
     view.setUint16(pos + 26, item.nameBytes.length, true);
     view.setUint16(pos + 28, 0, true);
     pos += 30;
-    out.set(item.nameBytes, pos); pos += item.nameBytes.length;
-    out.set(item.dataBytes, pos); pos += item.dataBytes.length;
+    out.set(item.nameBytes, pos);
+    pos += item.nameBytes.length;
+    out.set(item.dataBytes, pos);
+    pos += item.dataBytes.length;
   }
 
   const centralOffset = pos;
@@ -94,7 +96,8 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
     view.setUint32(pos + 38, 0, true);
     view.setUint32(pos + 42, item.offset, true);
     pos += 46;
-    out.set(item.nameBytes, pos); pos += item.nameBytes.length;
+    out.set(item.nameBytes, pos);
+    pos += item.nameBytes.length;
   }
 
   // End of central directory record

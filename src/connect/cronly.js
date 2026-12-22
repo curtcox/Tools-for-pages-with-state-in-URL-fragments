@@ -1,28 +1,22 @@
 import { ServiceError } from './errors.js';
 import { createNames } from './names.js';
 import { clipText, createServiceCalls, invalidInput } from './service.js';
+import { LIMITS, ONCE_ID, ONCE_STATES, RUN_ID, STATUS_TEXT, createCronlyViews } from './cronly-views.js';
 import { costOf, usd } from './transport.js';
 import { SERVICES } from './config.js';
 import { HEADER_NAME, ID, checkShape, isInteger, isPlainObject } from '../core/validate.js';
-import { KIB, MAX_URL_CHARS } from '../core/limits.js';
+import { MAX_URL_CHARS } from '../core/limits.js';
 
 const SERVICE = 'cronly';
 const NAME = /^[a-z0-9-]{1,64}$/;
-// Manual ids are `<account>:<job>:manual:<crd_…>:<key>`; webhook ids add `:se:<id>` or `:gh:<delivery>`.
-const RUN_ID = /^[A-Za-z0-9_.:-]{1,512}$/;
-const ONCE_ID = /^[A-Za-z0-9_-]{16,64}$/;
-/** One-time runs' states (cronly docs/one-shot-runs.md). `dispatched` means handed to a run, not that it succeeded. */
-export const ONCE_STATES = Object.freeze(['scheduled', 'dispatching', 'dispatched', 'cancelled', 'refused', 'needs_attention']);
 /** cronly takes one-time runs at most this far ahead. */
 export const ONCE_HORIZON_MS = 30 * 86400 * 1000;
-/** cronly's own limits, in characters (`input` also in bytes, as a whole). */
-const LIMITS = Object.freeze({ body: 32 * KIB, output: 64 * KIB, input: 8 * KIB, field: 2 * KIB });
 const CURSOR = /^[A-Za-z0-9_.:=+/-]{1,512}$/;
 export const RUN_STATUSES = Object.freeze(['queued', 'running', 'success', 'failure', 'expired', 'paused']);
-const STATUS_TEXT = /^[a-z_]{1,32}$/;
 const FORBIDDEN_HEADERS = ['host', 'connection', 'upgrade', 'content-length', 'transfer-encoding'];
 const DBA_TEMPLATE = /^\{\{dba\.(?:hashbin\.org|subetha\.us|devicebasedauth\.org)\}\}$/;
 const bad = invalidInput(SERVICE);
+export { ONCE_STATES };
 // What an app may save, as data. A refusal names the field that is wrong.
 const isFlag = value => typeof value === 'boolean';
 const oneOf = values => value => values.includes(value);
@@ -54,15 +48,23 @@ const ACTION = {
   success_status: { test: value => Array.isArray(value) && value.length > 0 && value.length <= 10 && value.every(isStatusRange), says: 'success_status' },
 };
 const ONCE = { at: {}, input: {} };
-const TRIGGER = { rate: { test: value => isInteger(value, 1, 60), says: 'trigger rate' }, verify: { test: oneOf(['github', 'subetha']), says: 'trigger verification' } };
+const TRIGGER = {
+  rate: { test: value => isInteger(value, 1, 60), says: 'trigger rate' },
+  verify: { test: oneOf(['github', 'subetha']), says: 'trigger verification' },
+};
 /** Refuses with `Invalid <what the rule says>.`, or `Invalid <label>.` when the fields themselves are wrong. */
 const checkInput = (value, shape, label) => checkShape(value, shape, label, (detail, field) => bad(field && shape[field].says ? shape[field].says : label));
 /** cronly money is integer micro-dollars; the kit API speaks USD with at most six decimals. */
-const micros = (value, what) => { const n = Math.round(value * 1e6); if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(n) || Math.abs(value * 1e6 - n) > 1e-6) bad(what); return n; };
+const micros = (value, what) => {
+  const n = Math.round(value * 1e6);
+  if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(n) || Math.abs(value * 1e6 - n) > 1e-6) bad(what);
+  return n;
+};
 
 export function createCronly({ transport, paid, config }) {
   const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '--', full: NAME });
   const { can, call } = createServiceCalls({ service: SERVICE, config, transport, paid });
+  const { jobView, runView, resultView, triggerView, onceView } = createCronlyViews({ names });
   const job = name => encodeURIComponent(names.qualify(name).full);
 
   function definition(value) {
@@ -79,7 +81,8 @@ export function createCronly({ transport, paid, config }) {
     if (value === undefined) return;
     if (!isPlainObject(value) || Object.keys(value).length > 32) bad('action headers');
     for (const [k, v] of Object.entries(value)) {
-      if (!HEADER_NAME.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > LIMITS.field || /[\r\n]/.test(v)) bad('action headers');
+      if (!HEADER_NAME.test(k) || FORBIDDEN_HEADERS.includes(k.toLowerCase()) || typeof v !== 'string' || v.length > LIMITS.field || /[\r\n]/.test(v))
+        bad('action headers');
       // `{{dba.<site>}}` makes cronly attach the job's own devicebasedauth.org proof; it is only valid as the whole Authorization value.
       if (v.includes('{{dba.') && !(k.toLowerCase() === 'authorization' && DBA_TEMPLATE.test(v))) bad('action headers');
     }
@@ -95,40 +98,16 @@ export function createCronly({ transport, paid, config }) {
   }
   function input(value = {}) {
     if (!isPlainObject(value) || Object.keys(value).length > 32) bad('run input');
-    for (const [k, v] of Object.entries(value)) if (!ID.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? LIMITS.input : LIMITS.field)) bad('run input');
+    for (const [k, v] of Object.entries(value))
+      if (!ID.test(k) || typeof v !== 'string' || v.length > (k === 'subetha_message' ? LIMITS.input : LIMITS.field)) bad('run input');
     if (new TextEncoder().encode(JSON.stringify({ input: value })).length > LIMITS.input) bad('run input');
     return { ...value };
   }
-  function jobView(name, value, runtime) {
-    const parsed = names.parse(name); if (!parsed || !isPlainObject(value)) return null;
-    const actionName = names.parse(value.action);
-    const budget = isPlainObject(value.budget) ? Object.fromEntries(['day', 'month'].filter(w => usd(value.budget[w]) !== null).map(w => [w, usd(value.budget[w])])) : {};
-    const state = isPlainObject(runtime) ? Object.freeze({ nextFire: clipText(typeof runtime.next_fire === 'number' ? String(runtime.next_fire) : runtime.next_fire, 64), paused: STATUS_TEXT.test(runtime.paused ?? '') ? runtime.paused : null, lastOutcome: clipText(runtime.last_outcome, 32) }) : null;
-    return Object.freeze({ name: parsed.name, fullName: parsed.full, action: actionName?.name ?? null, cron: clipText(value.cron, 256), timezone: clipText(value.timezone, 64) ?? 'UTC',
-      enabled: value.enabled !== false, overlap: clipText(value.overlap, 16) ?? 'skip', missed: clipText(value.missed, 16) ?? 'skip', retries: isInteger(value.retries, 0, 3) ? value.retries : 0,
-      budget: Object.freeze(budget), maxRunCost: usd(value.max_run_microdollars), runtime: state });
-  }
   /** The editor needs the whole definition back, so a save never silently resets policies or resumes a paused job. */
-  const editable = view => ({ action: view.action, cron: view.cron, timezone: view.timezone, overlap: view.overlap, missed: view.missed, retries: view.retries, enabled: view.enabled, ...(Object.keys(view.budget).length ? { budget: { ...view.budget } } : {}) });
-  const time = v => Number.isFinite(v) || (typeof v === 'string' && v.length <= 40) ? v : null;
-  function runView(run) {
-    if (!isPlainObject(run) || typeof run.id !== 'string' || !RUN_ID.test(run.id)) return null;
-    const jobName = names.parse(run.job); if (!jobName) return null;
-    return Object.freeze({ id: run.id, job: jobName.name, status: STATUS_TEXT.test(run.status ?? '') ? run.status : 'unknown', trigger: clipText(run.trigger, 32), createdAt: time(run.created_at), scheduledAt: time(run.scheduled_at),
-      finishedAt: time(run.finished_at), cost: usd(run.cost_microdollars), httpStatus: isInteger(run.http_status, 100, 599) ? run.http_status : null, reason: clipText(run.reason, 512) });
-  }
-  /** cronly's documented `result` shape. Output is untrusted text: bounded here, rendered with textContent, never run or navigated to. */
-  function resultView(result) {
-    const view = runView(result); if (!view) return null;
-    const output = isPlainObject(result.output) ? result.output : null;
-    return Object.freeze({ ...view, durationMs: isInteger(result.duration_ms, 0, 1e9) ? result.duration_ms : null, error: clipText(result.error, 512),
-      outputType: output && STATUS_TEXT.test(output.type ?? '') ? output.type : null, output: clipText(output?.text, LIMITS.output) ?? '', contentType: clipText(output?.content_type, 256),
-      truncated: output?.truncated === true, console: clipText(output?.console, LIMITS.output) ?? '' });
-  }
-  function triggerView(value) {
-    if (!isPlainObject(value) || typeof value.id !== 'string' || !ID.test(value.id)) return null;
-    return Object.freeze({ id: value.id, rate: isInteger(value.rate_per_minute, 1, 60) ? value.rate_per_minute : null, revoked: value.revoked === true, verify: ['github', 'subetha'].includes(value.verify) ? value.verify : null });
-  }
+  const editable = view => ({
+    action: view.action, cron: view.cron, timezone: view.timezone, overlap: view.overlap, missed: view.missed, retries: view.retries,
+    enabled: view.enabled, ...(Object.keys(view.budget).length ? { budget: { ...view.budget } } : {}),
+  });
   // A one-time run is applied with the definition hash and execution price its quote reviewed.
   const reviews = new Map();
   const reviewKey = (name, body) => JSON.stringify([names.qualify(name).full, body.at, body.input]);
@@ -137,12 +116,14 @@ export function createCronly({ transport, paid, config }) {
     let extra = {};
     if (operation === 'cronly.once.schedule') {
       const limit = json.execution_quote_microdollars;
-      if (typeof json.definition_hash !== 'string' || !/^[A-Za-z0-9_:.-]{1,128}$/.test(json.definition_hash) || !Number.isSafeInteger(limit) || limit < 0) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run quote.', { service: SERVICE });
+      if (typeof json.definition_hash !== 'string' || !/^[A-Za-z0-9_:.-]{1,128}$/.test(json.definition_hash) || !Number.isSafeInteger(limit) || limit < 0)
+        throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run quote.', { service: SERVICE });
       if (reviews.size > 64) reviews.delete(reviews.keys().next().value);
       reviews.set(reviewKey(args[0], request.body), { hash: json.definition_hash, limit });
       extra = { executionCost: usd(limit) };
     }
-    return paid.remember(operation, args, usd(json.price_microdollars) ?? usd(json.quote_microdollars), { sufficient: typeof json.sufficient === 'boolean' ? json.sufficient : null, balance: usd(json.balance_microdollars), ...extra });
+    return paid.remember(operation, args, usd(json.price_microdollars) ?? usd(json.quote_microdollars),
+      { sufficient: typeof json.sufficient === 'boolean' ? json.sufficient : null, balance: usd(json.balance_microdollars), ...extra });
   }
   /** `at` as cronly takes it: an explicit UTC instant ending in Z. */
   function onceAt(at) {
@@ -150,19 +131,19 @@ export function createCronly({ transport, paid, config }) {
     if (!Number.isSafeInteger(ms)) bad('one-time run time (a Date, epoch milliseconds or a UTC timestamp ending in Z)');
     return new Date(ms).toISOString();
   }
-  function onceValue(value) { checkInput(value, ONCE, 'one-time run'); return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) }; }
-  const onceId = id => { if (typeof id !== 'string' || !ONCE_ID.test(id)) bad('one-time run id'); return id; };
-  function onceView(row) {
-    if (!isPlainObject(row) || typeof row.id !== 'string' || !ONCE_ID.test(row.id)) return null;
-    return Object.freeze({ id: row.id, at: time(row.at), state: ONCE_STATES.includes(row.state) ? row.state : 'unknown', runId: typeof row.run_id === 'string' && RUN_ID.test(row.run_id) ? row.run_id : null,
-      createdAt: time(row.created_at), finishedAt: time(row.finished_at), reason: clipText(row.reason, 512), executionLimit: usd(row.execution_limit_microdollars) });
+  function onceValue(value) {
+    checkInput(value, ONCE, 'one-time run');
+    return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) };
   }
+  const onceId = id => {
+    if (typeof id !== 'string' || !ONCE_ID.test(id)) bad('one-time run id');
+    return id;
+  };
   async function change(operation, args, { confirmedCost, pending } = {}, request) {
     const reservation = paid.reserve(operation, args, confirmedCost, { pending });
-    let result;
     // One idempotency key per confirmed call: a network retry of this request can never charge twice.
-    try { result = await transport.send({ service: SERVICE, ...request, headers: { 'Idempotency-Key': reservation.key }, paid: reservation }); }
-    catch (error) { if (error instanceof ServiceError && error.cost !== undefined) reservation.settle(error.cost); throw error; }
+    const result = await paid.attempt(reservation, () =>
+      transport.send({ service: SERVICE, ...request, headers: { 'Idempotency-Key': reservation.key }, paid: reservation }));
     const json = result.json ?? {};
     // A run is charged later; its reservation is the best known cost.
     const cost = costOf(result.headers, json), held = usd(json.reserved_microdollars);
@@ -179,17 +160,23 @@ export function createCronly({ transport, paid, config }) {
     'cronly.triggers.create': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/triggers`, body: triggerOptions(value) }),
     'cronly.once.schedule': (name, value) => ({ method: 'POST', path: `/api/jobs/${job(name)}/once`, body: onceValue(value) }),
     'cronly.once.cancel': (name, id) => ({ method: 'DELETE', path: `/api/jobs/${job(name)}/once/${onceId(id)}` }),
-    'cronly.triggers.revoke': (name, id) => { if (typeof id !== 'string' || !ID.test(id)) bad('trigger id'); return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` }; },
+    'cronly.triggers.revoke': (name, id) => {
+      if (typeof id !== 'string' || !ID.test(id)) bad('trigger id');
+      return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` };
+    },
   };
   function triggerOptions(value = {}) {
     checkInput(value, TRIGGER, 'trigger');
     return { rate_per_minute: value.rate ?? 10, ...(value.verify ? { verify: { [value.verify]: true } } : {}) };
   }
   const permission = operation => operation === 'cronly.run' || operation.startsWith('cronly.once.') ? 'run' : 'change';
-  const arity = operation => operation.endsWith('.save') || ['cronly.run', 'cronly.triggers.create', 'cronly.triggers.revoke', 'cronly.once.schedule', 'cronly.once.cancel'].includes(operation) ? 2 : 1;
+  const arity = operation =>
+    operation.endsWith('.save')
+      || ['cronly.run', 'cronly.triggers.create', 'cronly.triggers.revoke', 'cronly.once.schedule', 'cronly.once.cancel'].includes(operation) ? 2 : 1;
   function prepare(operation, args) {
     if (!Object.hasOwn(requests, operation)) throw new ServiceError('invalid', 'Unknown cronly operation.', { service: SERVICE });
-    can(permission(operation)); return requests[operation](...args);
+    can(permission(operation));
+    return requests[operation](...args);
   }
   const paidCall = operation => paid.gated(async (...all) => {
     const args = all.slice(0, arity(operation)), options = all[arity(operation)] ?? {};
@@ -199,37 +186,57 @@ export function createCronly({ transport, paid, config }) {
   return Object.freeze({
     names, editable,
     operations: Object.freeze(Object.keys(requests)),
-    async quote(operation, ...args) { if (Object.hasOwn(defaults, operation) && args.length < 2) args = [args[0], defaults[operation]]; return quote(operation, args, prepare(operation, args)); },
+    async quote(operation, ...args) {
+      if (Object.hasOwn(defaults, operation) && args.length < 2) args = [args[0], defaults[operation]];
+      return quote(operation, args, prepare(operation, args));
+    },
     jobs: Object.freeze({
       async list({ signal } = {}) {
         can('read');
         const items = [];
         for (const namespace of names.namespaces) {
           const json = await call({ path: '/api/jobs', query: names.whole ? {} : { prefix: namespace + '--' }, signal });
-          if (!Array.isArray(json.items) || json.items.length > 1000) throw new ServiceError('invalid_response', 'cronly sent an invalid job list.', { service: SERVICE });
-          for (const entry of json.items) { const view = isPlainObject(entry) && jobView(entry.name, entry.value, entry.runtime); if (view) items.push(view); }
+          if (!Array.isArray(json.items) || json.items.length > 1000)
+            throw new ServiceError('invalid_response', 'cronly sent an invalid job list.', { service: SERVICE });
+          for (const entry of json.items) {
+            const view = isPlainObject(entry) && jobView(entry.name, entry.value, entry.runtime);
+            if (view) items.push(view);
+          }
         }
         return items;
       },
-      async get(name, { signal } = {}) { can('read'); const json = await call({ path: `/api/jobs/${job(name)}`, signal }); return jobView(json.name, json.value, json.runtime); },
+      async get(name, { signal } = {}) {
+        can('read');
+        const json = await call({ path: `/api/jobs/${job(name)}`, signal });
+        return jobView(json.name, json.value, json.runtime);
+      },
       save: paidCall('cronly.jobs.save'), pause: paidCall('cronly.jobs.pause'), resume: paidCall('cronly.jobs.resume'), remove: paidCall('cronly.jobs.remove'),
     }),
     actions: Object.freeze({
       save: paidCall('cronly.actions.save'),
       /** The saved HTTP action, for the editor. Other action types are shown by type only. */
       async get(name, { signal } = {}) {
-        can('read'); const json = await call({ path: `/api/actions/${job(name)}`, signal });
+        can('read');
+        const json = await call({ path: `/api/actions/${job(name)}`, signal });
         const parsed = names.parse(json.name), value = json.value;
         if (!parsed || !isPlainObject(value)) throw new ServiceError('invalid_response', 'cronly sent an invalid action.', { service: SERVICE });
         const type = STATUS_TEXT.test(value.type ?? 'http') ? value.type ?? 'http' : 'unknown';
         if (type !== 'http') return Object.freeze({ name: parsed.name, type });
-        return Object.freeze({ name: parsed.name, type, method: clipText(value.method, 8) ?? 'GET', url: clipText(value.url, 8192) ?? '', body: clipText(value.body, LIMITS.body) ?? '', timeoutSeconds: isInteger(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10 });
+        return Object.freeze({
+          name: parsed.name, type, method: clipText(value.method, 8) ?? 'GET', url: clipText(value.url, 8192) ?? '',
+          body: clipText(value.body, LIMITS.body) ?? '',
+          timeoutSeconds: isInteger(value.timeout_seconds, 1, 30) ? value.timeout_seconds : 10,
+        });
       },
     }),
     run: paid.gated(async (name, value = {}, options = {}) => {
       const args = [name, value];
       const json = await change('cronly.run', args, options, prepare('cronly.run', args));
-      if (json.duplicate === true && !json.run) return Object.freeze({ id: typeof json.id === 'string' && RUN_ID.test(json.id) ? json.id : null, job: names.qualify(name).name, status: 'queued', duplicate: true });
+      if (json.duplicate === true && !json.run)
+        return Object.freeze({
+          id: typeof json.id === 'string' && RUN_ID.test(json.id) ? json.id : null, job: names.qualify(name).name, status: 'queued',
+          duplicate: true,
+        });
       return runView(json.run);
     }),
     runs: Object.freeze({
@@ -238,18 +245,23 @@ export function createCronly({ transport, paid, config }) {
         can('read');
         if (status !== undefined && !RUN_STATUSES.includes(status)) bad('run status');
         if (cursor !== undefined && (name === undefined || typeof cursor !== 'string' || !CURSOR.test(cursor))) bad('cursor');
-        const pages = name !== undefined ? [{ job: names.qualify(name).full, cursor }] : names.whole ? [{}] : names.namespaces.map(ns => ({ prefix: ns + '--' }));
-        const items = []; let nextCursor = null;
+        const pages = name !== undefined
+          ? [{ job: names.qualify(name).full, cursor }]
+          : names.whole ? [{}] : names.namespaces.map(ns => ({ prefix: ns + '--' }));
+        const items = [];
+        let nextCursor = null;
         for (const query of pages) {
           const json = await call({ path: '/api/runs', query: { ...query, status }, signal });
-          if (!Array.isArray(json.items) || json.items.length > 1000) throw new ServiceError('invalid_response', 'cronly sent an invalid run list.', { service: SERVICE });
+          if (!Array.isArray(json.items) || json.items.length > 1000)
+            throw new ServiceError('invalid_response', 'cronly sent an invalid run list.', { service: SERVICE });
           items.push(...json.items.map(runView).filter(Boolean));
           if (typeof json.next_cursor === 'string' && CURSOR.test(json.next_cursor)) nextCursor = json.next_cursor;
         }
         return { items, nextCursor, summary: name === undefined };
       },
       async get(id, { signal } = {}) {
-        can('read'); if (typeof id !== 'string' || !RUN_ID.test(id)) bad('run id');
+        can('read');
+        if (typeof id !== 'string' || !RUN_ID.test(id)) bad('run id');
         const json = await call({ path: `/api/runs/${encodeURIComponent(id)}`, signal });
         const view = resultView(json.result);
         if (!view) throw new ServiceError('namespace', "That run belongs to a job outside this app's namespaces.", { service: SERVICE });
@@ -262,15 +274,21 @@ export function createCronly({ transport, paid, config }) {
      */
     triggers: Object.freeze({
       async list(name, { signal } = {}) {
-        can('read'); const json = await call({ path: `/api/jobs/${job(name)}/triggers`, signal });
-        if (!Array.isArray(json.items) || json.items.length > 100) throw new ServiceError('invalid_response', 'cronly sent an invalid trigger list.', { service: SERVICE });
+        can('read');
+        const json = await call({ path: `/api/jobs/${job(name)}/triggers`, signal });
+        if (!Array.isArray(json.items) || json.items.length > 100)
+          throw new ServiceError('invalid_response', 'cronly sent an invalid trigger list.', { service: SERVICE });
         return json.items.map(triggerView).filter(Boolean);
       },
       create: paid.gated(async (name, value = {}, options = {}) => {
         const args = [name, value];
         const json = await change('cronly.triggers.create', args, options, prepare('cronly.triggers.create', args));
         const view = triggerView({ id: json.id, rate_per_minute: triggerOptions(value).rate_per_minute });
-        let url = null; try { const parsed = new URL(json.url); if (parsed.origin === (config.origin ?? SERVICES.cronly.origin) && parsed.pathname.startsWith('/hook/')) url = parsed.href; } catch {}
+        let url = null;
+        try {
+          const parsed = new URL(json.url);
+          if (parsed.origin === (config.origin ?? SERVICES.cronly.origin) && parsed.pathname.startsWith('/hook/')) url = parsed.href;
+        } catch {}
         const secret = clipText(json.github_secret ?? json.subetha_secret, 256);
         return Object.freeze({ id: view?.id ?? null, rate: view?.rate ?? null, verify: value.verify ?? null, url, ...(secret ? { secret } : {}) });
       }),
@@ -286,7 +304,9 @@ export function createCronly({ transport, paid, config }) {
         const args = [name, value], request = prepare('cronly.once.schedule', args);
         const reviewed = reviews.get(reviewKey(name, request.body));
         if (!reviewed) throw new ServiceError('quote_required', 'Get a quote for this one-time run first.', { service: SERVICE });
-        const json = await change('cronly.once.schedule', args, options, { ...request, body: { ...request.body, definition_hash: reviewed.hash, execution_limit_microdollars: reviewed.limit } });
+        const json = await change('cronly.once.schedule', args, options, {
+          ...request, body: { ...request.body, definition_hash: reviewed.hash, execution_limit_microdollars: reviewed.limit },
+        });
         const view = onceView(json.once);
         if (!view) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run.', { service: SERVICE });
         return view;
@@ -297,12 +317,15 @@ export function createCronly({ transport, paid, config }) {
         return onceView(json.once) ?? Object.freeze({ id, state: 'cancelled' });
       }),
       async list(name, { signal } = {}) {
-        can('read'); const json = await call({ path: `/api/jobs/${job(name)}/once`, signal });
-        if (!Array.isArray(json.items) || json.items.length > 1000) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run list.', { service: SERVICE });
+        can('read');
+        const json = await call({ path: `/api/jobs/${job(name)}/once`, signal });
+        if (!Array.isArray(json.items) || json.items.length > 1000)
+          throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run list.', { service: SERVICE });
         return json.items.map(onceView).filter(Boolean);
       },
       async get(name, id, { signal } = {}) {
-        can('read'); const json = await call({ path: `/api/jobs/${job(name)}/once/${onceId(id)}`, signal });
+        can('read');
+        const json = await call({ path: `/api/jobs/${job(name)}/once/${onceId(id)}`, signal });
         const view = onceView(json.once);
         if (!view) throw new ServiceError('invalid_response', 'cronly sent an invalid one-time run.', { service: SERVICE });
         return view;
@@ -311,7 +334,10 @@ export function createCronly({ transport, paid, config }) {
     async explainCron(cron, { timezone, signal } = {}) {
       if (!isCron(cron)) bad('cron expression');
       const json = await call({ method: 'POST', path: '/api/cron/explain', body: { cron, ...(timezone ? { timezone } : {}) }, signal });
-      return Object.freeze({ explanation: clipText(json.explanation, 1024) ?? '', nextFires: Array.isArray(json.next_fires) ? json.next_fires.slice(0, 10).map(v => clipText(String(v), 64)) : [] });
+      return Object.freeze({
+        explanation: clipText(json.explanation, 1024) ?? '',
+        nextFires: Array.isArray(json.next_fires) ? json.next_fires.slice(0, 10).map(v => clipText(String(v), 64)) : [],
+      });
     },
   });
 }

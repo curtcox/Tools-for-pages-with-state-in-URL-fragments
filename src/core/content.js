@@ -10,25 +10,38 @@ const OPTIONS = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 
  * mismatched copy falls back to `url`, by default `<contentBase><cid>` (contentBase defaults to
  * https://256t.us/; pass the app's `config.hashbin.contentBase`).
  */
-export async function loadContent(cid, { maxBytes, fetchSource = globalThis.fetch, contentBase = 'https://256t.us/', url = `${contentBase}${cid}`, signal, headers, selfHosted } = {}) {
+export async function loadContent(cid,
+  { maxBytes, fetchSource = globalThis.fetch, contentBase = 'https://256t.us/', url = `${contentBase}${cid}`, signal, headers, selfHosted } = {}) {
   if (!isCID(cid)) throw new Error('Invalid CID.');
   const length = cidLength(cid);
   if (!Number.isSafeInteger(maxBytes) || length > maxBytes) throw new Error('Saved source exceeds the byte limit.');
-  if (length <= 64) { const content = decode64(cid.slice(8), 64); await verify(cid, content); return content; }
+  if (length <= 64) {
+    const content = decode64(cid.slice(8), 64);
+    await verify(cid, content);
+    return content;
+  }
   const local = selfHostedSource(selfHosted, { fetchSource });
   if (local && await local.has(cid)) {
     try {
       const response = await fetchSource(local.url(cid), { signal, ...OPTIONS, credentials: 'same-origin' });
-      if (response.ok) { const content = await readResponse(response, length); await verify(cid, content); return content; }
+      if (response.ok) {
+        const content = await readResponse(response, length);
+        await verify(cid, content);
+        return content;
+      }
     } catch (error) {
       if (signal?.aborted) throw error;
       // Fall back to the content host.
     }
   }
   const response = await fetchSource(url, { signal, headers, ...OPTIONS });
-  if (!response.ok) throw new Error(response.status === 404 ? 'Saved source was not found. It may have expired or been deleted.' : `HashBin load failed (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new Error(response.status === 404
+      ? 'Saved source was not found. It may have expired or been deleted.'
+      : `HashBin load failed (HTTP ${response.status}).`);
   const content = await readResponse(response, length);
-  await verify(cid, content); return content;
+  await verify(cid, content);
+  return content;
 }
 
 /**

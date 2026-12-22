@@ -1,14 +1,12 @@
-import { createDialog, element, download } from '../ui/dialog.js';
+import { createDialog, element } from '../ui/dialog.js';
 import { bounded, formatBytes, MAX_BYTES } from '../core/bytes.js';
 import { cid as parseCid, computeCID, isCID } from '../core/cid.js';
 import { loadContent } from '../core/content.js';
-import { createDocuments } from '../core/envelope.js';
 import { QrScanner } from '../qr/scan.js';
 import { createQrSequenceReceiver } from '../qr/sequence.js';
-import { parseReportBundle, decodeBase64Bytes } from './schema.js';
-import { report256tUrl, reportViewerUrl, reportFileName, buildReportZip, githubIssueUrl, copyReportMarkdown } from './export.js';
+import { parseReportBundle } from './schema.js';
+import { createReportView } from './report-view.js';
 import { acceptImages } from '../ui/images.js';
-
 
 /**
  * Built-in Report Viewer & QR Sequence Receiver.
@@ -33,7 +31,7 @@ export function createReportViewer({
   const contentBase = () => (ctx()?.config ?? config)?.hashbin?.contentBase;
   const qrScanner = scanner ?? new QrScanner({ document: doc, navigator: nav });
   const receiver = createQrSequenceReceiver({ maxBytes });
-  let cameraController = null, revision = 0, currentReport = null, currentPayload = null, currentCid = null, publishing = false;
+  let cameraController = null, revision = 0, currentReport = null, currentPayload = null, currentCid = null;
 
   const stopCamera = () => {
     cameraController?.abort();
@@ -45,34 +43,54 @@ export function createReportViewer({
   const ui = createDialog('Inspect / receive report', {
     id: 'feedback-viewer-dialog',
     document: doc,
-    onClose: () => { stopCamera(); revision++; },
+    onClose: () => {
+      stopCamera();
+      revision++;
+    },
   });
 
-  const intro = element('p', 'Load a report from a 256t link/CID, pasted JSON, local file, or visible QR code sequence. Reports are verified before display and never execute code.', { className: 'fk-entry-meta' }, doc);
+  const intro = element('p',
+    'Load a report from a 256t link/CID, pasted JSON, local file, or visible QR code sequence. Reports are verified before display and never '
+    + 'execute code.', { className: 'fk-entry-meta' }, doc);
 
   // Source controls
   const sourceBox = element('div', null, { className: 'fk-feedback-section' }, doc);
   const cidRow = element('div', null, { className: 'fk-feedback-row' }, doc);
-  const cidInput = element('input', null, { type: 'text', id: 'feedback-viewer-cid', placeholder: `256t CID or ${contentBase() ?? 'https://256t.us/'}… link`, 'aria-label': 'Report 256t CID or link' }, doc);
+  const cidInput = element('input', null,
+    {
+      type: 'text', id: 'feedback-viewer-cid', placeholder: `256t CID or ${contentBase() ?? 'https://256t.us/'}… link`,
+      'aria-label': 'Report 256t CID or link',
+    }, doc);
   const loadCidBtn = element('button', 'Load CID', { type: 'button', id: 'feedback-viewer-load-cid' }, doc);
   cidRow.append(cidInput, loadCidBtn);
 
   const fileRow = element('div', null, { className: 'fk-feedback-row' }, doc);
-  const jsonFile = element('input', null, { type: 'file', accept: '.json,application/json', id: 'feedback-viewer-file', 'aria-label': 'Open report JSON file' }, doc);
-  const jsonFileLabel = element('label', 'Open report file', {}, doc); jsonFileLabel.append(jsonFile);
+  const jsonFile = element('input', null,
+    { type: 'file', accept: '.json,application/json', id: 'feedback-viewer-file', 'aria-label': 'Open report JSON file' }, doc);
+  const jsonFileLabel = element('label', 'Open report file', {}, doc);
+  jsonFileLabel.append(jsonFile);
   const qrCamBtn = element('button', 'Scan QR sequence', { type: 'button', id: 'feedback-viewer-qr-scan' }, doc);
-  const stopCamBtn = element('button', 'Stop camera', { type: 'button' }, doc); stopCamBtn.hidden = true;
-  const qrImages = element('input', null, { type: 'file', accept: 'image/*', multiple: true, id: 'feedback-viewer-qr-images', 'aria-label': 'Open QR sequence images' }, doc);
-  const qrImagesLabel = element('label', 'Open QR image(s)', {}, doc); qrImagesLabel.append(qrImages);
-  const resetQrBtn = element('button', 'Reset QR scan', { type: 'button' }, doc); resetQrBtn.hidden = true;
+  const stopCamBtn = element('button', 'Stop camera', { type: 'button' }, doc);
+  stopCamBtn.hidden = true;
+  const qrImages = element('input', null,
+    { type: 'file', accept: 'image/*', multiple: true, id: 'feedback-viewer-qr-images', 'aria-label': 'Open QR sequence images' }, doc);
+  const qrImagesLabel = element('label', 'Open QR image(s)', {}, doc);
+  qrImagesLabel.append(qrImages);
+  const resetQrBtn = element('button', 'Reset QR scan', { type: 'button' }, doc);
+  resetQrBtn.hidden = true;
   fileRow.append(jsonFileLabel, qrCamBtn, stopCamBtn, qrImagesLabel, resetQrBtn);
 
   const pasteDetails = element('details', null, {}, doc);
-  const pasteArea = element('textarea', null, { id: 'feedback-viewer-paste', rows: '4', placeholder: 'Paste report JSON or a QR sequence frame (FKQR1:…)', 'aria-label': 'Paste report JSON or QR frame' }, doc);
+  const pasteArea = element('textarea', null,
+    {
+      id: 'feedback-viewer-paste', rows: '4', placeholder: 'Paste report JSON or a QR sequence frame (FKQR1:…)',
+      'aria-label': 'Paste report JSON or QR frame',
+    }, doc);
   const pasteBtn = element('button', 'Load pasted text', { type: 'button', id: 'feedback-viewer-load-paste' }, doc);
   pasteDetails.append(element('summary', 'Paste report JSON or QR frame', {}, doc), pasteArea, pasteBtn);
 
-  const video = element('video', null, { 'aria-label': 'QR sequence camera preview' }, doc); video.hidden = true;
+  const video = element('video', null, { 'aria-label': 'QR sequence camera preview' }, doc);
+  video.hidden = true;
   const status = element('p', '', { role: 'status', id: 'feedback-viewer-status' }, doc);
   const qrProgress = element('p', '', { className: 'fk-entry-meta', id: 'feedback-viewer-qr-progress' }, doc);
   sourceBox.append(cidRow, fileRow, pasteDetails, video, qrProgress, status);
@@ -81,7 +99,17 @@ export function createReportViewer({
   const output = element('div', null, { className: 'fk-feedback-viewer-output', id: 'feedback-viewer-output' }, doc);
   ui.body.append(intro, sourceBox, output);
 
-  function setStatus(msg) { status.textContent = msg; }
+  function setStatus(msg) {
+    status.textContent = msg;
+  }
+  /** What the app has now; anything its live context leaves out is as given at creation. */
+  function current() {
+    const given = { config, type, store, getSnapshot, onOpenDocument };
+    return { ...given, ...Object.fromEntries(Object.entries(ctx()).filter(([key, value]) => key in given && value !== null && value !== undefined)) };
+  }
+  const renderReport = createReportView({
+    output, context: current, contentBase, maxBytes, setStatus, close: () => ui.dialog.close(), document: doc, navigator: nav,
+  });
 
   async function displayPayload(payloadInput, { expectedCid = null } = {}) {
     const rawText = typeof payloadInput === 'string' ? payloadInput : new TextDecoder('utf-8', { fatal: true }).decode(bounded(payloadInput, maxBytes));
@@ -127,7 +155,10 @@ export function createReportViewer({
 
   async function loadByCid(input) {
     const value = parseCid(input, config.allowedHosts ?? ['hashbin.org', '256t.us']) ?? (isCID(String(input).trim()) ? String(input).trim() : null);
-    if (!value) { setStatus(`Enter a valid 256t CID or ${contentBase() ?? 'https://256t.us/'}… link.`); return; }
+    if (!value) {
+      setStatus(`Enter a valid 256t CID or ${contentBase() ?? 'https://256t.us/'}… link.`);
+      return;
+    }
     const current = ++revision;
     setStatus('Loading and verifying report from 256t…');
     try {
@@ -139,174 +170,18 @@ export function createReportViewer({
     }
   }
 
-  function renderReport(report, cidValue, payloadText) {
-    output.replaceChildren();
-    const header = element('div', null, { className: 'fk-entry' }, doc);
-    const titleRow = element('div', null, { className: 'fk-entry-title' }, doc);
-    titleRow.append(
-      element('span', report.kind === 'feature' ? 'Feature request' : 'Bug report', { className: 'fk-badge' }, doc),
-      element('strong', report.title || 'Untitled report', {}, doc)
-    );
-    header.append(titleRow);
-    const metaParts = [
-      report.app?.name || report.app?.slug || null,
-      report.app?.appVersion ? `app ${report.app.appVersion}` : null,
-      report.app?.kitVersion ? `kit ${report.app.kitVersion}` : null,
-      report.createdAt,
-    ].filter(Boolean);
-    header.append(element('p', metaParts.join(' · '), { className: 'fk-entry-meta' }, doc));
-    const cidLine = element('p', '', { className: 'fk-entry-meta' }, doc);
-    cidLine.append(
-      doc.createTextNode('256t CID: '),
-      element('a', cidValue, { href: report256tUrl(cidValue, { contentBase: contentBase() }), target: '_blank', rel: 'noopener noreferrer' }, doc)
-    );
-    header.append(cidLine);
-
-    // Actions row
-    const live = ctx();
-    const liveType = live.type ?? type;
-    const liveStore = live.store ?? store;
-    const liveGetSnapshot = live.getSnapshot ?? getSnapshot;
-    const liveOnOpen = live.onOpenDocument ?? onOpenDocument;
-    const liveConfig = live.config ?? config;
-    const actions = element('div', null, { className: 'fk-entry-actions' }, doc);
-    if (liveOnOpen && liveType && report.document?.included && report.document.envelope) {
-      const openDocBtn = element('button', 'Open captured document in app', { type: 'button', id: 'feedback-viewer-open-doc' }, doc);
-      openDocBtn.onclick = async () => {
-        try {
-          const docs = createDocuments(liveType, maxBytes);
-          const parsed = docs.parse(report.document.envelope);
-          await liveOnOpen(parsed, report);
-          ui.dialog.close();
-        } catch (error) { setStatus(`Could not open captured document: ${error.message}`); }
-      };
-      actions.append(openDocBtn);
-    }
-    if (liveStore?.clientId) {
-      const pubBtn = element('button', 'Publish to HashBin (256t)', { type: 'button', id: 'feedback-viewer-publish' }, doc);
-      let armed = false;
-      pubBtn.onclick = () => {
-        if (publishing) return;
-        if (!armed) {
-          pubBtn.disabled = true;
-          setStatus('Preparing HashBin save…');
-          liveStore.init().then(() => {
-            armed = true;
-            pubBtn.textContent = 'Approve on HashBin';
-            pubBtn.disabled = false;
-            setStatus('Click "Approve on HashBin" to publish these verified bytes to 256t.');
-          }, error => { setStatus(error.message); pubBtn.disabled = false; });
-          return;
-        }
-        try {
-          const snap = liveGetSnapshot ? liveGetSnapshot() : null;
-          const pending = liveStore.publish(payloadText, snap, { kind: 'report', cid: cidValue, fileName: reportFileName(report, cidValue), contentType: 'application/json' });
-          publishing = true; pubBtn.disabled = true;
-          setStatus('Waiting for approval on HashBin…');
-          pending.then(result => {
-            if (result.redirected) return;
-            setStatus(`Published to 256t: ${report256tUrl(result.cid, { contentBase: contentBase() })}`);
-            pubBtn.textContent = 'Published';
-          }, error => { setStatus(error.message); pubBtn.disabled = false; })
-            .finally(() => { publishing = false; });
-        } catch (error) { setStatus(error.message); }
-      };
-      actions.append(pubBtn);
-    }
-    const copyMdBtn = element('button', 'Copy Markdown', { type: 'button' }, doc);
-    copyMdBtn.onclick = () => copyReportMarkdown(report, { cid: cidValue, contentBase: contentBase(), clipboard: nav?.clipboard })
-      .then(() => setStatus('Markdown summary copied.'), error => setStatus(error.message));
-    const dlBtn = element('button', 'Download JSON', { type: 'button' }, doc);
-    dlBtn.onclick = () => download(new Blob([payloadText], { type: 'application/json' }), reportFileName(report, cidValue));
-    const dlZipBtn = element('button', 'Download ZIP', { type: 'button', id: 'feedback-viewer-download-zip' }, doc);
-    dlZipBtn.onclick = () => {
-      try {
-        const zip = buildReportZip(report, { cid: cidValue, contentBase: contentBase(), payload: payloadText, maxBytes });
-        download(new Blob([zip.bytes], { type: 'application/zip' }), zip.fileName);
-        setStatus(`Downloaded ${zip.fileName}.`);
-      } catch (error) { setStatus(error.message); }
-    };
-    actions.append(copyMdBtn, dlBtn, dlZipBtn);
-    const baseHref = doc?.defaultView?.location?.href || liveConfig?.canonicalOrigin || '';
-    if (baseHref) {
-      try {
-        const viewerHref = reportViewerUrl(cidValue, { baseUrl: baseHref });
-        const copyViewerBtn = element('button', 'Copy viewer link', { type: 'button' }, doc);
-        copyViewerBtn.onclick = () => nav?.clipboard?.writeText(viewerHref).then(() => setStatus('Viewer link copied.'), error => setStatus(error.message));
-        actions.append(copyViewerBtn);
-      } catch { /* ignore non-http base */ }
-    }
-    const repo = report.app?.repo || liveConfig?.repo;
-    if (repo) {
-      try {
-        const gh = element('a', 'Open GitHub Issue ↗', { href: githubIssueUrl(report, { cid: cidValue, contentBase: contentBase(), repo }), target: '_blank', rel: 'noopener noreferrer' }, doc);
-        actions.append(gh);
-      } catch { /* ignore invalid repo */ }
-    }
-    header.append(actions);
-    output.append(header);
-
-    if (report.summary) {
-      const box = element('div', null, { className: 'fk-entry' }, doc);
-      box.append(element('strong', 'Summary', {}, doc), element('p', report.summary, {}, doc));
-      output.append(box);
-    }
-    if (report.notes) {
-      const box = element('div', null, { className: 'fk-entry' }, doc);
-      box.append(element('strong', 'Notes', {}, doc), element('pre', report.notes, {}, doc));
-      output.append(box);
-    }
-    if (report.details && Object.keys(report.details).length) {
-      const box = element('div', null, { className: 'fk-entry' }, doc);
-      box.append(element('strong', 'Details', {}, doc));
-      for (const [k, v] of Object.entries(report.details)) {
-        box.append(element('p', `${k}: ${v}`, { className: 'fk-entry-meta' }, doc));
-      }
-      output.append(box);
-    }
-    if (report.qa?.length) {
-      const box = element('div', null, { className: 'fk-entry' }, doc);
-      box.append(element('strong', 'Clarifying Q&A', {}, doc));
-      for (const pair of report.qa) {
-        box.append(element('p', `Q: ${pair.question}`, {}, doc), element('p', `A: ${pair.answer}`, { className: 'fk-entry-meta' }, doc));
-      }
-      output.append(box);
-    }
-    if (report.screenshots?.length) {
-      const box = element('div', null, { className: 'fk-entry' }, doc);
-      box.append(element('strong', `Screenshots (${report.screenshots.length})`, {}, doc));
-      const grid = element('div', null, { className: 'fk-screenshot-list' }, doc);
-      for (const shot of report.screenshots) {
-        const card = element('figure', null, { className: 'fk-screenshot-card' }, doc);
-        const img = element('img', null, { src: `data:${shot.mime};base64,${shot.data}`, alt: shot.caption || shot.name }, doc);
-        const cap = element('figcaption', `${shot.name} (${formatBytes(shot.bytes)})${shot.caption ? ` — ${shot.caption}` : ''}`, { className: 'fk-entry-meta' }, doc);
-        const dlShot = element('button', 'Download image', { type: 'button' }, doc);
-        dlShot.onclick = () => download(new Blob([decodeBase64Bytes(shot.data)], { type: shot.mime }), shot.name);
-        card.append(img, cap, dlShot);
-        grid.append(card);
-      }
-      box.append(grid);
-      output.append(box);
-    }
-    if (report.logs?.length) {
-      const details = element('details', null, {}, doc);
-      const logLines = report.logs.map(l => `${l.at} [${l.level.toUpperCase()}]${l.source ? ` [${l.source}]` : ''} ${l.message}`).join('\n');
-      details.append(element('summary', `Console & error logs (${report.logs.length})`, {}, doc), element('pre', logLines, {}, doc));
-      output.append(details);
-    }
-    const envDetails = element('details', null, {}, doc);
-    envDetails.append(
-      element('summary', 'Version & environment', {}, doc),
-      element('pre', JSON.stringify({ app: report.app, environment: report.environment, ...(report.extra !== undefined ? { extra: report.extra } : {}) }, null, 2), {}, doc)
-    );
-    output.append(envDetails);
-  }
-
-  loadCidBtn.onclick = () => { void loadByCid(cidInput.value); };
-  cidInput.onkeydown = event => { if (event.key === 'Enter') void loadByCid(cidInput.value); };
+  loadCidBtn.onclick = () => {
+    void loadByCid(cidInput.value);
+  };
+  cidInput.onkeydown = event => {
+    if (event.key === 'Enter') void loadByCid(cidInput.value);
+  };
   pasteBtn.onclick = async () => {
     const text = pasteArea.value.trim();
-    if (!text) { setStatus('Paste report JSON or a QR sequence frame first.'); return; }
+    if (!text) {
+      setStatus('Paste report JSON or a QR sequence frame first.');
+      return;
+    }
     try {
       if (text.startsWith('FKQR1:')) await handleQrFrameText(text);
       else await displayPayload(text);
@@ -316,8 +191,9 @@ export function createReportViewer({
     const file = jsonFile.files?.[0];
     jsonFile.value = '';
     if (!file) return;
-    try { await displayPayload(new Uint8Array(await file.arrayBuffer())); }
-    catch (error) { setStatus(error.message); }
+    try {
+      await displayPayload(new Uint8Array(await file.arrayBuffer()));
+    } catch (error) { setStatus(error.message); }
   };
   async function scanImageFiles(files) {
     const current = ++revision;
@@ -325,7 +201,10 @@ export function createReportViewer({
       if (current !== revision) return;
       try {
         const value = await qrScanner.fromImage(file);
-        if (!value) { setStatus(`No QR code found in ${file.name || 'image'}.`); continue; }
+        if (!value) {
+          setStatus(`No QR code found in ${file.name || 'image'}.`);
+          continue;
+        }
         const done = await handleQrFrameText(value);
         if (done) return;
       } catch (error) { setStatus(error.message); }
@@ -360,12 +239,20 @@ export function createReportViewer({
         onError: error => { if (current === revision) setStatus(error.message); },
       });
     } catch (error) {
-      if (current === revision) { stopCamera(); setStatus(`Camera could not start: ${error.message}`); }
+      if (current === revision) {
+        stopCamera();
+        setStatus(`Camera could not start: ${error.message}`);
+      }
     }
   };
-  stopCamBtn.onclick = () => { stopCamera(); setStatus('Camera stopped.'); };
+  stopCamBtn.onclick = () => {
+    stopCamera();
+    setStatus('Camera stopped.');
+  };
 
-  acceptImages(ui.dialog, images => { void scanImageFiles(images); }, file => {
+  acceptImages(ui.dialog, images => {
+    void scanImageFiles(images);
+  }, file => {
     file.arrayBuffer().then(buffer => displayPayload(new Uint8Array(buffer))).catch(error => setStatus(error.message));
   });
 
@@ -376,9 +263,17 @@ export function createReportViewer({
     addQrFrame: handleQrFrameText,
     getReport: () => currentReport ? { report: currentReport, cid: currentCid, payload: currentPayload } : null,
     open(initialCid = '') {
-      if (initialCid) { cidInput.value = initialCid; void loadByCid(initialCid); }
+      if (initialCid) {
+        cidInput.value = initialCid;
+        void loadByCid(initialCid);
+      }
       ui.open();
     },
-    destroy() { stopCamera(); revision++; receiver.reset(); ui.destroy(); },
+    destroy() {
+      stopCamera();
+      revision++;
+      receiver.reset();
+      ui.destroy();
+    },
   });
 }

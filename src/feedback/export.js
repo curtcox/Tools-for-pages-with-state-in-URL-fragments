@@ -18,7 +18,9 @@ export function reportViewerUrl(cid, { baseUrl = globalThis.location?.href ?? ''
   if (!isCID(cid)) throw new ReportError('invalid', 'Invalid 256t CID.');
   if (typeof baseUrl !== 'string' || !baseUrl.trim()) throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
   let url;
-  try { url = new URL(baseUrl); } catch { throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.'); }
+  try {
+    url = new URL(baseUrl);
+  } catch { throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
   }
@@ -162,7 +164,10 @@ export function formatReportHtml(report, { cid = null, contentBase, viewerUrl = 
     parts.push(`<li><strong>Inspect in App:</strong> <a href="${escapeHtml(viewerUrl)}">${escapeHtml(viewerUrl)}</a></li>`);
   }
   if (report.app?.name || report.app?.slug) {
-    const appParts = [report.app.name || report.app.slug, report.app.appVersion ? `app ${report.app.appVersion}` : '', report.app.kitVersion ? `fragment-kit ${report.app.kitVersion}` : ''].filter(Boolean);
+    const appParts = [
+      report.app.name || report.app.slug, report.app.appVersion ? `app ${report.app.appVersion}` : '',
+      report.app.kitVersion ? `fragment-kit ${report.app.kitVersion}` : '',
+    ].filter(Boolean);
     parts.push(`<li><strong>App:</strong> ${escapeHtml(appParts.join(' · '))}</li>`);
   }
   parts.push(`<li><strong>Created:</strong> ${escapeHtml(report.createdAt)}</li>`);
@@ -235,7 +240,9 @@ export async function submitReportWebhook(urlInput, {
   signal,
 } = {}) {
   let url;
-  try { url = new URL(urlInput); } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
+  try {
+    url = new URL(urlInput);
+  } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
   if (url.username || url.password || url.hash || !isSecureURL(url)) {
     throw new ReportError('invalid', 'Report endpoint must be HTTPS (or HTTP loopback for development) with no credentials or fragment.');
   }

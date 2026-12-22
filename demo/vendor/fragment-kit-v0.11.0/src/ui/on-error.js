@@ -24,7 +24,8 @@ export function describeError(error, { doing = '' } = {}) {
   for (const key of ['name', 'code', 'service', 'status', 'requestId']) {
     if (['string', 'number'].includes(typeof error?.[key]) && error[key] !== '' && error[key] !== 'Error') lines.push(`${key}: ${error[key]}`);
   }
-  for (let cause = error?.cause, depth = 0; cause && depth < 3; cause = cause.cause, depth++) lines.push(`Caused by: ${cause.name ?? 'Error'}: ${cause.message ?? cause}`);
+  for (let cause = error?.cause, depth = 0; cause && depth < 3; cause = cause.cause, depth++)
+    lines.push(`Caused by: ${cause.name ?? 'Error'}: ${cause.message ?? cause}`);
   if (typeof error?.stack === 'string') lines.push('', error.stack.split('\n').slice(0, 12).join('\n'));
   return { title: `${doing ? `${doing}: ` : ''}${message}`.slice(0, 160), text: lines.join('\n') };
 }
@@ -34,7 +35,10 @@ export function reportButton(error, { doing = '', document = globalThis.document
   if (!isReportable(error) || typeof activeFeedbackPanel(document)?.reportError !== 'function') return null;
   const at = new Date().toISOString();
   const button = element('button', 'Report this problem', { type: 'button', className: 'fk-report-error' }, document);
-  button.onclick = () => { activeFeedbackPanel(document)?.reportError?.(error, { doing, at }); onOpen(); };
+  button.onclick = () => {
+    activeFeedbackPanel(document)?.reportError?.(error, { doing, at });
+    onOpen();
+  };
   return button;
 }
 
@@ -64,7 +68,8 @@ export function watchUncaught(document = globalThis.document) {
     if (!message || IGNORED_UNCAUGHT.test(message) || offered.has(message) || offered.size >= 20) return;
     const button = reportButton(error, { doing: 'Unexpected error', document, onOpen: () => notice?.remove() });
     if (!button) return;
-    offered.add(message); notice?.remove();
+    offered.add(message);
+    notice?.remove();
     const dismiss = element('button', 'Dismiss', { type: 'button' }, document);
     dismiss.onclick = () => notice.remove();
     notice = element('div', null, { className: 'fk-error-notice', role: 'alert' }, document);
@@ -72,9 +77,15 @@ export function watchUncaught(document = globalThis.document) {
     document.body.append(notice);
   };
   // A failed image or script also fires 'error'; only script errors carry a message.
-  const onError = event => { if (event.error || event.message) offer(event.error ?? new Error(event.message)); };
+  const onError = event => {
+    if (event.error || event.message) offer(event.error ?? new Error(event.message));
+  };
   const onRejection = event => offer(event.reason instanceof Error ? event.reason : new Error(String(event.reason ?? 'Unhandled promise rejection')));
   view.addEventListener('error', onError);
   view.addEventListener('unhandledrejection', onRejection);
-  return () => { view.removeEventListener('error', onError); view.removeEventListener('unhandledrejection', onRejection); notice?.remove(); };
+  return () => {
+    view.removeEventListener('error', onError);
+    view.removeEventListener('unhandledrejection', onRejection);
+    notice?.remove();
+  };
 }

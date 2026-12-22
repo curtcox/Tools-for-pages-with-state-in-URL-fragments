@@ -17,17 +17,27 @@ export function createBalances({ transport, paid, allowed, now = () => Date.now(
     observe(service, balance) { if (Number.isFinite(balance)) known.set(service, Object.freeze({ balance, at: now() })); },
     lastKnown() { return Object.freeze(Object.fromEntries(known)); },
     async read(service, { signal } = {}) {
-      if (!Object.hasOwn(SUMMARY_PATHS, service) || !allowed.includes(service)) throw new ServiceError('forbidden_action', `This app did not ask to read the ${service} account balance.`, { service });
+      if (!Object.hasOwn(SUMMARY_PATHS, service) || !allowed.includes(service))
+        throw new ServiceError('forbidden_action', `This app did not ask to read the ${service} account balance.`, { service });
       let result;
-      try { result = await transport.send({ service, path: SUMMARY_PATHS[service], signal }); }
-      catch (error) { if (error instanceof ServiceError && error.cost) paid.record(error.cost); throw error; }
+      try {
+        result = await transport.send({ service, path: SUMMARY_PATHS[service], signal });
+      } catch (error) {
+        if (error instanceof ServiceError && error.cost) paid.record(error.cost);
+        throw error;
+      }
       const json = result.json;
       paid.record(costOf(result.headers, json));
-      if (!isPlainObject(json) || usd(json.balance_microdollars) === null) throw new ServiceError('invalid_response', `${service} sent an invalid account summary.`, { service });
+      if (!isPlainObject(json) || usd(json.balance_microdollars) === null)
+        throw new ServiceError('invalid_response', `${service} sent an invalid account summary.`, { service });
       const caps = isPlainObject(json.caps) ? json.caps : {};
-      const summary = Object.freeze({ service, balance: usd(json.balance_microdollars), held: usd(json.held_microdollars) ?? 0, spentToday: usd(json.spent_today_microdollars), spentMonth: usd(json.spent_month_microdollars),
-        caps: Object.freeze({ day: usd(caps.daily_microdollars), month: usd(caps.monthly_microdollars) }), status: STATUS.includes(json.status) ? json.status : 'unknown',
-        asOf: typeof json.as_of === 'string' && json.as_of.length <= 40 ? json.as_of : null });
+      const summary = Object.freeze({
+        service, balance: usd(json.balance_microdollars), held: usd(json.held_microdollars) ?? 0,
+        spentToday: usd(json.spent_today_microdollars), spentMonth: usd(json.spent_month_microdollars),
+        caps: Object.freeze({ day: usd(caps.daily_microdollars), month: usd(caps.monthly_microdollars) }),
+        status: STATUS.includes(json.status) ? json.status : 'unknown',
+        asOf: typeof json.as_of === 'string' && json.as_of.length <= 40 ? json.as_of : null,
+      });
       known.set(service, Object.freeze({ balance: summary.balance, at: now() }));
       return summary;
     },

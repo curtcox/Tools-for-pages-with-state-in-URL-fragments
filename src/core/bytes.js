@@ -32,7 +32,10 @@ export function decode64(value, maxBytes = MAX_BYTES) {
 /** Read streams incrementally; a dishonest Content-Length cannot force an unbounded allocation. */
 export async function readResponse(response, maxBytes = MAX_BYTES) {
   const declared = Number(response.headers?.get('content-length'));
-  if (declared > maxBytes) { await response.body?.cancel(); throw new Error('Saved source exceeds the byte limit.'); }
+  if (declared > maxBytes) {
+    await response.body?.cancel();
+    throw new Error('Saved source exceeds the byte limit.');
+  }
   if (!response.body?.getReader) return bounded(new Uint8Array(await response.arrayBuffer()), maxBytes);
   const reader = response.body.getReader(), chunks = [];
   let length = 0;
@@ -41,12 +44,18 @@ export async function readResponse(response, maxBytes = MAX_BYTES) {
       const { value, done } = await reader.read();
       if (done) break;
       length += value.length;
-      if (length > maxBytes) { await reader.cancel(); throw new Error('Saved source exceeds the byte limit.'); }
+      if (length > maxBytes) {
+        await reader.cancel();
+        throw new Error('Saved source exceeds the byte limit.');
+      }
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
   const result = new Uint8Array(length);
   let offset = 0;
-  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
   return result;
 }
