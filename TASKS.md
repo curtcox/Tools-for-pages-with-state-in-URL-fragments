@@ -142,7 +142,7 @@ done, remove its deviation from AGENTS.md in the same commit.
 From a review on 2026-12-20 ([architecture_plan.md](todo/architecture_plan.md)): one definition per
 helper, constant and rule, and imports that follow the layering. Fix the shared definition, never a copy.
 
-- [ ] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests
+- [x] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests done:2026-12-21
   - [x] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests who:claude done:2026-12-21
     src/core/validate.js and connect/service.js; tests/validate.test.js; npm test 464 pass, check pass
   - [x] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate who:claude done:2026-12-21
@@ -159,9 +159,12 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
     budget in core, on-error in ui, shell opens feedback through runtime-context, subetha off cronly; npm test 464 pass, browsers 342 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
   - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21
     UPSTREAM_SDK_SRI table; an SDK file without an entry now fails; npm test 459 pass, check pass
-  - [/] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey who:claude
+  - [x] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey who:claude done:2026-12-21
+    Feedback, library, comparison, AI settings, jobs, messages, consent and named panels and the DBA frame are split; none is over a density limit. Unit 477 passed; Chromium, Firefox, WebKit, Pixel 7 and iPhone 14: 342 passed, 3 skipped.
   - [x] Add to AGENTS.md: fix the shared definition, never a local copy; create it first if none exists ^agents-dry-rule needs:docs,review who:claude done:2026-12-21
     Added with the wording Curt approved on 2026-12-21
+  All ten parts done; npm run check keeps imports, copies and density from getting worse.
+- [ ] Bring the 97 files still over a density limit under it, densest first: library.js, cronly.js, subetha.js, transport.js ^density-rest needs:js,tests
 
 ## Structural checks
 
