@@ -307,11 +307,6 @@
       "max-statements-per-line": 2,
       "max-len": 1
     },
-    "feedback/panel.js": {
-      "max-statements-per-line": 38,
-      "max-len": 23,
-      "max-lines": 1
-    },
     "feedback/qr-player.js": {
       "max-statements-per-line": 5
     },
