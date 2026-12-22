@@ -149,7 +149,7 @@
     "vendor/wllama-3.8.1/wllama.wasm": "551f13439366eff11e057b1b91fe46a7fdac29d56d67372d4c5f19a549dfe70c",
     "tools/ai-eval.mjs": "beba754f80fbba9773434c26310fdef9e2851a6de96f991b9383951a9f99ef55",
     "tools/ai-live.mjs": "6fd3fb2afc96a05f1331538129151eca18c5396c2d0d164025e5c8fd506450af",
-    "tools/check.mjs": "b20eaa580fb39e0437a29ec59d8a5bc89f08d95744da47425f43e50032efa77f",
+    "tools/check.mjs": "491968906ad0a25864c93e678a3f140b3b906ea193cab4d42a123657f7cbd1ab",
     "tools/harvest-corpus.mjs": "947515360da8bd67cb4d5fd957c4fd4be3412b89a204621e55f3f3ce1c96f44a",
     "tools/lib.mjs": "604e0761e97ea64c5c6e383aad3f513bf158a4dac436eaa994c3290fe34a2c02",
     "tools/model-manifest.mjs": "f2bb28cb02bc6a259e73e7bc6b707483211e4b2189b092057d96485eb3c18ea3",

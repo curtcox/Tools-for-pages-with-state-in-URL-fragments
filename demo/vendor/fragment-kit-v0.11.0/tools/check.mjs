@@ -2,7 +2,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
 import { args, inside, walk, readJSON } from './lib.mjs';
 import { fileURLToPath } from 'node:url';
 import { prepareJsQR } from './vendor-jsqr.mjs';
@@ -44,14 +46,12 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
     const version = /^hashbin-sdk-v(.+)\.mjs$/.exec(file)?.[1];
     if (version && !Object.hasOwn(UPSTREAM_SDK_SRI, version)) throw new Error(`HashBin SDK v${version} has no upstream SRI.`);
   }
+  const scripts = [];
   for (const directory of ['src', 'tools', 'testing', 'tests', 'demo']) {
     try {
       for (const file of await walk(root, directory)) {
         if (file.startsWith('demo/vendor/')) continue;
-        if (/\.(m?js|cjs)$/.test(file)) {
-          const result = spawnSync(process.execPath, ['--check', inside(root, file)], { encoding: 'utf8' });
-          if (result.status) throw new Error(result.stderr);
-        }
+        if (/\.(m?js|cjs)$/.test(file)) scripts.push(inside(root, file));
         if (file.startsWith('src/') && /\.(m?js|cjs)$/.test(file)) {
           const text = await fs.readFile(inside(root, file), 'utf8');
           if (/sk-(?:proj-|or-v1-|ant-api\d+-)[A-Za-z0-9_-]{20,}/.test(text)) throw new Error(`Possible embedded AI credential: ${file}`);
@@ -61,6 +61,7 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
+  await checkSyntax(scripts);
   if (appConfig) {
     const config = await readJSON(appConfig), appRoot = path.dirname(path.resolve(appConfig));
     if(withoutBrowserEngine&&config.ai?.routes?.includes('browser')&&Object.values(config.ai.deployments).some(d=>!['host','paste'].includes(d.connection)))throw new Error('Local browser routes require engine files. Disable the browser route or use only host deployments.');
@@ -95,6 +96,18 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
     }
   }
   console.log('Static checks and vendor integrity passed.');
+}
+/** `node --check` on every script, a few processes at a time. */
+async function checkSyntax(files) {
+  const queue = [...files], run = promisify(execFile);
+  const worker = async () => {
+    while (queue.length) {
+      const file = queue.shift();
+      try { await run(process.execPath, ['--check', file]); }
+      catch (error) { queue.length = 0; throw new Error(error.stderr || error.message); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, os.availableParallelism()) }, worker));
 }
 function pathToSDK(root, version = '0.4.0') { return new URL('file://' + path.join(root, `vendor/hashbin-sdk-v${version}.mjs`)).href; }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
