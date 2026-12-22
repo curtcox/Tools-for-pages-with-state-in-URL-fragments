@@ -3,8 +3,8 @@ import { computeCID, isCID } from '../core/cid.js';
 import { loadContent } from '../core/content.js';
 import { createDocuments } from '../core/envelope.js';
 import { LibraryError, indexedDBBackend } from './backends.js';
-import { LIBRARY_LIMITS, cleanName, cleanDescription, nameKey, publicEntry, suggestName } from './names.js';
-import { IMPORT_CHOICES, createTransfer } from './transfer.js';
+import { LIBRARY_LIMITS, cleanName, cleanDescription, nameKey, suggestName } from './names.js';
+import { IMPORT_CHOICES, createTransfer, publicEntry } from './transfer.js';
 import { SLUG } from '../core/validate.js';
 
 export { IMPORT_CHOICES, LibraryError };

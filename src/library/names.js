@@ -29,8 +29,3 @@ export function suggestName(doc, describe = value => value.src) {
   const line = summary.split('\n').map(text => text.normalize('NFC').replace(HIDDEN, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
   return [...line].slice(0, LIBRARY_LIMITS.generatedName).join('').trim() || 'Untitled';
 }
-/** An entry as apps see it, without its lookup key. */
-export const publicEntry = entry => {
-  const { nameKey: _, ...rest } = entry;
-  return rest;
-};

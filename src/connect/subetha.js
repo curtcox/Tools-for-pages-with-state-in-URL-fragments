@@ -66,6 +66,8 @@ const sleep = (ms, signal) => new Promise(resolve => {
     resolve();
   }, { once: true });
 });
+const isTag = tag => typeof tag === 'string' && tag.trim() !== '' && byteLength(tag) <= MESSAGE_LIMITS.tag && !tag.includes(',');
+const isTagList = (value, max) => Array.isArray(value) && value.length <= max && value.every(isTag);
 
 export function createSubetha({ transport, paid, config, storage, now = () => Date.now(), retryMs = MISSING_TOPIC_RETRY }) {
   const names = createNames({ service: SERVICE, namespaces: config.namespaces, separator: '_', full: ID });
@@ -147,9 +149,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
     if (typeof value.message !== 'string' || !value.message.trim() || byteLength(value.message) > MESSAGE_LIMITS.message) bad('message text');
     if (value.title !== undefined && (typeof value.title !== 'string' || byteLength(value.title) > MESSAGE_LIMITS.title)) bad('message title');
     if (value.priority !== undefined && !(Number.isInteger(value.priority) && value.priority >= 1 && value.priority <= 5)) bad('message priority');
-    if (value.tags !== undefined
-      && (!Array.isArray(value.tags) || value.tags.length > MESSAGE_LIMITS.tags
-        || value.tags.some(tag => typeof tag !== 'string' || !tag.trim() || byteLength(tag) > MESSAGE_LIMITS.tag || tag.includes(',')))) bad('message tags');
+    if (value.tags !== undefined && !isTagList(value.tags, MESSAGE_LIMITS.tags)) bad('message tags');
     return {
       ...(value.title ? { title: value.title } : {}), message: value.message,
       ...(value.priority !== undefined ? { priority: value.priority } : {}), ...(value.tags?.length ? { tags: [...value.tags] } : {}),
@@ -159,8 +159,7 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
   function filters({ tags, tagsAny, priority } = {}) {
     const list = (value, max, what) => {
       if (value === undefined) return undefined;
-      if (!Array.isArray(value) || !value.length || value.length > max
-        || value.some(tag => typeof tag !== 'string' || !tag.trim() || byteLength(tag) > MESSAGE_LIMITS.tag || tag.includes(','))) bad(what);
+      if (!isTagList(value, max) || !value.length) bad(what);
       return value.join(',');
     };
     if (priority !== undefined

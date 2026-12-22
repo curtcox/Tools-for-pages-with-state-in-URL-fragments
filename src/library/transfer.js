@@ -2,7 +2,13 @@ import { bytes } from '../core/bytes.js';
 import { cidLength, computeCID } from '../core/cid.js';
 import { LibraryError } from './backends.js';
 import { CATALOG_FORMAT, CATALOG_MODES, parseCatalog } from './catalog.js';
-import { LIBRARY_LIMITS, nameKey, publicEntry, suggestName } from './names.js';
+import { LIBRARY_LIMITS, nameKey, suggestName } from './names.js';
+
+/** An entry as apps see it, without its lookup key. */
+export const publicEntry = entry => {
+  const { nameKey: _, ...rest } = entry;
+  return rest;
+};
 
 export const IMPORT_CHOICES = Object.freeze({
   new: ['import', 'skip'], conflict: ['merge-local', 'merge-imported', 'copy', 'skip'],
