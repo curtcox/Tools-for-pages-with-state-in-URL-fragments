@@ -69,7 +69,7 @@ Slice B (later; refresh the plan before starting).
 - [ ] Direct routes: `connect/oauth.js`, cronly as an OAuth resource server, subetha public PKCE clients ^services-direct
   - [x] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt done:2026-12-16
     Owner 2026-12-16 (asked in session): DBA is the direct sign-in route for both cronly and subetha, not Clerk. Work: ^slice-b-plan
-  - [ ] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs
+  - [/] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude
 
 Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in 0.7.0.
 
