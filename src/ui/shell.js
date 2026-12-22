@@ -26,12 +26,9 @@ function mountDefaultFeedback({ config, feedback, menu, doc }) {
 }
 
 function chromeStorage(config, doc) {
-  const prefix = config?.storagePrefix;
-  if (!prefix) return null;
-  try {
-    const raw = doc?.defaultView?.localStorage;
-    return raw ? createStorage({ prefix, storage: raw }) : null;
-  } catch { return null; }
+  const prefix = config?.storagePrefix, window = doc?.defaultView;
+  if (!prefix || !window) return null;
+  try { return createStorage({ prefix, window }); } catch { return null; }
 }
 
 // Consumers can keep their own action/status nodes while sharing the compact minimal layout.

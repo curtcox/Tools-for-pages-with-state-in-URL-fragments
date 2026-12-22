@@ -166,13 +166,17 @@ Tools in the build and release that would have flagged what "Architecture and DR
     Trial results and a pick per finding are in todo/architecture_plan.md
   - [ ] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey
     Curt chose 2026-12-21: ESLint + jscpd as pinned dev dependencies, with espree; import graph, helper names, regexes and format names stay custom, in scripts/.
-  - [/] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering who:claude
+  - [x] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
-  - [/] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats who:claude
+    scripts/structure.mjs declares what each src/ area may import (LAYERS, ENTRIES) and refuses backward, package, vendor and cyclic imports; runs in npm run check
+  - [x] Check for copied code, same-name helpers and repeated regex or format literals in npm run check ^check-duplication needs:js,tests after:structure-tools-decide,shared-validate,shared-formats who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
-  - [/] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide who:claude
+    scripts/structure.mjs: jscpd at 50 tokens (the 8 copied blocks left were removed), repeated patterns, same-name helpers and format names; none allowed
+  - [x] Check line length, statements per line and file size, with a ratchet for files not yet split ^check-density needs:js,tests after:structure-tools-decide who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
-  - [/] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide who:claude
+    scripts/structure.mjs: ESLint max-len 160, one statement per line, 400 lines, held by scripts/structure.baseline.json, whose counts only fall; also unused and undefined names
+  - [x] Replace the storage-prefix regex in tools/check.mjs with a parsed check ^check-storage-parsed needs:js,tests after:structure-tools-decide who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
+    An ESLint selector refuses any localStorage or sessionStorage mention outside core/storage.js; the shell now uses the facade. The regex for consumer apps stays, as they have no parser
   - [ ] Prove each new check with a fixture that must fail it, in npm test ^check-fixtures needs:tests after:check-import-graph,check-duplication,check-density
   - [ ] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures

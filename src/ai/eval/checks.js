@@ -1,4 +1,5 @@
 import { keys, pointer, string, number } from '../data.js';
+import { commonEdges } from '../../core/merge.js';
 export function validateCheck(check) {
   keys(check, ['type', 'text', 'pattern', 'path', 'value', 'fields', 'ratio', 'name', 'expected'], 'check');
   if (!['valid', 'contains', 'notContains', 'regex', 'fieldEquals', 'unchangedFields', 'maxChangedRatio', 'site'].includes(check.type)) throw new Error('Unknown evaluation check.');
@@ -16,9 +17,7 @@ export function validateCheck(check) {
   return check;
 }
 export function changedRatio(a, b) {
-  let start = 0, end = 0;
-  while (start < Math.min(a.length, b.length) && a[start] === b[start]) start++;
-  while (end < Math.min(a.length, b.length) - start && a[a.length - end - 1] === b[b.length - end - 1]) end++;
+  const { start, end } = commonEdges(a, b);
   return (Math.max(a.length, b.length) - start - end) / Math.max(1, a.length, b.length);
 }
 export async function checkDocument({ type, base, document, checks, signal }) {

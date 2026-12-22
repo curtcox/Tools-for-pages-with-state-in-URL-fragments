@@ -1,4 +1,5 @@
 import { createDialog, element, download } from '../ui/dialog.js';
+import { acceptImages } from '../ui/images.js';
 import { describeError } from '../ui/on-error.js';
 import { formatBytes } from '../core/bytes.js';
 import { KIB, MAX_URL_CHARS } from '../core/limits.js';
@@ -591,16 +592,7 @@ export function createFeedbackPanel({
     finally { shotAppBtn.disabled = false; }
   };
 
-  ui.dialog.addEventListener('paste', event => {
-    const img = [...(event.clipboardData?.items ?? [])].find(item => item.type.startsWith('image/'))?.getAsFile();
-    if (img) { event.preventDefault(); void addImageFiles([img]); }
-  });
-  ui.dialog.addEventListener('dragover', event => event.preventDefault());
-  ui.dialog.addEventListener('drop', event => {
-    event.preventDefault();
-    const imgs = [...(event.dataTransfer?.files ?? [])].filter(f => f.type.startsWith('image/'));
-    if (imgs.length) void addImageFiles(imgs);
-  });
+  acceptImages(ui.dialog, images => { void addImageFiles(images); });
 
   // AI assistant wiring (live createAi() or zero-network paste handoff)
   const selectedAiModel = () => aiModels.find(m => m.ref === aiPicker?.value) ?? null;

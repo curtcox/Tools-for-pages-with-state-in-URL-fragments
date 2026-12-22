@@ -9,11 +9,18 @@ import { isObject } from './validate.js';
  */
 const CELLS = 4_000_000; // bounds the comparison's time and memory; past it, the differing middle is one change
 
+/** How many items two lists share at the start and, past those, at the end. */
+export function commonEdges(a, b) {
+  const shorter = Math.min(a.length, b.length);
+  let start = 0, end = 0;
+  while (start < shorter && a[start] === b[start]) start++;
+  while (end < shorter - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return { start, end };
+}
+
 /** The changes that turn `from` into `to`: `[{start, end, lines}]`, replacing from[start, end) with `lines`. */
 function changes(from, to) {
-  let head = 0, tail = 0;
-  while (head < from.length && head < to.length && from[head] === to[head]) head++;
-  while (tail < from.length - head && tail < to.length - head && from[from.length - 1 - tail] === to[to.length - 1 - tail]) tail++;
+  const { start: head, end: tail } = commonEdges(from, to);
   const a = from.slice(head, from.length - tail), b = to.slice(head, to.length - tail);
   if (!a.length && !b.length) return [];
   const width = b.length + 1;

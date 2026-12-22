@@ -86,9 +86,7 @@ export class LibraryPanel {
     try {
       const result = await this.library.save({ doc, entry: this.bound.id, expectedHead: this.bound.head, parent: this.basedOn ?? this.bound.head });
       if (result.unchanged) { this.status('Already saved in the library.'); return; }
-      this.bound = { id: result.entry.id, head: result.revision.id, name: result.entry.name };
-      this.basedOn = result.revision.id; this.saved = this.getFingerprint(); this.refreshStatus();
-      this.status(`Saved to “${result.entry.name}”.`);
+      this.bindTo(result);
     } catch (error) {
       if (error instanceof LibraryError && error.code === 'conflict') {
         const action = await this.choose({ title: 'Saved elsewhere', message: `${error.message} Saving anyway keeps both revisions in the history.`,
@@ -100,13 +98,19 @@ export class LibraryPanel {
       this.failed(error);
     }
   }
+  /** The document in the editor is now this saved revision. */
+  bindTo({ entry, revision }) {
+    this.bound = { id: entry.id, head: revision.id, name: entry.name };
+    this.basedOn = revision.id;
+    this.saved = this.getFingerprint();
+    this.refreshStatus();
+    this.status(`Saved to “${entry.name}”.`);
+  }
   async saveAnyway(doc, entry) {
     try {
       // The other tab's head stays in history as a sibling branch.
       const result = await this.library.save({ doc, entry: entry.id, parent: this.basedOn ?? undefined });
-      this.bound = { id: result.entry.id, head: result.revision.id, name: result.entry.name };
-      this.basedOn = result.revision.id; this.saved = this.getFingerprint(); this.refreshStatus();
-      this.status(`Saved to “${result.entry.name}”.`);
+      this.bindTo(result);
     } catch (error) { this.failed(error); }
   }
   openSaveAs({ doc = null, name = '', description = '' } = {}) {
@@ -264,17 +268,28 @@ export class LibraryPanel {
       view.append(this.recentSection(recent));
     } catch (error) { this.failed(error); }
   }
-  entryCard(entry) {
-    const document = this.document, card = element('div', null, { className: 'fk-entry' }, document);
-    const title = element('div', null, { className: 'fk-entry-title' }, document);
-    title.append(element('strong', entry.name, {}, document));
+  titledCard(name) {
+    const card = element('div', null, { className: 'fk-entry' }, this.document);
+    const title = element('div', null, { className: 'fk-entry-title' }, this.document);
+    title.append(element('strong', name, {}, this.document));
     card.append(title);
+    return { card, title };
+  }
+  openRevisionButton(revision) {
+    const open = element('button', 'Open', { type: 'button' }, this.document);
+    open.onclick = () => {
+      this.libraryDialog.dialog.close();
+      void this.load(revision);
+    };
+    return open;
+  }
+  entryCard(entry) {
+    const document = this.document, { card } = this.titledCard(entry.name);
     const description = excerpt(entry.description, 140);
     if (description) card.append(element('p', description, { className: 'fk-entry-description' }, document));
     card.append(element('p', `${entry.count} revision${entry.count === 1 ? '' : 's'} · updated ${formatDate(entry.updated)}`, { className: 'fk-entry-meta' }, document));
     const actions = element('div', null, { className: 'fk-entry-actions' }, document);
-    const open = element('button', 'Open', { type: 'button' }, document);
-    open.onclick = () => { this.libraryDialog.dialog.close(); void this.load(entry.head); };
+    const open = this.openRevisionButton(entry.head);
     const history = element('button', 'History', { type: 'button' }, document);
     history.onclick = () => this.renderHistory(entry);
     const details = element('button', 'Details', { type: 'button' }, document);
@@ -328,18 +343,15 @@ export class LibraryPanel {
       back.onclick = () => this.renderList();
       view.append(back, element('h3', `History of “${entry.name}”`, {}, document));
       for (const row of rows) {
-        const card = element('div', null, { className: 'fk-entry' }, document);
-        const title = element('div', null, { className: 'fk-entry-title' }, document);
-        title.append(element('strong', row.title || 'Untitled', {}, document));
+        const { card, title } = this.titledCard(row.title || 'Untitled');
         for (const badge of [
           row.head ? 'current' : null, row.kind === 'import' ? 'imported' : null,
           row.stored === false ? 'on 256t only' : null, row.publishedAt ? 'published' : null].filter(Boolean)) {
           title.append(' ', element('span', badge, { className: 'fk-badge' }, document));
         }
-        card.append(title, element('p', `${formatDate(row.savedAt)} · ${formatBytes(row.size ?? 0)}`, { className: 'fk-entry-meta' }, document));
+        card.append(element('p', `${formatDate(row.savedAt)} · ${formatBytes(row.size ?? 0)}`, { className: 'fk-entry-meta' }, document));
         const actions = element('div', null, { className: 'fk-entry-actions' }, document);
-        const open = element('button', 'Open', { type: 'button' }, document);
-        open.onclick = () => { this.libraryDialog.dialog.close(); void this.load(row.id); };
+        const open = this.openRevisionButton(row.id);
         actions.append(open);
         if (this.store?.clientId && !row.publishedAt) {
           const publish = element('button', 'Publish to 256t', { type: 'button' }, document);

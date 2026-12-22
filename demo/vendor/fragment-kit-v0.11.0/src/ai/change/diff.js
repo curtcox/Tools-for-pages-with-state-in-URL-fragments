@@ -1,11 +1,11 @@
+import { commonEdges } from '../../core/merge.js';
+
 /** Linear-time unified preview: unchanged edges, then the changed region. Text only. */
 export function diff(before, after) {
   const a = JSON.stringify(before) === JSON.stringify(after) ? [] : String(before.src).split('\n');
   const b = String(after.src).split('\n');
   if (!a.length) return 'No changes.';
-  let start = 0, end = 0;
-  while (start < Math.min(a.length, b.length) && a[start] === b[start]) start++;
-  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const { start, end } = commonEdges(a, b);
   const out = [`@@ -${start + 1},${a.length - start - end} +${start + 1},${b.length - start - end} @@`];
   out.push(...a.slice(Math.max(0, start - 2), start).map(l => ' ' + l));
   // Avoid spread on untrusted numbers of lines.

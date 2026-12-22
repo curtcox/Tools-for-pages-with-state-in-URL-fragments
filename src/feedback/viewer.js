@@ -7,6 +7,7 @@ import { QrScanner } from '../qr/scan.js';
 import { createQrSequenceReceiver } from '../qr/sequence.js';
 import { parseReportBundle, decodeBase64Bytes } from './schema.js';
 import { report256tUrl, reportViewerUrl, reportFileName, buildReportZip, githubIssueUrl, copyReportMarkdown } from './export.js';
+import { acceptImages } from '../ui/images.js';
 
 
 /**
@@ -364,17 +365,8 @@ export function createReportViewer({
   };
   stopCamBtn.onclick = () => { stopCamera(); setStatus('Camera stopped.'); };
 
-  ui.dialog.addEventListener('paste', event => {
-    const img = [...(event.clipboardData?.items ?? [])].find(item => item.type.startsWith('image/'))?.getAsFile();
-    if (img) { event.preventDefault(); void scanImageFiles([img]); }
-  });
-  ui.dialog.addEventListener('dragover', event => event.preventDefault());
-  ui.dialog.addEventListener('drop', event => {
-    event.preventDefault();
-    const files = [...(event.dataTransfer?.files ?? [])];
-    const imgs = files.filter(f => f.type.startsWith('image/'));
-    if (imgs.length) void scanImageFiles(imgs);
-    else if (files[0]) void files[0].arrayBuffer().then(buf => displayPayload(new Uint8Array(buf))).catch(err => setStatus(err.message));
+  acceptImages(ui.dialog, images => { void scanImageFiles(images); }, file => {
+    file.arrayBuffer().then(buffer => displayPayload(new Uint8Array(buffer))).catch(error => setStatus(error.message));
   });
 
   return Object.freeze({

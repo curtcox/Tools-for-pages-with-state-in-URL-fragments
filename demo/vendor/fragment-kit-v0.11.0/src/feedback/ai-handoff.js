@@ -78,6 +78,16 @@ function summarizeForPrompt(report) {
   };
 }
 
+/** The messages for one task, bounded, with the hashes that tie a reply to them. */
+async function sealPrompt({ kind, version, system, payload, config, snapshot }) {
+  const messages = [
+    { role: 'system', content: system },
+    { role: 'user', content: JSON.stringify(payload) },
+  ];
+  const prompt = bounded(JSON.stringify(messages), promptLimit(config?.ai?.maxBytes));
+  return Object.freeze({ kind, version, messages, prompt, promptHash: await sha256Hex(system), inputHash: await sha256Hex(prompt), snapshot });
+}
+
 export async function prepareFeedbackAnalysis({ report, config, type } = {}) {
   const { normalized, payload } = summarizeForPrompt(report);
   const appHint = type?.ai?.describe ? `App context: ${type.ai.describe}` : '';
@@ -90,21 +100,7 @@ export async function prepareFeedbackAnalysis({ report, config, type } = {}) {
     '{"completeness":"ready"|"needs-info","missingContext":["short item"],"questions":[{"id":"q1","question":"targeted question","reason":"why it helps","placeholder":"optional example"}],"privacyWarnings":[{"location":"notes|logs|document|extra","excerpt":"short snippet","reason":"why it may be sensitive"}]}',
     'Ask at most 5 concrete, high-value clarifying questions (for bugs: repro steps, expected vs actual, trigger; for features: use case, desired workflow, acceptance criteria). Return empty arrays if nothing is missing or sensitive.',
   ].filter(Boolean).join('\n');
-  const messages = [
-    { role: 'system', content: system },
-    { role: 'user', content: JSON.stringify(payload) },
-  ];
-  const limit = promptLimit(config?.ai?.maxBytes);
-  const prompt = bounded(JSON.stringify(messages), limit);
-  return Object.freeze({
-    kind: 'analyze',
-    version: FEEDBACK_ANALYZE_PROMPT_VERSION,
-    messages,
-    prompt,
-    promptHash: await sha256Hex(system),
-    inputHash: await sha256Hex(prompt),
-    snapshot: normalized,
-  });
+  return sealPrompt({ kind: 'analyze', version: FEEDBACK_ANALYZE_PROMPT_VERSION, system, payload, config, snapshot: normalized });
 }
 
 export function parseFeedbackAnalysis(raw, { maxBytes = 64 * KIB } = {}) {
@@ -164,21 +160,7 @@ export async function prepareFeedbackOptimization({ report, answers = [], config
     '{"title":"concise title","summary":"1-3 sentence executive summary","notes":"cleaned user notes preserving important facts","details":{"stepsToReproduce":"...","expected":"...","actual":"...","useCase":"...","acceptanceCriteria":"..."},"keepLogIndices":[0,2,5],"prunedReason":"brief note on pruned log noise","redactions":["exact sensitive substring to redact"],"includeDocument":true,"documentReason":"why keeping/omitting doc helps","screenshotAdvice":[{"id":"shot-1","keep":true,"caption":"clear caption"}]}',
     'Rules: keepLogIndices must ONLY contain valid integer indices from the provided logs array (keep errors, warnings, exceptions, rejections, and directly relevant breadcrumbs; drop repetitive noise). Omit keepLogIndices only if there are no logs. Each redaction string must be at least 4 characters and target genuine sensitive info (emails, tokens, local user paths), never generic words.',
   ].filter(Boolean).join('\n');
-  const messages = [
-    { role: 'system', content: system },
-    { role: 'user', content: JSON.stringify(payload) },
-  ];
-  const limit = promptLimit(config?.ai?.maxBytes);
-  const prompt = bounded(JSON.stringify(messages), limit);
-  return Object.freeze({
-    kind: 'optimize',
-    version: FEEDBACK_OPTIMIZE_PROMPT_VERSION,
-    messages,
-    prompt,
-    promptHash: await sha256Hex(system),
-    inputHash: await sha256Hex(prompt),
-    snapshot: normalized,
-  });
+  return sealPrompt({ kind: 'optimize', version: FEEDBACK_OPTIMIZE_PROMPT_VERSION, system, payload, config, snapshot: normalized });
 }
 
 export function parseFeedbackOptimization(raw, snapshot, { maxBytes = 128 * KIB } = {}) {
@@ -357,11 +339,40 @@ export function applyFeedbackOptimization(report, proposal) {
 }
 
 /**
+ * The part of a feedback assistant that needs no model: prepare a prompt, and review a reply to it. Only the
+ * latest prompt's reply is accepted; `current()` changes when a prompt is prepared or cancelled.
+ */
+export function createFeedbackSession({ config, type }) {
+  let generation = 0, pending = null;
+  const prepared = session => { generation++; pending = session; return session; };
+  function expect(session, label) {
+    object(session, label);
+    if (pending && pending.inputHash !== session.inputHash) throw new Error('This AI session was superseded or cancelled. Prepare the prompt again.');
+  }
+  return {
+    current: () => generation,
+    cancel() { generation++; pending = null; },
+    prepareAnalysis: async report => prepared(await prepareFeedbackAnalysis({ report, config, type })),
+    reviewAnalysis(session, reply) {
+      expect(session, 'analysis session');
+      return parseFeedbackAnalysis(reply);
+    },
+    prepareOptimization: async (report, answers = []) => prepared(await prepareFeedbackOptimization({ report, answers, config, type })),
+    reviewOptimization(session, reply) {
+      expect(session, 'optimization session');
+      const proposal = parseFeedbackOptimization(reply, session.snapshot);
+      const preview = applyFeedbackOptimization(session.snapshot, proposal);
+      return Object.freeze({ proposal, preview: preview.report, stats: preview.stats, session });
+    },
+  };
+}
+
+/**
  * Zero-network paste-only AI feedback assistant. Works in every Fragment Kit app
  * without importing the opt-in AI entry point, making network requests, holding keys, or spending money.
  */
 export function createPasteFeedbackAssistant({ config, type } = {}) {
-  let generation = 0, pendingSession = null;
+  const { current: _current, ...session } = createFeedbackSession({ config, type });
   const pasteModel = Object.freeze({
     ref: 'paste:chat',
     name: 'Copy prompt / paste AI JSON (no API key needed)',
@@ -370,53 +381,13 @@ export function createPasteFeedbackAssistant({ config, type } = {}) {
     pinned: true,
     prices: Object.freeze({ input: 0, output: 0 }),
   });
-
-  function cancel() {
-    generation++;
-    pendingSession = null;
-  }
-
-  async function prepareAnalysis(report) {
-    const session = await prepareFeedbackAnalysis({ report, config, type });
-    pendingSession = { id: ++generation, session };
-    return session;
-  }
-
-  function reviewAnalysis(session, replyText) {
-    object(session, 'analysis session');
-    if (pendingSession && pendingSession.session.inputHash !== session.inputHash) {
-      throw new Error('This AI session was superseded or cancelled. Prepare the prompt again.');
-    }
-    return parseFeedbackAnalysis(replyText);
-  }
-
-  async function prepareOptimization(report, answers = []) {
-    const session = await prepareFeedbackOptimization({ report, answers, config, type });
-    pendingSession = { id: ++generation, session };
-    return session;
-  }
-
-  function reviewOptimization(session, replyText) {
-    object(session, 'optimization session');
-    if (pendingSession && pendingSession.session.inputHash !== session.inputHash) {
-      throw new Error('This AI session was superseded or cancelled. Prepare the prompt again.');
-    }
-    const proposal = parseFeedbackOptimization(replyText, session.snapshot);
-    const preview = applyFeedbackOptimization(session.snapshot, proposal);
-    return Object.freeze({ proposal, preview: preview.report, stats: preview.stats, session });
-  }
-
   return Object.freeze({
     mode: 'paste',
     ai: Object.freeze({
       async models() { return [pasteModel]; },
       consent() {},
     }),
-    prepareAnalysis,
-    reviewAnalysis,
-    prepareOptimization,
-    reviewOptimization,
+    ...session,
     applyOptimization: applyFeedbackOptimization,
-    cancel,
   });
 }

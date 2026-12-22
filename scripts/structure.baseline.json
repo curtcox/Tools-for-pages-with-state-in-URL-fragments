@@ -1,0 +1,429 @@
+{
+  "about": "Lines over the limits in scripts/structure.mjs (DENSITY), counted per file. Counts may only fall: run node scripts/structure.mjs --update after making a file simpler.",
+  "files": {
+    "ai/browser/engine.js": {
+      "max-statements-per-line": 9,
+      "max-len": 4
+    },
+    "ai/browser/manifest.js": {
+      "max-len": 7,
+      "max-statements-per-line": 8
+    },
+    "ai/browser/weights.js": {
+      "max-statements-per-line": 14,
+      "max-len": 2
+    },
+    "ai/browser/worker.js": {
+      "max-len": 7,
+      "max-statements-per-line": 2
+    },
+    "ai/budget.js": {
+      "max-statements-per-line": 1
+    },
+    "ai/change/apply.js": {
+      "max-statements-per-line": 1
+    },
+    "ai/change/compare.js": {
+      "max-len": 3,
+      "max-statements-per-line": 5
+    },
+    "ai/change/diff.js": {
+      "max-len": 1
+    },
+    "ai/change/propose.js": {
+      "max-statements-per-line": 9,
+      "max-len": 2
+    },
+    "ai/chooser.js": {
+      "max-len": 4,
+      "max-statements-per-line": 1
+    },
+    "ai/client.js": {
+      "max-len": 20,
+      "max-statements-per-line": 15
+    },
+    "ai/connections/direct.js": {
+      "max-len": 3,
+      "max-statements-per-line": 3
+    },
+    "ai/connections/gateway.js": {
+      "max-len": 2,
+      "max-statements-per-line": 5
+    },
+    "ai/connections/host.js": {
+      "max-statements-per-line": 17,
+      "max-len": 7
+    },
+    "ai/connections/oauth.js": {
+      "max-statements-per-line": 7,
+      "max-len": 2
+    },
+    "ai/connections/paste.js": {
+      "max-len": 1,
+      "max-statements-per-line": 1
+    },
+    "ai/data.js": {
+      "max-len": 1,
+      "max-statements-per-line": 1
+    },
+    "ai/drivers/anthropic.js": {
+      "max-statements-per-line": 4,
+      "max-len": 4
+    },
+    "ai/drivers/decisions.js": {
+      "max-statements-per-line": 8,
+      "max-len": 8
+    },
+    "ai/drivers/http.js": {
+      "max-len": 5,
+      "max-statements-per-line": 9
+    },
+    "ai/drivers/openai-compatible.js": {
+      "max-statements-per-line": 4,
+      "max-len": 2
+    },
+    "ai/errors.js": {
+      "max-len": 1,
+      "max-statements-per-line": 1
+    },
+    "ai/eval/checks.js": {
+      "max-len": 4,
+      "max-statements-per-line": 10
+    },
+    "ai/eval/judge.js": {
+      "max-len": 4
+    },
+    "ai/eval/metrics.js": {
+      "max-len": 4,
+      "max-statements-per-line": 1
+    },
+    "ai/eval/report.js": {
+      "max-len": 7,
+      "max-statements-per-line": 6
+    },
+    "ai/eval/runner.js": {
+      "max-len": 8,
+      "max-statements-per-line": 11
+    },
+    "ai/eval/suite.js": {
+      "max-len": 3,
+      "max-statements-per-line": 4
+    },
+    "ai/host/host.js": {
+      "max-len": 13,
+      "max-statements-per-line": 19
+    },
+    "ai/host/protocol.js": {
+      "max-len": 6,
+      "max-statements-per-line": 10
+    },
+    "ai/models.js": {
+      "max-statements-per-line": 4,
+      "max-len": 2
+    },
+    "ai/prompts.js": {
+      "max-len": 3
+    },
+    "ai/ui/ask-panel.js": {
+      "max-statements-per-line": 29,
+      "max-len": 20
+    },
+    "ai/ui/chooser.js": {
+      "max-len": 9,
+      "max-statements-per-line": 8
+    },
+    "ai/ui/compare.js": {
+      "max-len": 28,
+      "max-statements-per-line": 31
+    },
+    "ai/ui/settings.js": {
+      "max-len": 17,
+      "max-statements-per-line": 21
+    },
+    "connect/balance.js": {
+      "max-len": 4,
+      "max-statements-per-line": 2
+    },
+    "connect/config.js": {
+      "max-len": 17,
+      "max-statements-per-line": 4
+    },
+    "connect/cronly.js": {
+      "max-len": 32,
+      "max-statements-per-line": 20
+    },
+    "connect/dba.js": {
+      "max-len": 23,
+      "max-statements-per-line": 47
+    },
+    "connect/errors.js": {
+      "max-statements-per-line": 1,
+      "max-len": 1
+    },
+    "connect/gated.js": {
+      "max-statements-per-line": 22,
+      "max-len": 8
+    },
+    "connect/hashbin.js": {
+      "max-len": 11,
+      "max-statements-per-line": 10
+    },
+    "connect/index.js": {
+      "max-len": 24,
+      "max-statements-per-line": 6
+    },
+    "connect/names.js": {
+      "max-statements-per-line": 2
+    },
+    "connect/notjustme.js": {
+      "max-statements-per-line": 6,
+      "max-len": 4
+    },
+    "connect/p2pmfa.js": {
+      "max-statements-per-line": 10,
+      "max-len": 1
+    },
+    "connect/paid.js": {
+      "max-statements-per-line": 5,
+      "max-len": 3
+    },
+    "connect/push.js": {
+      "max-len": 11,
+      "max-statements-per-line": 10
+    },
+    "connect/service.js": {
+      "max-statements-per-line": 1,
+      "max-len": 1
+    },
+    "connect/strict.js": {
+      "max-len": 2
+    },
+    "connect/subetha.js": {
+      "max-len": 19,
+      "max-statements-per-line": 32
+    },
+    "connect/transport.js": {
+      "max-len": 24,
+      "max-statements-per-line": 18
+    },
+    "connect/ui/common.js": {
+      "max-len": 6,
+      "max-statements-per-line": 9
+    },
+    "connect/ui/consent.js": {
+      "max-statements-per-line": 8,
+      "max-len": 8
+    },
+    "connect/ui/jobs.js": {
+      "max-len": 20,
+      "max-statements-per-line": 9
+    },
+    "connect/ui/messages.js": {
+      "max-len": 8,
+      "max-statements-per-line": 11
+    },
+    "connect/ui/p2pmfa.js": {
+      "max-len": 1,
+      "max-statements-per-line": 2
+    },
+    "connect/ui/pending.js": {
+      "max-statements-per-line": 5,
+      "max-len": 2
+    },
+    "connect/ui/requests.js": {
+      "max-len": 7,
+      "max-statements-per-line": 11
+    },
+    "core/apps.js": {
+      "max-statements-per-line": 17,
+      "max-len": 5
+    },
+    "core/budget.js": {
+      "max-statements-per-line": 10,
+      "max-len": 2
+    },
+    "core/bytes.js": {
+      "max-statements-per-line": 3
+    },
+    "core/callbacks.js": {
+      "max-statements-per-line": 9,
+      "max-len": 3
+    },
+    "core/cid.js": {
+      "max-statements-per-line": 1
+    },
+    "core/config.js": {
+      "max-len": 15,
+      "max-statements-per-line": 4
+    },
+    "core/content.js": {
+      "max-len": 2,
+      "max-statements-per-line": 3
+    },
+    "core/envelope.js": {
+      "max-len": 1,
+      "max-statements-per-line": 2
+    },
+    "core/merge.js": {
+      "max-statements-per-line": 12,
+      "max-len": 3
+    },
+    "core/runtime-context.js": {
+      "max-statements-per-line": 2
+    },
+    "core/self-hosted.js": {
+      "max-len": 2,
+      "max-statements-per-line": 3
+    },
+    "core/storage.js": {
+      "max-statements-per-line": 5
+    },
+    "core/url-state.js": {
+      "max-len": 2,
+      "max-statements-per-line": 6
+    },
+    "core/validate.js": {
+      "max-len": 1,
+      "max-statements-per-line": 1
+    },
+    "drafts/local-drafts.js": {
+      "max-statements-per-line": 19,
+      "max-len": 3
+    },
+    "feedback/ai-handoff.js": {
+      "max-statements-per-line": 5,
+      "max-len": 5
+    },
+    "feedback/annotate.js": {
+      "max-statements-per-line": 5,
+      "max-len": 1
+    },
+    "feedback/collector.js": {
+      "max-statements-per-line": 9,
+      "max-len": 4,
+      "max-lines": 1
+    },
+    "feedback/export.js": {
+      "max-statements-per-line": 2,
+      "max-len": 1
+    },
+    "feedback/panel.js": {
+      "max-statements-per-line": 38,
+      "max-len": 23,
+      "max-lines": 1
+    },
+    "feedback/qr-player.js": {
+      "max-statements-per-line": 5
+    },
+    "feedback/schema.js": {
+      "max-len": 22,
+      "max-statements-per-line": 4,
+      "max-lines": 1
+    },
+    "feedback/viewer.js": {
+      "max-statements-per-line": 21,
+      "max-len": 9
+    },
+    "feedback/zip.js": {
+      "max-statements-per-line": 3
+    },
+    "gallery/gallery.js": {
+      "max-statements-per-line": 4,
+      "max-len": 2
+    },
+    "globals.js": {
+      "max-statements-per-line": 3
+    },
+    "hashbin/panel.js": {
+      "max-len": 3,
+      "max-statements-per-line": 9
+    },
+    "hashbin/store.js": {
+      "max-len": 8,
+      "max-statements-per-line": 8
+    },
+    "library/backends.js": {
+      "max-statements-per-line": 10,
+      "max-len": 3
+    },
+    "library/catalog.js": {
+      "max-statements-per-line": 5,
+      "max-len": 3
+    },
+    "library/library.js": {
+      "max-statements-per-line": 31,
+      "max-len": 32
+    },
+    "library/names.js": {
+      "max-len": 1,
+      "max-statements-per-line": 1
+    },
+    "library/panel.js": {
+      "max-len": 23,
+      "max-statements-per-line": 66,
+      "max-lines": 1
+    },
+    "named/documents.js": {
+      "max-len": 6,
+      "max-statements-per-line": 12
+    },
+    "named/panel.js": {
+      "max-len": 33,
+      "max-statements-per-line": 47
+    },
+    "offline/client.js": {
+      "max-statements-per-line": 12,
+      "max-len": 1
+    },
+    "offline/sw-core.js": {
+      "max-len": 3,
+      "max-statements-per-line": 7
+    },
+    "offline/sw-push.js": {
+      "max-len": 4,
+      "max-statements-per-line": 2
+    },
+    "qr/encode.js": {
+      "max-len": 7,
+      "max-statements-per-line": 6
+    },
+    "qr/qr-dialog.js": {
+      "max-statements-per-line": 16,
+      "max-len": 4
+    },
+    "qr/scan.js": {
+      "max-len": 2,
+      "max-statements-per-line": 10
+    },
+    "qr/sequence.js": {
+      "max-statements-per-line": 6,
+      "max-len": 2
+    },
+    "share/open-with.js": {
+      "max-statements-per-line": 6,
+      "max-len": 2
+    },
+    "share/share-dialog.js": {
+      "max-statements-per-line": 10,
+      "max-len": 2
+    },
+    "share/shortener.js": {
+      "max-statements-per-line": 4,
+      "max-len": 3
+    },
+    "ui/dialog.js": {
+      "max-statements-per-line": 5
+    },
+    "ui/mobile-tabs.js": {
+      "max-statements-per-line": 14,
+      "max-len": 2
+    },
+    "ui/on-error.js": {
+      "max-len": 1,
+      "max-statements-per-line": 4
+    },
+    "ui/shell.js": {
+      "max-statements-per-line": 7
+    }
+  }
+}
