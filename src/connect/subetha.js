@@ -14,7 +14,7 @@ export const MISSING_TOPIC_RETRY = 60 * 1000;
 // The live stream starts this far before catch-up began, so nothing published in between is missed (duplicates are dropped).
 const OVERLAP_SECONDS = 5;
 const bad = invalidInput(SERVICE);
-const bytes = value => new TextEncoder().encode(value).length;
+const byteLength = value => new TextEncoder().encode(value).length;
 const missing = error => error instanceof ServiceError && error.code === 'not_found';
 /**
  * The part of a topic's policy an app may set with `topics:setup` (subetha docs/static-web-apps.md):
@@ -103,17 +103,17 @@ export function createSubetha({ transport, paid, config, storage, now = () => Da
   }
   function content(value) {
     if (!isPlainObject(value) || Object.keys(value).some(k => !['title', 'message', 'priority', 'tags'].includes(k))) bad('message');
-    if (typeof value.message !== 'string' || !value.message.trim() || bytes(value.message) > MESSAGE_LIMITS.message) bad('message text');
-    if (value.title !== undefined && (typeof value.title !== 'string' || bytes(value.title) > MESSAGE_LIMITS.title)) bad('message title');
+    if (typeof value.message !== 'string' || !value.message.trim() || byteLength(value.message) > MESSAGE_LIMITS.message) bad('message text');
+    if (value.title !== undefined && (typeof value.title !== 'string' || byteLength(value.title) > MESSAGE_LIMITS.title)) bad('message title');
     if (value.priority !== undefined && !(Number.isInteger(value.priority) && value.priority >= 1 && value.priority <= 5)) bad('message priority');
-    if (value.tags !== undefined && (!Array.isArray(value.tags) || value.tags.length > MESSAGE_LIMITS.tags || value.tags.some(tag => typeof tag !== 'string' || !tag.trim() || bytes(tag) > MESSAGE_LIMITS.tag || tag.includes(',')))) bad('message tags');
+    if (value.tags !== undefined && (!Array.isArray(value.tags) || value.tags.length > MESSAGE_LIMITS.tags || value.tags.some(tag => typeof tag !== 'string' || !tag.trim() || byteLength(tag) > MESSAGE_LIMITS.tag || tag.includes(',')))) bad('message tags');
     return { ...(value.title ? { title: value.title } : {}), message: value.message, ...(value.priority !== undefined ? { priority: value.priority } : {}), ...(value.tags?.length ? { tags: [...value.tags] } : {}) };
   }
   /** Stream and poll filters: all of `tags`, any of `tagsAny`, and priorities 1–5. */
   function filters({ tags, tagsAny, priority } = {}) {
     const list = (value, max, what) => {
       if (value === undefined) return undefined;
-      if (!Array.isArray(value) || !value.length || value.length > max || value.some(tag => typeof tag !== 'string' || !tag.trim() || bytes(tag) > MESSAGE_LIMITS.tag || tag.includes(','))) bad(what);
+      if (!Array.isArray(value) || !value.length || value.length > max || value.some(tag => typeof tag !== 'string' || !tag.trim() || byteLength(tag) > MESSAGE_LIMITS.tag || tag.includes(','))) bad(what);
       return value.join(',');
     };
     if (priority !== undefined && (!Array.isArray(priority) || !priority.length || priority.length > 5 || priority.some(p => !Number.isInteger(p) || p < 1 || p > 5))) bad('priority filter');

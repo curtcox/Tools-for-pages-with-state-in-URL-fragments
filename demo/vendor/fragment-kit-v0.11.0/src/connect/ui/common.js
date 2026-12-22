@@ -53,3 +53,5 @@ export function field(labelText, attributes, document, tag = 'input') {
   const label = element('label', labelText + ' ', {}, document), input = element(tag, null, attributes, document);
   label.append(input); return { label, input };
 }
+/** Epoch seconds in the reader's language; empty when unknown. */
+export const when = (seconds, document) => Number.isSafeInteger(seconds) ? new Date(seconds * 1000).toLocaleString(document.defaultView?.navigator?.language, { dateStyle: 'medium', timeStyle: 'short' }) : '';

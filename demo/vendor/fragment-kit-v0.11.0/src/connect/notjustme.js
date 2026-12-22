@@ -1,11 +1,11 @@
 import { ServiceError } from './errors.js';
 import { createServiceCalls, invalidInput } from './service.js';
-import { serviceSite } from './config.js';
-import { isPlainObject } from '../core/validate.js';
+import { SECRET_ID, serviceSite } from './config.js';
+import { cleanLine, hasHidden, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'notjustme';
 export const NOTJUSTME_ORIGIN = 'https://notjustme.us';
-export const SECRET_ID = /^sec_[0-9a-f]{20}$/;
+export { SECRET_ID };
 export const REQUEST_DIGEST = /^[A-Za-z0-9_-]{43}$/;
 /** The vault's request states (not-just-me spec/requests.md §1). */
 export const REQUEST_STATES = Object.freeze(['open', 'ready', 'released', 'rehearsed', 'cancelled', 'vetoed', 'denied', 'expired']);
@@ -13,7 +13,6 @@ const FINAL = ['released', 'rehearsed', 'cancelled', 'vetoed', 'denied', 'expire
 const KINDS = ['reveal', 'drill', 'change', 'rotate', 'destroy', 'decrypt', 'sign'];
 const POLL = 60 * 1000;
 const bad = invalidInput(SERVICE);
-const text = (value, max) => typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '';
 const seconds = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 
@@ -21,7 +20,7 @@ function secret(id) { if (typeof id !== 'string' || !SECRET_ID.test(id)) bad('se
 function digest(value) { if (typeof value !== 'string' || !REQUEST_DIGEST.test(value)) bad('request digest'); return value; }
 /** Plain text the vault shows approvers: 1–280 characters, no control or format characters. */
 function purpose(value) {
-  if (typeof value !== 'string' || !value.trim() || value.length > 280 || /[\p{Cc}\p{Cf}]/u.test(value)) bad('purpose (1–280 plain-text characters)');
+  if (typeof value !== 'string' || !value.trim() || value.length > 280 || hasHidden(value)) bad('purpose (1–280 plain-text characters)');
   return value.trim();
 }
 /** What the app sees of a request. Vault text (purpose, what is missing) is bounded and rendered as text only. */
@@ -29,12 +28,12 @@ function requestView(value, secretId) {
   if (!isPlainObject(value)) return null;
   const request = isPlainObject(value.request) ? value.request : value;
   if (typeof value.digest !== 'string' || !REQUEST_DIGEST.test(value.digest) || !REQUEST_STATES.includes(value.state)) return null;
-  const failures = Array.isArray(value.failures) ? value.failures.slice(0, 8).map(f => text(f?.message, 200)).filter(Boolean) : [];
+  const failures = Array.isArray(value.failures) ? value.failures.slice(0, 8).map(f => cleanLine(f?.message, 200)).filter(Boolean) : [];
   return Object.freeze({
     secret: secretId, digest: value.digest, state: value.state, final: FINAL.includes(value.state),
-    kind: KINDS.includes(request.kind) ? request.kind : 'other', purpose: text(request.purpose, 500),
+    kind: KINDS.includes(request.kind) ? request.kind : 'other', purpose: cleanLine(request.purpose, 500),
     matchingNumber: typeof value.matching_number === 'string' && /^\d{2}$/.test(value.matching_number) ? value.matching_number : null,
-    openedAt: seconds(request.opened_at), expiresAt: seconds(value.expires_at), missing: text(failures.join('; '), 200),
+    openedAt: seconds(request.opened_at), expiresAt: seconds(value.expires_at), missing: cleanLine(failures.join('; '), 200),
   });
 }
 

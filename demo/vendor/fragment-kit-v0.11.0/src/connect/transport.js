@@ -3,6 +3,7 @@ import { SERVICES, serviceSite } from './config.js';
 import { readResponse } from '../core/bytes.js';
 import { requestDigest, heldError } from './gated.js';
 import { FRAME_LIMITS } from './dba.js';
+import { CONTENT_TYPE } from '../core/validate.js';
 
 export const RESPONSE_LIMIT = 4 * 1024 * 1024;
 export const LINE_LIMIT = 64 * 1024;
@@ -136,7 +137,7 @@ export function createTransport({ frame, sites, timeout = 30000, onBalance = () 
     if (body !== undefined) { text = JSON.stringify(body); outgoing['Content-Type'] = 'application/json'; }
     // Raw bytes (HashBin content) with the caller's content type.
     else if (raw !== undefined) {
-      if (!(raw instanceof Uint8Array) || typeof contentType !== 'string' || !/^[\x21-\x7e][\x20-\x7e]{0,254}$/.test(contentType)) throw new ServiceError('config', 'Invalid service request body.');
+      if (!(raw instanceof Uint8Array) || typeof contentType !== 'string' || !CONTENT_TYPE.test(contentType)) throw new ServiceError('config', 'Invalid service request body.');
       text = raw; outgoing['Content-Type'] = contentType;
     }
     const signals = [signal, stream ? null : AbortSignal.timeout(timeout)].filter(Boolean);

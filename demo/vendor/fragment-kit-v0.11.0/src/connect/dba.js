@@ -2,7 +2,7 @@ import { ServiceError, hostText } from './errors.js';
 import { createDialog, element } from '../ui/dialog.js';
 import { SERVICES } from './config.js';
 import { strictMessage } from './strict.js';
-import { HEADER_NAME, ID, isPlainObject } from '../core/validate.js';
+import { HEADER_NAME, ID, cleanLine, isPlainObject } from '../core/validate.js';
 
 /**
  * devicebasedauth.org frame protocol v1 (device-based-auth `spec/frame.md`), releases 1.0–1.2, and release 1.4's
@@ -51,7 +51,7 @@ const FRAME_CODES = { gate_not_found: 'gate_unknown' };
 /** Gate request states as the kit names them. The frame's `pending`, `allowed`, `denied` and `expired` map onto them. */
 export const GATE_STATES = Object.freeze(['waiting', 'ready', 'denied', 'expired', 'cancelled']);
 const FROM_FRAME = { pending: 'waiting', allowed: 'ready', denied: 'denied', expired: 'expired' };
-const GATE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+export const GATE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /** A frame error in fixed text; `host` (default devicebasedauth.org) is the configured frame's host. */
 export const frameError = (frameCode, host) => {
   const code = FRAME_CODES[frameCode] ?? frameCode;
@@ -77,12 +77,11 @@ function expiry(value) {
   const parsed = typeof value === 'string' && value.length <= 40 ? Date.parse(value) : NaN;
   return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : null;
 }
-const cleanText = (value, max) => typeof value === 'string' ? value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, max) : '';
 /** A gate request as the frame describes it; never anything that could authorize a request. */
 export function cleanGate(data) {
   if (!isPlainObject(data) || typeof data.gate_request !== 'string' || !GATE_ID.test(data.gate_request)) return null;
   return Object.freeze({ gateRequest: data.gate_request, state: GATE_STATES.includes(data.state) ? data.state : 'waiting',
-    notBefore: expiry(data.not_before), expiresAt: expiry(data.expires_at), missing: cleanText(data.missing, 200) });
+    notBefore: expiry(data.not_before), expiresAt: expiry(data.expires_at), missing: cleanLine(data.missing, 200) });
 }
 function cleanStatus(data, previous, byPrefix) {
   return Object.freeze({ state: STATES.includes(data.state) ? data.state : 'none', audiences: strings(data.audiences), grants: cleanGrants(data.grants, byPrefix),

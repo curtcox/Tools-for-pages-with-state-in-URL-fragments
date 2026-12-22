@@ -8,6 +8,7 @@ export function bounded(value, maxBytes = MAX_BYTES) {
   return value;
 }
 export const text = value => new TextDecoder('utf-8', { fatal: true }).decode(value);
+export const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 export function encode64(value) {
   let result = '';
   for (let i = 0; i < value.length; i += 8192) result += String.fromCharCode(...value.subarray(i, i + 8192));

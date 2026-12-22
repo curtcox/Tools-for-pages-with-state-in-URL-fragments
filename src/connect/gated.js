@@ -1,4 +1,6 @@
 import { ServiceError } from './errors.js';
+import { GATE_ID } from './dba.js';
+import { HEX_DIGEST } from '../core/validate.js';
 
 /** Paid calls a gate holds on devicebasedauth.org (a P2PMFA circle, or a vault procedure through a `webhook` gate). */
 export const PENDING_KEY = 'services:pending';
@@ -8,9 +10,7 @@ const OPEN = ['waiting', 'ready'];
 const RELEASED = ['denied', 'expired', 'cancelled'];
 const LEASE = 60 * 1000;
 const ID = /^[a-z0-9]{8,40}$/;
-const TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
 const OPERATION = /^[a-z]+(\.[a-z]+){1,3}$/;
-const HEX = /^[0-9a-f]{64}$/;
 const SERVICES = ['cronly', 'subetha', 'hashbin', 'notjustme'];
 // Errors that mean the resumed request was not carried out; anything else after sending is uncertain. A resume the gate
 // has not allowed yet reaches the site, which asks DBA and refuses it, so it comes back `gate_pending`.
@@ -30,7 +30,7 @@ export async function requestDigest(method, url, body, contentType = '') {
 const finite = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 function validItem(item) {
   return item && typeof item === 'object' && ID.test(item.id) && SERVICES.includes(item.service) && OPERATION.test(item.operation) && typeof item.name === 'string' && item.name.length <= 128
-    && HEX.test(item.digest) && (item.key === null || TOKEN.test(item.key)) && TOKEN.test(item.gateRequest) && typeof item.budgetId === 'string' && TOKEN.test(item.budgetId)
+    && HEX_DIGEST.test(item.digest) && (item.key === null || GATE_ID.test(item.key)) && GATE_ID.test(item.gateRequest) && typeof item.budgetId === 'string' && GATE_ID.test(item.budgetId)
     && Number.isFinite(item.cost) && item.cost >= 0 && PENDING_STATES.includes(item.state) && typeof item.missing === 'string' && item.missing.length <= 200 && Number.isSafeInteger(item.created);
 }
 const view = item => Object.freeze({ id: item.id, service: item.service, operation: item.operation, name: item.name, digest: item.digest, state: item.state,

@@ -3,7 +3,7 @@ import { createNames } from './names.js';
 import { clipText, createServiceCalls, invalidInput } from './service.js';
 import { costOf, usd } from './transport.js';
 import { SERVICES } from './config.js';
-import { HEADER_NAME, ID, checkFields, isInteger, isPlainObject } from '../core/validate.js';
+import { HEADER_NAME, ID, checkShape, isInteger, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'cronly';
 const NAME = /^[a-z0-9-]{1,64}$/;
@@ -20,7 +20,40 @@ const STATUS_TEXT = /^[a-z_]{1,32}$/;
 const FORBIDDEN_HEADERS = ['host', 'connection', 'upgrade', 'content-length', 'transfer-encoding'];
 const DBA_TEMPLATE = /^\{\{dba\.(?:hashbin\.org|subetha\.us|devicebasedauth\.org)\}\}$/;
 const bad = invalidInput(SERVICE);
-const only = (value, allowed, what) => checkFields(value, { allowed }, what, () => bad(what));
+// What an app may save, as data. A refusal names the field that is wrong.
+const isFlag = value => typeof value === 'boolean';
+const oneOf = values => value => values.includes(value);
+function isActionURL(value) {
+  if (typeof value !== 'string' || value.length > 2048 || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  // Templates may fill the path and query, never choose the host.
+  return url.protocol === 'https:' && !url.username && !url.password && !value.split('/').slice(0, 3).join('/').includes('{{');
+}
+const isStatusRange = range => Array.isArray(range) && range.length === 2 && range.every(status => isInteger(status, 100, 599)) && range[0] <= range[1];
+const isCron = value => typeof value === 'string' && value.trim() !== '' && value.length <= 256;
+const JOB = {
+  action: {}, budget: {},
+  cron: { test: value => value === null || isCron(value), says: 'cron expression' },
+  timezone: { test: value => typeof value === 'string' && /^[A-Za-z0-9_+\-/]{1,64}$/.test(value), says: 'timezone' },
+  overlap: { test: oneOf(['skip', 'allow']), says: 'overlap' },
+  missed: { test: oneOf(['skip', 'run_once']), says: 'missed' },
+  retries: { test: value => isInteger(value, 0, 3), says: 'retries' },
+  enabled: { test: isFlag, says: 'enabled' },
+};
+const ACTION = {
+  type: { test: oneOf(['http']), says: 'action type (only http)' },
+  method: { test: oneOf(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']), says: 'action method' },
+  url: { required: true, test: isActionURL, says: 'action URL' },
+  headers: {},
+  body: { test: value => typeof value === 'string' && value.length <= 32768, says: 'action body' },
+  timeout_seconds: { test: value => isInteger(value, 1, 30), says: 'action timeout' },
+  follow_redirects: { test: isFlag, says: 'follow_redirects' },
+  success_status: { test: value => Array.isArray(value) && value.length > 0 && value.length <= 10 && value.every(isStatusRange), says: 'success_status' },
+};
+const ONCE = { at: {}, input: {} };
+const TRIGGER = { rate: { test: value => isInteger(value, 1, 60), says: 'trigger rate' }, verify: { test: oneOf(['github', 'subetha']), says: 'trigger verification' } };
+/** Refuses with `Invalid <what the rule says>.`, or `Invalid <label>.` when the fields themselves are wrong. */
+const checkInput = (value, shape, label) => checkShape(value, shape, label, (detail, field) => bad(field && shape[field].says ? shape[field].says : label));
 /** cronly money is integer micro-dollars; the kit API speaks USD with at most six decimals. */
 const micros = (value, what) => { const n = Math.round(value * 1e6); if (!Number.isFinite(value) || value < 0 || !Number.isSafeInteger(n) || Math.abs(value * 1e6 - n) > 1e-6) bad(what); return n; };
 
@@ -30,16 +63,13 @@ export function createCronly({ transport, paid, config }) {
   const job = name => encodeURIComponent(names.qualify(name).full);
 
   function definition(value) {
-    only(value, ['action', 'cron', 'timezone', 'overlap', 'missed', 'retries', 'enabled', 'budget'], 'job definition');
-    const result = { action: names.qualify(value.action).full };
-    if (value.cron !== undefined && value.cron !== null && (typeof value.cron !== 'string' || !value.cron.trim() || value.cron.length > 256)) bad('cron expression');
-    result.cron = value.cron ?? null;
-    if (value.timezone !== undefined) { if (typeof value.timezone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(value.timezone)) bad('timezone'); result.timezone = value.timezone; }
-    if (value.overlap !== undefined) { if (!['skip', 'allow'].includes(value.overlap)) bad('overlap'); result.overlap = value.overlap; }
-    if (value.missed !== undefined) { if (!['skip', 'run_once'].includes(value.missed)) bad('missed'); result.missed = value.missed; }
-    if (value.retries !== undefined) { if (!isInteger(value.retries, 0, 3)) bad('retries'); result.retries = value.retries; }
-    if (value.enabled !== undefined) { if (typeof value.enabled !== 'boolean') bad('enabled'); result.enabled = value.enabled; }
-    if (value.budget !== undefined) { only(value.budget, ['day', 'month'], 'job budget'); result.budget = Object.fromEntries(Object.entries(value.budget).map(([window, usd]) => [window, micros(usd, 'job budget')])); }
+    checkInput(value, JOB, 'job definition');
+    const result = { action: names.qualify(value.action).full, cron: value.cron ?? null };
+    for (const field of ['timezone', 'overlap', 'missed', 'retries', 'enabled']) if (value[field] !== undefined) result[field] = value[field];
+    if (value.budget !== undefined) {
+      checkInput(value.budget, { day: {}, month: {} }, 'job budget');
+      result.budget = Object.fromEntries(Object.entries(value.budget).map(([window, usd]) => [window, micros(usd, 'job budget')]));
+    }
     return result;
   }
   function headers(value) {
@@ -53,17 +83,10 @@ export function createCronly({ transport, paid, config }) {
   }
   /** Scoped grants may save only plain HTTP actions: no variable or secret templates, and input never chooses the host. */
   function action(value) {
-    only(value, ['type', 'method', 'url', 'headers', 'body', 'timeout_seconds', 'follow_redirects', 'success_status'], 'action');
-    if (value.type !== undefined && value.type !== 'http') bad('action type (only http)');
-    let url; try { url = new URL(value.url); } catch { bad('action URL'); }
-    if (url.protocol !== 'https:' || url.username || url.password || value.url.length > 2048 || /\{\{/.test(value.url.split('/').slice(0, 3).join('/'))) bad('action URL');
+    checkInput(value, ACTION, 'action');
     const method = value.method ?? 'GET';
-    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) bad('action method');
     headers(value.headers);
-    if (value.body !== undefined && (typeof value.body !== 'string' || value.body.length > 32768 || (value.body.length && ['GET', 'HEAD'].includes(method)))) bad('action body');
-    if (value.timeout_seconds !== undefined && !isInteger(value.timeout_seconds, 1, 30)) bad('action timeout');
-    if (value.follow_redirects !== undefined && typeof value.follow_redirects !== 'boolean') bad('follow_redirects');
-    if (value.success_status !== undefined && (!Array.isArray(value.success_status) || !value.success_status.length || value.success_status.length > 10 || value.success_status.some(r => !Array.isArray(r) || r.length !== 2 || !r.every(n => isInteger(n, 100, 599)) || r[0] > r[1]))) bad('success_status');
+    if (value.body && ['GET', 'HEAD'].includes(method)) bad('action body');
     if (!names.whole && /\{\{\s*(?:var|secret)\./.test(JSON.stringify(value))) bad('action (variables and secrets need a whole-account grant)');
     return { type: 'http', ...structuredClone(value) };
   }
@@ -124,7 +147,7 @@ export function createCronly({ transport, paid, config }) {
     if (!Number.isSafeInteger(ms)) bad('one-time run time (a Date, epoch milliseconds or a UTC timestamp ending in Z)');
     return new Date(ms).toISOString();
   }
-  function onceValue(value) { only(value, ['at', 'input'], 'one-time run'); return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) }; }
+  function onceValue(value) { checkInput(value, ONCE, 'one-time run'); return { at: onceAt(value.at), ...(value.input !== undefined ? { input: input(value.input) } : {}) }; }
   const onceId = id => { if (typeof id !== 'string' || !ONCE_ID.test(id)) bad('one-time run id'); return id; };
   function onceView(row) {
     if (!isPlainObject(row) || typeof row.id !== 'string' || !ONCE_ID.test(row.id)) return null;
@@ -156,11 +179,8 @@ export function createCronly({ transport, paid, config }) {
     'cronly.triggers.revoke': (name, id) => { if (typeof id !== 'string' || !ID.test(id)) bad('trigger id'); return { method: 'DELETE', path: `/api/jobs/${job(name)}/triggers/${encodeURIComponent(id)}` }; },
   };
   function triggerOptions(value = {}) {
-    only(value, ['rate', 'verify'], 'trigger');
-    const rate = value.rate ?? 10;
-    if (!isInteger(rate, 1, 60)) bad('trigger rate');
-    if (value.verify !== undefined && !['github', 'subetha'].includes(value.verify)) bad('trigger verification');
-    return { rate_per_minute: rate, ...(value.verify ? { verify: { [value.verify]: true } } : {}) };
+    checkInput(value, TRIGGER, 'trigger');
+    return { rate_per_minute: value.rate ?? 10, ...(value.verify ? { verify: { [value.verify]: true } } : {}) };
   }
   const permission = operation => operation === 'cronly.run' || operation.startsWith('cronly.once.') ? 'run' : 'change';
   const arity = operation => operation.endsWith('.save') || ['cronly.run', 'cronly.triggers.create', 'cronly.triggers.revoke', 'cronly.once.schedule', 'cronly.once.cancel'].includes(operation) ? 2 : 1;
@@ -286,7 +306,7 @@ export function createCronly({ transport, paid, config }) {
       },
     }),
     async explainCron(cron, { timezone, signal } = {}) {
-      if (typeof cron !== 'string' || !cron.trim() || cron.length > 256) bad('cron expression');
+      if (!isCron(cron)) bad('cron expression');
       const json = await call({ method: 'POST', path: '/api/cron/explain', body: { cron, ...(timezone ? { timezone } : {}) }, signal });
       return Object.freeze({ explanation: clipText(json.explanation, 1024) ?? '', nextFires: Array.isArray(json.next_fires) ? json.next_fires.slice(0, 10).map(v => clipText(String(v), 64)) : [] });
     },

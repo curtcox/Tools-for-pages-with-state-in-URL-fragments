@@ -581,7 +581,7 @@ and subetha requests carry an `Idempotency-Key`; HashBin's preflight allows neit
 subetha's public price table and shows the ongoing per-message and per-day prices. The call needs a `confirmedCost` of at least that quote for the
 same operation and arguments (one confirmation per quote, valid ten minutes,
 else code `quote_required`), and reserves it against the kit budget (the
-`src/ai/budget.js` ledger, key `<prefix>:services:budget`) before sending (else
+`src/core/budget.js` ledger, key `<prefix>:services:budget`) before sending (else
 code `budget`). Reads are not quoted; a cost they report is recorded. The ledger
 is a guard; the DBA grant's `spend_usd_per_month` and the services' own caps
 enforce. A 402 (or HashBin's 400 `insufficient_balance`) is code `payment_required` with

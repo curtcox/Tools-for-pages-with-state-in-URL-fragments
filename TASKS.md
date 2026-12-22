@@ -139,12 +139,16 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
 - [ ] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests
   - [x] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests who:claude done:2026-12-21
     src/core/validate.js and connect/service.js; tests/validate.test.js; npm test 464 pass, check pass
-  - [/] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate who:claude
-  - [/] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate who:claude
-  - [/] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate who:claude
+  - [x] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate who:claude done:2026-12-21
+    Patterns in src/core/validate.js, ALIAS_NAME in core/cid.js; only the classic sw-push.js worker keeps a copy
+  - [x] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate who:claude done:2026-12-21
+    exactURL and isExactOrigin in src/core/validate.js
+  - [x] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate who:claude done:2026-12-21
+    checkShape over declared shapes in connect/config, connect/cronly, core/config and library/catalog; npm test 464 pass, check pass
   - [ ] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests
   - [ ] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats
-  - [/] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests who:claude
+  - [x] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests who:claude done:2026-12-21
+    budget in core, on-error in ui, shell opens feedback through runtime-context, subetha off cronly; npm test 464 pass, browsers 342 pass (chromium, firefox, webkit, Pixel 7, iPhone 14)
   - [x] Turn the per-version HashBin SDK SRI ifs in tools/check.mjs into a data table ^check-pins-data needs:js who:claude done:2026-12-21
     UPSTREAM_SDK_SRI table; an SDK file without an entry now fails; npm test 459 pass, check pass
   - [ ] Split feedback/panel.js and the densest panels into smaller modules, one statement per line ^split-dense needs:js,tests after:structure-tools-survey

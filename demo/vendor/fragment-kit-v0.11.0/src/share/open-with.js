@@ -4,10 +4,9 @@
 // until the person acts in the receiving app. Nothing is fetched; the registry is configuration.
 import { createDialog, element } from '../ui/dialog.js';
 import { createAppRegistry } from '../core/apps.js';
-import { bytes } from '../core/bytes.js';
+import { bytes, formatBytes } from '../core/bytes.js';
 
-const formatBytes = n => n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1048576).toFixed(1)} MiB`;
-const base = href => { const url = new URL(href); return url.origin + url.pathname.replace(/[^/]*$/, ''); };
+const baseURL = href => { const url = new URL(href); return url.origin + url.pathname.replace(/[^/]*$/, ''); };
 
 /**
  * The apps that can open `doc`, with the link each would get and what the person should know. Data only.
@@ -15,7 +14,7 @@ const base = href => { const url = new URL(href); return url.origin + url.pathna
  */
 export function openWithChoices({ registry, urlState, type, doc, exclude = [] }) {
   const payload = urlState.documents.serialize(doc), size = bytes(payload).length;
-  const skip = new Set(exclude.map(base));
+  const skip = new Set(exclude.map(baseURL));
   return registry.find({ type: type.type, version: 1, bytes: size })
     .filter(app => app.opens.includes('v1') && !skip.has(app.origin + app.path))
     .map(app => {

@@ -1,6 +1,6 @@
-import { bytes as toBytes, bounded, text as decodeText, MAX_BYTES } from '../core/bytes.js';
+import { bytes as toBytes, bounded, formatBytes, text as decodeText, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
-import { SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
+import { REPO, SLUG, checkFields, isPlainObject, isoTime } from '../core/validate.js';
 
 export const REPORT_FORMAT = 'fragment-kit-report';
 export const REPORT_VERSION = 1;
@@ -34,7 +34,6 @@ export class ReportError extends Error {
   }
 }
 
-const REPO = /^[\w.-]+\/[\w.-]+$/;
 const SHOT_ID = /^[\w.-]{1,64}$/;
 const invalid = message => new ReportError('invalid', `This report bundle is invalid: ${message}`);
 
@@ -117,6 +116,9 @@ export function encodeBase64Bytes(data) {
   return btoa(binary);
 }
 
+/** A name that is safe in a download or an archive. */
+export const safeFileName = (value, max = 80) => String(value ?? '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, max);
+
 export function validateReportImage(shot, index = 0) {
   const where = `Screenshot ${index + 1}`;
   checkOnly(shot, ['id', 'name', 'mime', 'width', 'height', 'caption', 'bytes', 'data'], ['mime', 'data'], where);
@@ -127,7 +129,7 @@ export function validateReportImage(shot, index = 0) {
   if (!SHOT_ID.test(id)) throw invalid(`${where} has an invalid id.`);
   const ext = shot.mime === 'image/png' ? 'png' : shot.mime === 'image/jpeg' ? 'jpg' : 'webp';
   const name = typeof shot.name === 'string' && shot.name.trim()
-    ? shot.name.trim().replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80)
+    ? safeFileName(shot.name.trim())
     : `${id}.${ext}`;
   const width = Number.isInteger(shot.width) && shot.width > 0 && shot.width <= 16384 ? shot.width : null;
   const height = Number.isInteger(shot.height) && shot.height > 0 && shot.height <= 16384 ? shot.height : null;
@@ -463,8 +465,7 @@ export function formatReportMarkdown(report, { cid = null, contentBase = 'https:
     if (env.serviceWorker) lines.push(`- Service worker: ${env.serviceWorker}`);
     if (typeof env.offlineReady === 'boolean') lines.push(`- Offline ready: ${env.offlineReady}`);
     if (env.storage) {
-      const fmt = n => n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`;
-      lines.push(`- Storage estimate: ${env.storage.usage !== undefined ? fmt(env.storage.usage) : '?'} used / ${env.storage.quota !== undefined ? fmt(env.storage.quota) : '?'} quota`);
+      lines.push(`- Storage estimate: ${env.storage.usage !== undefined ? formatBytes(env.storage.usage) : '?'} used / ${env.storage.quota !== undefined ? formatBytes(env.storage.quota) : '?'} quota`);
     }
     if (env.memory?.usedJSHeapSize !== undefined) {
       const mb = n => `${(n / 1024 / 1024).toFixed(1)} MiB`;

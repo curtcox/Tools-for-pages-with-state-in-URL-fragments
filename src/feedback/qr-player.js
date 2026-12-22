@@ -1,8 +1,8 @@
+import { formatBytes } from '../core/bytes.js';
 import { element, download } from '../ui/dialog.js';
 import { qrSvg, qrPng } from '../qr/encode.js';
 import { encodeQrSequence, QR_SEQUENCE_PRESETS } from '../qr/sequence.js';
 
-const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 
 /**
  * Visible animated & manually-steppable QR code sequence player.

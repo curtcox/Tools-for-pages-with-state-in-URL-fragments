@@ -1,6 +1,6 @@
 import { KIT_VERSION } from '../core/version.js';
 import { setCollectorFactory } from '../core/runtime-context.js';
-import { ALLOWED_IMAGE_MIMES, REPORT_LIMITS, REPORT_LOG_LEVELS, ReportError, encodeBase64Bytes, redactSensitive, sanitizeUrl } from './schema.js';
+import { ALLOWED_IMAGE_MIMES, REPORT_LIMITS, REPORT_LOG_LEVELS, ReportError, encodeBase64Bytes, redactSensitive, safeFileName, sanitizeUrl } from './schema.js';
 
 function stringifyArg(value, depth = 0, seen = new WeakSet()) {
   if (value === null) return 'null';
@@ -411,7 +411,7 @@ export async function processScreenshotBlob(blob, {
         if (best) {
           if (best.bytes > limit) throw new ReportError('too-large', `Compressed screenshot (${best.bytes} B) still exceeds the ${limit} byte limit.`);
           const ext = best.mime === 'image/png' ? 'png' : best.mime === 'image/jpeg' ? 'jpg' : 'webp';
-          const baseName = (name || blob.name || id).replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64) || id;
+          const baseName = safeFileName((name || blob.name || id).replace(/\.[^.]+$/, ''), 64) || id;
           return { id, name: `${baseName}.${ext}`, mime: best.mime, width: best.width, height: best.height, ...(caption ? { caption } : {}), bytes: best.bytes, data: best.data };
         }
       } finally { decoded.close(); }
@@ -423,7 +423,7 @@ export async function processScreenshotBlob(blob, {
   const raw = new Uint8Array(await blob.arrayBuffer());
   if (raw.byteLength > limit) throw new ReportError('too-large', `Screenshot exceeds the ${limit} byte limit.`);
   const ext = inputMime === 'image/png' ? 'png' : inputMime === 'image/jpeg' ? 'jpg' : 'webp';
-  const baseName = (name || blob.name || id).replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64) || id;
+  const baseName = safeFileName((name || blob.name || id).replace(/\.[^.]+$/, ''), 64) || id;
   return { id, name: `${baseName}.${ext}`, mime: inputMime, ...(caption ? { caption } : {}), bytes: raw.byteLength, data: encodeBase64Bytes(raw) };
 }
 

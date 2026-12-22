@@ -86,5 +86,5 @@ test('Open with… offers registry apps that take this document and says what is
   assert.match(url.hash, /^#v1\./, 'a #v1. link even when this app writes legacy links');
   assert.deepEqual(JSON.parse(decompress(url.hash.slice(4))).test, { width: 640 });
   assert.equal(choice.host, 'other.example/app/');
-  assert.match(choice.sends, /whole document \(\d+ bytes\)/); assert.match(choice.lost[0], /settings \(w\)/);
+  assert.match(choice.sends, /whole document \(\d+ B\)/); assert.match(choice.lost[0], /settings \(w\)/);
 });

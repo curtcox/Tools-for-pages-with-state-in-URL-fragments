@@ -9,7 +9,7 @@ const MAX_PROMPT_LOGS = 150;
 
 const assertKeys = (value, allowed, label) => checkFields(value, { allowed }, label, detail => { throw new Error(`${detail}.`); });
 
-function byteLimit(value, fallback = MAX_BYTES) {
+function promptLimit(value, fallback = MAX_BYTES) {
   return Number.isSafeInteger(value) && value > 0 && value <= MAX_BYTES ? value : fallback;
 }
 
@@ -93,7 +93,7 @@ export async function prepareFeedbackAnalysis({ report, config, type } = {}) {
     { role: 'system', content: system },
     { role: 'user', content: JSON.stringify(payload) },
   ];
-  const limit = byteLimit(config?.ai?.maxBytes);
+  const limit = promptLimit(config?.ai?.maxBytes);
   const prompt = bounded(JSON.stringify(messages), limit);
   return Object.freeze({
     kind: 'analyze',
@@ -167,7 +167,7 @@ export async function prepareFeedbackOptimization({ report, answers = [], config
     { role: 'system', content: system },
     { role: 'user', content: JSON.stringify(payload) },
   ];
-  const limit = byteLimit(config?.ai?.maxBytes);
+  const limit = promptLimit(config?.ai?.maxBytes);
   const prompt = bounded(JSON.stringify(messages), limit);
   return Object.freeze({
     kind: 'optimize',

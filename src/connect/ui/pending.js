@@ -1,14 +1,9 @@
 import { element } from '../../ui/dialog.js';
-import { button, money, showError } from './common.js';
+import { button, money, showError, when } from './common.js';
 
 const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
 const STATE_TEXT = { waiting: 'waiting for approval', ready: 'approved — ready to send', done: 'sent', denied: 'denied',
   expired: 'expired', cancelled: 'cancelled', uncertain: 'sent, but the reply was lost — check on the service before trying again' };
-const when = (seconds, document) => {
-  if (!Number.isSafeInteger(seconds)) return '';
-  const locale = document.defaultView?.navigator?.language;
-  return new Date(seconds * 1000).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
-};
 
 /**
  * "Waiting for approval": paid calls a gate on devicebasedauth.org is holding (a P2PMFA circle, or a vault procedure).

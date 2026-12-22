@@ -1,10 +1,9 @@
 import { element } from '../../ui/dialog.js';
-import { button, field, showError } from './common.js';
+import { button, field, showError, when } from './common.js';
 import { hostText } from '../errors.js';
 
 const STATE_TEXT = { open: 'waiting for approvals', ready: 'approved — the requester finishes on notjustme.us', released: 'released', rehearsed: 'drill finished — nothing was released',
   cancelled: 'cancelled', vetoed: 'vetoed', denied: 'denied', expired: 'expired' };
-const when = (seconds, document) => Number.isSafeInteger(seconds) ? new Date(seconds * 1000).toLocaleString(document.defaultView?.navigator?.language, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
 /**
  * notjustme.us requests: start a drill on a secret the app names, follow its requests, cancel one, and open

@@ -3,7 +3,7 @@
 // Nothing here fetches unless asked to with a base URL the user chose (T1).
 import { bytes, text, readResponse } from './bytes.js';
 import { loadContent } from './content.js';
-import { SLUG, VERB, checkFields, isObject, isPlainText, isSecureURL, nestsDeeper } from './validate.js';
+import { SLUG, VERB, checkFields, deepFreeze, isExactOrigin, isObject, isPlainText, nestsDeeper } from './validate.js';
 
 export const APP_LIMITS = Object.freeze({ manifestBytes: 65536, registryBytes: 1048576, registryApps: 500, depth: 16 });
 const MEDIA = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
@@ -18,21 +18,16 @@ const fail = (code, message) => { throw new AppManifestError(code, message); };
 function exactKeys(value, required, optional, code) {
   checkFields(value, { allowed: [...required, ...optional], required }, code, message => fail(code, `${message}.`));
 }
-function checkOrigin(value, code = 'origin') {
-  let url; try { url = new URL(value); } catch { fail(code, 'Invalid origin.'); }
-  if (typeof value !== 'string' || url.origin !== value) fail(code, 'Not an exact origin.');
-  if (!isSecureURL(url)) fail(code, 'An app origin must use HTTPS.');
-}
+const checkAppOrigin = (value, code = 'origin') => { if (!isExactOrigin(value)) fail(code, 'An app origin must be an exact HTTPS origin.'); };
 function checkUrl(value, code) {
   if (typeof value !== 'string' || value.length > 2048) fail(code, 'URL missing or too long.');
   let url; try { url = new URL(value); } catch { fail(code, 'Invalid URL.'); }
-  checkOrigin(url.origin, code);
+  checkAppOrigin(url.origin, code);
   if (url.username || url.password || value.includes('#') || url.href !== value) fail(code, 'A link must be a normalized URL without credentials or fragment.');
 }
 function checkPath(value, code = 'path') {
   if (typeof value !== 'string' || value.length > 256 || !/^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(value) || /\/\.\.?\//.test(value)) fail(code, 'path must start and end with "/" and have no . or .. segments.');
 }
-const checkDepth = value => { if (nestsDeeper(value, APP_LIMITS.depth)) fail('depth', 'JSON nests too deeply.'); };
 function list(value, code, max, check) {
   if (!Array.isArray(value) || value.length > max) fail(code, 'Expected a bounded list.');
   value.forEach(check);
@@ -43,14 +38,14 @@ const checkMaxBytes = (value, code) => { if (!Number.isSafeInteger(value) || val
 
 /** Check a `256t-app` manifest object: exactly the spec's fields, no more. Returns it. */
 export function checkAppManifest(manifest) {
-  checkDepth(manifest);
+  if (nestsDeeper(manifest, APP_LIMITS.depth)) fail('depth', 'JSON nests too deeply.');
   exactKeys(manifest, ['format', 'version', 'name', 'origin', 'path', 'opens', 'operations'],
     ['description', 'documents', 'accepts', 'exports', 'callbacks', 'embed', 'links'], 'manifest');
   if (manifest.format !== '256t-app') fail('format', 'format must be "256t-app".');
   if (manifest.version !== 1) fail('version', 'Unsupported manifest version.');
   if (!isPlainText(manifest.name, 1, 100)) fail('name', 'name must be 1-100 plain characters.');
   if (Object.hasOwn(manifest, 'description') && !isPlainText(manifest.description, 1, 1000)) fail('description', 'description must be 1-1000 plain characters.');
-  checkOrigin(manifest.origin);
+  checkAppOrigin(manifest.origin);
   checkPath(manifest.path);
   list(manifest.opens, 'opens', OPENS.length, item => { if (!OPENS.includes(item)) fail('opens', `Unknown form: ${item}`); });
   list(manifest.operations, 'operations', OPERATIONS.length, item => { if (!OPERATIONS.includes(item)) fail('operations', `Unknown operation: ${item}`); });
@@ -91,7 +86,7 @@ export function checkAppManifest(manifest) {
 /** An app's base URL (`origin + path`) as an exact string, or a thrown `base` error. */
 export function appBaseUrl(value) {
   let url; try { url = new URL(value); } catch { fail('base', 'Enter the app\'s address.'); }
-  checkOrigin(url.origin, 'base');
+  checkAppOrigin(url.origin, 'base');
   if (url.username || url.password || url.search || url.hash) fail('base', 'An app address has no sign-in, query or fragment.');
   checkPath(url.pathname, 'base');
   return url.origin + url.pathname;
@@ -132,7 +127,6 @@ export const parseAppRegistry = data => checkAppRegistry(json(data, APP_LIMITS.r
 /** The registry Fragment Kit ships. It is empty until apps serve manifests; deployments configure their own. */
 export const KIT_APP_REGISTRY = Object.freeze({ format: '256t-registry', version: 1, name: 'Fragment Kit', apps: Object.freeze([]) });
 
-const deepFreeze = value => { if (value && typeof value === 'object') { Object.values(value).forEach(deepFreeze); Object.freeze(value); } return value; };
 /** `apps: { registry }` app config: a registry object, checked and frozen. Undefined means the kit's registry. */
 export function validateAppsConfig(apps) {
   if (apps === undefined) return Object.freeze({ registry: KIT_APP_REGISTRY });
@@ -161,7 +155,6 @@ export async function loadAppRegistry(cid, options = {}) {
   return parseAppRegistry(await loadContent(cid, { ...options, maxBytes: APP_LIMITS.registryBytes }));
 }
 
-const clone = value => structuredClone(value);
 /**
  * The apps a chooser can offer, from the configured registry (`config.apps.registry`, or `registry`). `find`
  * filters by what the content needs; `check` fetches a user-chosen app's manifest and reports whether it differs
@@ -173,22 +166,22 @@ export function createAppRegistry({ config, registry, fetchSource = globalThis.f
   const key = base => { const url = new URL(appBaseUrl(base)); return url.origin + url.pathname; };
   return Object.freeze({
     name: source.name ?? null,
-    list() { return [...apps.values()].map(clone); },
-    get(base) { const app = apps.get(key(base)); return app ? clone(app) : null; },
+    list() { return [...apps.values()].map(app => structuredClone(app)); },
+    get(base) { const app = apps.get(key(base)); return app ? structuredClone(app) : null; },
     /** Apps that can take this: any of `type` (a document type and version), `media`, `operation`, `verb`. */
     find({ type, version, media, bytes: size, operation, verb } = {}) {
       return [...apps.values()].filter(app =>
         (!type || app.documents?.some(d => d.type === type && (version == null || d.versions.includes(version)) && (size == null || size <= d.maxBytes)))
         && (!media || app.accepts?.some(a => a.media === media && (size == null || a.maxBytes == null || size <= a.maxBytes)))
         && (!operation || app.operations.includes(operation))
-        && (!verb || app.callbacks?.some(c => c.verb === verb))).map(clone);
+        && (!verb || app.callbacks?.some(c => c.verb === verb))).map(app => structuredClone(app));
     },
     async check(base, options = {}) {
       const fetched = await fetchAppManifest(key(base), { fetchSource, ...options });
       const listed = apps.get(fetched.origin + fetched.path) ?? null;
-      return { fetched, listed: listed && clone(listed), changed: !listed || JSON.stringify(listed) !== JSON.stringify(fetched) };
+      return { fetched, listed: listed && structuredClone(listed), changed: !listed || JSON.stringify(listed) !== JSON.stringify(fetched) };
     },
     /** Use a fetched manifest the user has seen and accepted, in place of the registry's copy, for this session. */
-    accept(manifest) { const value = deepFreeze(checkAppManifest(structuredClone(manifest))); apps.set(value.origin + value.path, value); return clone(value); },
+    accept(manifest) { const value = deepFreeze(checkAppManifest(structuredClone(manifest))); apps.set(value.origin + value.path, value); return structuredClone(value); },
   });
 }

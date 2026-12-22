@@ -1,4 +1,6 @@
 // Extracted without changing messages; see vendor/LICENSE-graphvizonline.
+/** How is.gd starts a refusal in its plain-text reply. */
+const UPSTREAM_ERROR = /^\s*Error\b/i;
 class ShareError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
@@ -47,11 +49,11 @@ class ShareClient {
       catch (_) { throw new ShareError('response', 'AllOrigins returned an unreadable response. Retry later, or choose Save to HashBin.'); }
       const upstreamStatus = Number(result?.status?.http_code);
       if (Number.isInteger(upstreamStatus) && upstreamStatus >= 400 &&
-          !(typeof result?.contents === 'string' && /^\s*Error\b/i.test(result.contents))) {
+          !(typeof result?.contents === 'string' && UPSTREAM_ERROR.test(result.contents))) {
         throw this.httpError('is.gd (shortening service)', upstreamStatus);
       }
       if (typeof result?.contents !== 'string' || !result.contents.trim() ||
-          (result.contents.length > 256 && !/^\s*Error\b/i.test(result.contents))) {
+          (result.contents.length > 256 && !UPSTREAM_ERROR.test(result.contents))) {
         throw new ShareError('response', 'AllOrigins returned an incomplete or unexpected response instead of a short link. Retry later, or choose Save to HashBin.');
       }
       const contents = result.contents.trim();

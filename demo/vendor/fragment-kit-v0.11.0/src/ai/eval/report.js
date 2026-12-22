@@ -1,5 +1,6 @@
 import { keys, parseData, string, number } from '../data.js';
 import { isCID } from '../../core/cid.js';
+import { HEX_DIGEST } from '../../core/validate.js';
 const resultKeys = ['case', 'requestedModel', 'model', 'provider', 'repeat', 'promptHash', 'private', 'success', 'valid', 'cost', 'usage', 'timing', 'checks', 'changedRatio', 'outputHash', 'top2', 'source', 'answer', 'brier', 'logLoss', 'failure'];
 export function parseReport(input) {
   const report = parseData(input, 1024 * 1024);
@@ -9,10 +10,10 @@ export function parseReport(input) {
   keys(report.parameters, ['maxTokens', 'repeats'], 'report parameters'); for (const value of Object.values(report.parameters)) number(value, 'report parameter', { min:1, integer:true });
   for (const r of report.results) {
     keys(r, resultKeys, 'report result'); string(r.case, 'case ID', 100); string(r.requestedModel, 'model', 2048);
-    if (typeof r.success !== 'boolean' || typeof r.valid !== 'boolean' || !/^[a-f0-9]{64}$/.test(r.promptHash)) throw new Error('Invalid report result.');
+    if (typeof r.success !== 'boolean' || typeof r.valid !== 'boolean' || !HEX_DIGEST.test(r.promptHash)) throw new Error('Invalid report result.');
     for (const field of ['model','provider','source','answer','failure']) if (r[field] != null) string(r[field], `result ${field}`, 2048);
     number(r.repeat, 'repeat', { integer:true });
-    if (r.outputHash !== undefined && !/^[a-f0-9]{64}$/.test(r.outputHash)) throw new Error('Invalid output hash.');
+    if (r.outputHash !== undefined && !HEX_DIGEST.test(r.outputHash)) throw new Error('Invalid output hash.');
     if (r.top2 != null && typeof r.top2 !== 'boolean') throw new Error('Invalid top-2 result.');
     if (r.private !== undefined && typeof r.private !== 'boolean') throw new Error('Invalid private result flag.');
     if (r.source != null && !['native','emulated'].includes(r.source)) throw new Error('Invalid decision source.');

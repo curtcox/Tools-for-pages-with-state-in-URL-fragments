@@ -1,6 +1,6 @@
 import { bytes as toBytes, bounded, MAX_BYTES } from '../core/bytes.js';
 import { isCID } from '../core/cid.js';
-import { ReportError, decodeBase64Bytes, formatReportMarkdown, normalizeReport } from './schema.js';
+import { ReportError, decodeBase64Bytes, formatReportMarkdown, normalizeReport, safeFileName } from './schema.js';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -109,16 +109,18 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
 }
 
 function safeFileSegment(name, fallback) {
-  const cleaned = String(name ?? '').replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 80);
+  const cleaned = safeFileName(name).replace(/^\.+/, '');
   return cleaned || fallback;
 }
 
-export function reportZipFileName(report, cid = null) {
+/** What a report's files are called, before the extension. */
+export function reportBaseName(report, cid = null) {
   const slug = (report.app?.slug || 'app').replace(/[^a-z0-9-]/gi, '-').toLowerCase();
   const kind = report.kind === 'feature' ? 'feature' : 'bug';
   const suffix = cid && isCID(cid) ? `-${cid.slice(0, 12)}` : '';
-  return `${slug}-${kind}${suffix}.fk-report.zip`;
+  return `${slug}-${kind}${suffix}.fk-report`;
 }
+export const reportZipFileName = (report, cid = null) => `${reportBaseName(report, cid)}.zip`;
 
 /**
  * Package a normalized report into a ready-to-share unpacked ZIP archive containing

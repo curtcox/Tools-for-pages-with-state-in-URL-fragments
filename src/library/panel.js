@@ -1,6 +1,6 @@
 import { showFailure } from '../ui/on-error.js';
 import { element, createDialog, download } from '../ui/dialog.js';
-import { bounded, MAX_BYTES } from '../core/bytes.js';
+import { bounded, formatBytes, MAX_BYTES } from '../core/bytes.js';
 import { computeCID, isCID } from '../core/cid.js';
 import { loadContent } from '../core/content.js';
 import { LibraryError } from './backends.js';
@@ -11,7 +11,6 @@ const MODES = Object.freeze({
   compact: 'Compact: contents already on 256t are referenced, new work is included',
   references: 'References only: every revision must already be published to 256t',
 });
-const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 const formatDate = iso => { try { return new Date(iso).toLocaleString(); } catch { return iso; } };
 const excerpt = (value, limit = 90) => { const line = String(value ?? '').split('\n').find(Boolean)?.trim() ?? ''; return [...line].slice(0, limit).join(''); };
 

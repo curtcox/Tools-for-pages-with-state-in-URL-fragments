@@ -2,7 +2,7 @@ import { MAX_BYTES } from './bytes.js';
 import { validateSelfHostedConfig } from './self-hosted.js';
 import { registerConfig } from './runtime-context.js';
 import { validateAppsConfig } from './apps.js';
-import { checkFields, isObject, isSecureURL } from './validate.js';
+import { CREDENTIAL_HEADER, EMAIL, HEADER_NAME, REPO, STORAGE_PREFIX, checkShape, isInteger, isObject, isSecureURL } from './validate.js';
 
 export function safeURL(value, base) {
   const url = new URL(value, base);
@@ -14,8 +14,8 @@ export function createConfig(input, { document = globalThis.document } = {}) {
   for (const key of ['slug', 'name', 'storagePrefix', 'canonicalOrigin', 'recoveryOrigin', 'repo', 'docs', 'gallery', 'documentType']) {
     if (typeof input[key] !== 'string' || !input[key].trim()) throw new Error(`Missing app config: ${key}.`);
   }
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(input.slug) || !/^[\w.-]+:?$/.test(input.storagePrefix)) throw new Error('Invalid app slug or storage prefix.');
-  if (!/^[\w.-]+\/[\w.-]+$/.test(input.repo)) throw new Error('Invalid GitHub repository.');
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(input.slug) || !STORAGE_PREFIX.test(input.storagePrefix)) throw new Error('Invalid app slug or storage prefix.');
+  if (!REPO.test(input.repo)) throw new Error('Invalid GitHub repository.');
   const canonicalOrigin = safeURL(input.canonicalOrigin).href;
   const recoveryOrigin = safeURL(input.recoveryOrigin).href;
   for (const href of [canonicalOrigin, recoveryOrigin]) {
@@ -107,7 +107,7 @@ export function validateFeedbackConfig(feedback) {
     out.appVersion = feedback.appVersion.trim();
   }
   if (feedback.supportEmail !== undefined) {
-    if (typeof feedback.supportEmail !== 'string' || (feedback.supportEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(feedback.supportEmail.trim()))) throw new Error('Invalid feedback supportEmail.');
+    if (typeof feedback.supportEmail !== 'string' || (feedback.supportEmail.trim() && !EMAIL.test(feedback.supportEmail.trim()))) throw new Error('Invalid feedback supportEmail.');
     out.supportEmail = feedback.supportEmail.trim();
   }
   if (feedback.subethaTopic !== undefined) {
@@ -124,8 +124,8 @@ export function validateFeedbackConfig(feedback) {
     if (!feedback.webhookHeaders || typeof feedback.webhookHeaders !== 'object' || Array.isArray(feedback.webhookHeaders)) throw new Error('Invalid feedback webhookHeaders.');
     const headers = {};
     for (const [k, v] of Object.entries(feedback.webhookHeaders)) {
-      if (typeof v !== 'string' || !/^[A-Za-z0-9-]+$/.test(k) || k.length > 64 || v.length > 512) throw new Error('Invalid feedback webhook header.');
-      if (/^(?:authorization|cookie|set-cookie|x-api-key|proxy-authorization)$/i.test(k)) throw new Error('Feedback webhookHeaders must not contain credentials.');
+      if (typeof v !== 'string' || !HEADER_NAME.test(k) || v.length > 512) throw new Error('Invalid feedback webhook header.');
+      if (CREDENTIAL_HEADER.test(k)) throw new Error('Feedback webhookHeaders must not contain credentials.');
       headers[k] = v;
     }
     out.webhookHeaders = Object.freeze(headers);
@@ -133,39 +133,41 @@ export function validateFeedbackConfig(feedback) {
   return Object.freeze(out);
 }
 
+const AI_ROUTES = ['openrouter', 'openai', 'anthropic', 'gemini', 'local', 'browser', 'paste'];
+/** Where an app, an AI host or a gateway is: a secure URL ending in `/`, with no credentials, query or fragment. */
+function isBaseURL(value) {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return isSecureURL(url) && !url.username && !url.password && !url.search && !url.hash && url.pathname.endsWith('/');
+}
+const modelName = { test: value => typeof value === 'string' && value.includes(':'), says: 'must name a model as "route:model"' };
+const amount = { test: value => Number.isFinite(value) && value >= 0, says: 'must be an amount in USD' };
+const endpoint = { test: isBaseURL, says: 'must be an HTTPS URL ending in / (HTTP only on loopback)' };
+const AI = {
+  deployments: { required: true, test: isObject, says: 'must be an object' },
+  routes: { required: true, test: value => Array.isArray(value) && value.length > 0 && new Set(value).size === value.length && value.every(route => AI_ROUTES.includes(route)), says: `must list distinct routes from ${AI_ROUTES.join(', ')}` },
+  defaults: {}, budget: {},
+  models: { test: Array.isArray, says: 'must be a list' },
+  layout: { test: value => ['ask-first', 'tabs', 'dialog'].includes(value), says: 'must be ask-first, tabs or dialog' },
+  maxBytes: { test: value => isInteger(value, 1, MAX_BYTES), says: `must be 1 to ${MAX_BYTES} bytes` },
+};
+const AI_DEPLOYMENT = { connection: { required: true, test: value => ['direct', 'host', 'gateway'].includes(value), says: 'must be direct, host or gateway' }, host: endpoint, url: endpoint };
+
 /** Validate AI configuration without loading the opt-in AI entry point. */
 export function validateAiConfig(ai) {
   if (ai === undefined) return undefined;
-  const only = (value, allowed) => checkFields(value, { allowed }, 'AI configuration', detail => { throw new Error(`Invalid AI configuration field: ${detail}.`); });
-  const endpoint = value => {
-    if (typeof value !== 'string') throw new Error('Missing AI endpoint.');
-    const url = safeURL(value);
-    if (url.search || url.hash || !url.pathname.endsWith('/') || !isSecureURL(url)) throw new Error('Invalid AI deployment URL.');
-    return url;
-  };
-  only(ai, ['deployments', 'routes', 'defaults', 'models', 'layout', 'maxBytes', 'budget']);
-  if (!isObject(ai.deployments)) throw new Error('AI deployments are required.');
+  const fail = detail => { throw new Error(`Invalid AI configuration: ${detail}.`); };
+  const check = (value, shape, label) => checkShape(value, shape, label, fail);
+  check(ai, AI, 'ai');
   for (const [base, deployment] of Object.entries(ai.deployments)) {
-    endpoint(base); only(deployment, ['connection', 'host', 'url']);
-    if (!['direct', 'host', 'gateway'].includes(deployment.connection)) throw new Error('Invalid AI connection.');
-    if (deployment.connection === 'host') {
-      const host = endpoint(deployment.host);
-      if (host.origin === new URL(base).origin) throw new Error('AI host needs a separate origin.');
-    } else if (deployment.host !== undefined) throw new Error('Unexpected AI host.');
-    if (deployment.connection === 'gateway') endpoint(deployment.url);
-    else if (deployment.url !== undefined) throw new Error('Unexpected AI gateway.');
+    if (!isBaseURL(base)) fail(`a deployment ${endpoint.says}`);
+    check(deployment, AI_DEPLOYMENT, 'ai deployment');
+    const { connection, host, url } = deployment;
+    if ((host !== undefined) !== (connection === 'host')) fail('a deployment has a host exactly when its connection is host');
+    if ((url !== undefined) !== (connection === 'gateway')) fail('a deployment has a url exactly when its connection is gateway');
+    if (host && new URL(host).origin === new URL(base).origin) fail('the AI host needs a separate origin');
   }
-  if (!Array.isArray(ai.routes) || !ai.routes.length || new Set(ai.routes).size !== ai.routes.length || ai.routes.some(r => !['openrouter', 'openai', 'anthropic', 'gemini', 'local', 'browser', 'paste'].includes(r))) throw new Error('Invalid AI routes.');
-  if (ai.defaults !== undefined) {
-    only(ai.defaults, ['generate', 'decide']);
-    for (const value of Object.values(ai.defaults)) if (typeof value !== 'string' || !value.includes(':')) throw new Error('Invalid AI default model.');
-  }
-  if (ai.layout !== undefined && !['ask-first', 'tabs', 'dialog'].includes(ai.layout)) throw new Error('Invalid AI layout.');
-  if (ai.maxBytes !== undefined && (!Number.isSafeInteger(ai.maxBytes) || ai.maxBytes < 1 || ai.maxBytes > MAX_BYTES)) throw new Error('Invalid AI maxBytes.');
-  if (ai.models !== undefined && !Array.isArray(ai.models)) throw new Error('Invalid AI models.');
-  if (ai.budget !== undefined) {
-    only(ai.budget, ['total', 'day', 'month']);
-    if (Object.values(ai.budget).some(n => !Number.isFinite(n) || n < 0)) throw new Error('Invalid AI budget.');
-  }
+  if (ai.defaults !== undefined) check(ai.defaults, { generate: modelName, decide: modelName }, 'ai.defaults');
+  if (ai.budget !== undefined) check(ai.budget, { total: amount, day: amount, month: amount }, 'ai.budget');
   return Object.freeze(structuredClone(ai));
 }

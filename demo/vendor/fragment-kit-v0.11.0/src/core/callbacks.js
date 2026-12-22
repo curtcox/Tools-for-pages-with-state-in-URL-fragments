@@ -4,7 +4,7 @@
 // Nothing here navigates by itself, and a result is data only.
 import { encode64, decode64, bytes, text } from './bytes.js';
 import { createStorage } from './storage.js';
-import { VERB, isObject, isPlainText, isSecureURL, nestsDeeper } from './validate.js';
+import { VERB, isExactOrigin, isObject, isPlainText, nestsDeeper } from './validate.js';
 
 export const CALLBACK_LIMITS = Object.freeze({ returnUrl: 2048, encoded: 16384, json: 12288, depth: 16, message: 1000 });
 const STATE = /^[A-Za-z0-9_-]{22,64}$/, ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -17,22 +17,19 @@ export class CallbackError extends Error {
 }
 const fail = (code, message) => { throw new CallbackError(code, message); };
 
-function checkOrigin(value, code) {
-  let url; try { url = new URL(value); } catch { fail(code, 'Invalid callback origin.'); }
-  if (typeof value !== 'string' || url.origin !== value) fail(code, 'A callback origin must be an exact origin.');
-  if (!isSecureURL(url)) fail(code, 'A callback origin must use HTTPS.');
+function checkCallbackOrigin(value, code) {
+  if (!isExactOrigin(value)) fail(code, 'A callback origin must be an exact HTTPS origin.');
   return value;
 }
 function checkReturn(value) {
   if (typeof value !== 'string' || value.length > CALLBACK_LIMITS.returnUrl) fail('return', 'The return URL is missing or too long.');
   let url; try { url = new URL(value); } catch { fail('return', 'Invalid return URL.'); }
-  checkOrigin(url.origin, 'return');
+  checkCallbackOrigin(url.origin, 'return');
   if (url.username || url.password) fail('return', 'The return URL carries credentials.');
   if (value.includes('#')) fail('return', 'The return URL carries a fragment.');
   if (url.href !== value) fail('return', 'The return URL is not in normalized form.');
   return url;
 }
-const checkDepth = value => { if (nestsDeeper(value, CALLBACK_LIMITS.depth)) fail('depth', 'The callback payload nests too deeply.'); };
 function checkResult(result) {
   if (!isObject(result) || Object.keys(result).length !== 1) fail('result', 'A callback result has exactly one of ok, cancelled or error.');
   if (Object.hasOwn(result, 'cancelled')) { if (result.cancelled !== true) fail('result', 'cancelled must be true.'); return; }
@@ -48,10 +45,10 @@ export function checkCallbackPayload(payload) {
   if (!isObject(payload)) fail('payload', 'A callback payload must be an object.');
   const keys = Object.keys(payload);
   if (keys.length !== 4 || !['from', 'verb', 'state', 'result'].every(key => keys.includes(key))) fail('payload', 'A callback payload has exactly from, verb, state and result.');
-  checkOrigin(payload.from, 'from');
+  checkCallbackOrigin(payload.from, 'from');
   if (typeof payload.verb !== 'string' || !VERB.test(payload.verb)) fail('verb', 'Invalid callback verb.');
   if (typeof payload.state !== 'string' || !STATE.test(payload.state)) fail('state', 'Invalid callback state.');
-  checkDepth(payload);
+  if (nestsDeeper(payload, CALLBACK_LIMITS.depth)) fail('depth', 'The callback payload nests too deeply.');
   checkResult(payload.result);
   return payload;
 }
@@ -127,7 +124,7 @@ export function createCallbacks({ config, storage, kind = 'sessionStorage', ttl 
      */
     request(target, { verb = null, returnUrl } = {}) {
       const url = new URL(target);
-      checkOrigin(url.origin, 'origin');
+      checkCallbackOrigin(url.origin, 'origin');
       if (url.username || url.password) fail('origin', 'A callback target cannot carry credentials.');
       if (verb !== null && (typeof verb !== 'string' || !VERB.test(verb))) fail('verb', 'Invalid callback verb.');
       let back; try { back = new URL(returnUrl ?? globalThis.location?.href); } catch { fail('return', 'Give the URL to return to.'); }

@@ -1,5 +1,6 @@
 import { createDialog, element, download } from '../ui/dialog.js';
 import { describeError } from '../ui/on-error.js';
+import { formatBytes } from '../core/bytes.js';
 import { createDocuments } from '../core/envelope.js';
 import { isCID } from '../core/cid.js';
 import {
@@ -23,7 +24,6 @@ import {
 import { createQrSequencePlayer } from './qr-player.js';
 import { createReportViewer } from './viewer.js';
 
-const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 
 /**
  * Standard Feedback / Bug Report & Feature Request panel for any Fragment Kit app.

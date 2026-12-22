@@ -10,6 +10,18 @@ export const HEADER_NAME = /^[A-Za-z0-9-]{1,64}$/;
 /** A verb in app manifests and `#r1.` callbacks. */
 export const VERB = /^[a-z][a-z0-9-]{0,31}$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+/** A lowercase SHA-256 in hex. */
+export const HEX_DIGEST = /^[0-9a-f]{64}$/;
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A GitHub repository, `owner/name`. */
+export const REPO = /^[\w.-]+\/[\w.-]+$/;
+/** An app's storage prefix, with or without its `:`. */
+export const STORAGE_PREFIX = /^[\w.-]+:?$/;
+/** A `Content-Type` value: one printable ASCII line. */
+export const CONTENT_TYPE = /^[\x21-\x7e][\x20-\x7e]{0,254}$/;
+/** Request headers that carry credentials: never taken from configuration. */
+export const CREDENTIAL_HEADER = /^(?:authorization|cookie|set-cookie|x-api-key|proxy-authorization)$/i;
+const HIDDEN = /[\p{Cc}\p{Cf}]/gu; // control and format characters can disguise text
 const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -20,6 +32,10 @@ export const isInteger = (value, min, max) => Number.isSafeInteger(value) && val
 /** Text of `min`–`max` characters with no control characters except tab and newline. */
 export const isPlainText = (value, min, max) => typeof value === 'string' && value.length >= min && value.length <= max &&
   !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value);
+export const removeHidden = value => value.replace(HIDDEN, '');
+export const hasHidden = value => removeHidden(value) !== value;
+/** Untrusted text as one bounded line, hidden characters replaced; empty when it is not text. */
+export const cleanLine = (value, max) => typeof value === 'string' ? value.replace(HIDDEN, ' ').trim().slice(0, max) : '';
 /** A UTC timestamp as `Date.prototype.toISOString` writes it (milliseconds optional), normalized; otherwise null. */
 export function isoTime(value) {
   const ms = typeof value === 'string' && ISO_TIME.test(value) ? Date.parse(value) : NaN;
@@ -46,11 +62,14 @@ export function exactURL(value, { origin = false } = {}) {
   return exact ? url : null;
 }
 
-/** `fail(text)` must throw. The value is a plain object with only `allowed` fields and every `required` one. */
+/** Whether `value` is written exactly as a secure origin: no path, not even `/`. */
+export const isExactOrigin = value => typeof value === 'string' && URL.canParse(value) && new URL(value).origin === value && isSecureURL(new URL(value));
+
+/** `fail(text, field)` must throw; `field` is given for a missing or wrong one. The value is a plain object with only `allowed` fields and every `required` one. */
 export function checkFields(value, { allowed, required = [] }, label, fail) {
   if (!isPlainObject(value)) fail(`${label} must be an object`);
   for (const key of Object.keys(value)) if (!allowed.includes(key)) fail(`${label} has an unknown field ${JSON.stringify(key.slice(0, 64))}`);
-  for (const key of required) if (!Object.hasOwn(value, key)) fail(`${label} is missing ${key}`);
+  for (const key of required) if (!Object.hasOwn(value, key)) fail(`${label} is missing ${key}`, key);
   return value;
 }
 /**
@@ -63,9 +82,15 @@ export function checkShape(value, shape, label, fail) {
   for (const name of names) {
     const { required, test, says } = shape[name];
     if (value[name] === undefined && !required) continue;
-    if (test && !test(value[name])) fail(`${label}.${name} ${says}`);
+    if (test && !test(value[name])) fail(`${label}.${name} ${says}`, name);
   }
   return value;
+}
+
+export function deepFreeze(value) {
+  if (value === null || typeof value !== 'object') return value;
+  Object.values(value).forEach(deepFreeze);
+  return Object.freeze(value);
 }
 
 // Checks that throw a plain Error, for data the kit parses itself.

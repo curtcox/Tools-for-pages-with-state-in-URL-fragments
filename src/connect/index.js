@@ -12,7 +12,7 @@ import { createBalances } from './balance.js';
 import { createPending } from './gated.js';
 import { createNotjustme } from './notjustme.js';
 import { createBudget } from '../core/budget.js';
-import { isPlainObject } from '../core/validate.js';
+import { isPlainObject, removeHidden } from '../core/validate.js';
 import { createStorage } from '../core/storage.js';
 import { registerServices } from '../core/runtime-context.js';
 
@@ -59,7 +59,7 @@ export function servicesManifest(services, { name, purpose, origin }) {
   if (services.notjustme) throw new ServiceError('config', hostText('Invalid services configuration: devicebasedauth.org app manifests cannot include notjustme.us yet; the app connects with plain grants.',
     serviceHosts({ host: new URL(services.dba?.frame ?? 'https://devicebasedauth.org/').host }, services.sites)));
   // Whole code points only, so a cut never leaves half a surrogate pair; never blank after trimming.
-  const clean = (value, fallback, max) => { let out = ''; for (const c of String(value || '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()) { if (out.length + c.length > max) break; out += c; } return out.trim() || fallback; };
+  const clean = (value, fallback, max) => { let out = ''; for (const c of removeHidden(String(value || '')).trim()) { if (out.length + c.length > max) break; out += c; } return out.trim() || fallback; };
   const manifest = { dba_app: 1, name: clean(name, 'Static web app', 100), origins: [origin],
     purpose: clean(purpose, 'Use the declared scheduling, messaging and publishing services for this app.', 1000),
     grants: servicesGrants(services).map(grant => ({ aud: grant.audience, actions: grant.actions, ...(grant.resources ? { resources: grant.resources } : {}), budget_usd_per_month: grant.limits.spend_usd_per_month })),

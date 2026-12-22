@@ -1,6 +1,8 @@
+import { STORAGE_PREFIX } from './validate.js';
+
 /** Storage-shaped facade. Reads degrade to null; failed writes throw for draft recovery. */
 export function createStorage({ prefix, storage, kind = 'localStorage', onError = () => {} }) {
-  if (typeof prefix !== 'string' || !/^[\w.-]+:?$/.test(prefix)) throw new Error('An app storage prefix is required.');
+  if (typeof prefix !== 'string' || !STORAGE_PREFIX.test(prefix)) throw new Error('An app storage prefix is required.');
   const namespace = prefix.replace(/:$/, '') + ':';
   function backend() {
     try { return storage ?? globalThis[kind]; } catch (error) { onError(error); return null; }

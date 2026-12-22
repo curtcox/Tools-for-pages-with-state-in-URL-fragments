@@ -1,5 +1,5 @@
 import { createDialog, element, download } from '../ui/dialog.js';
-import { bounded, MAX_BYTES } from '../core/bytes.js';
+import { bounded, formatBytes, MAX_BYTES } from '../core/bytes.js';
 import { cid as parseCid, computeCID, isCID } from '../core/cid.js';
 import { loadContent } from '../core/content.js';
 import { createDocuments } from '../core/envelope.js';
@@ -8,7 +8,6 @@ import { createQrSequenceReceiver } from '../qr/sequence.js';
 import { parseReportBundle, decodeBase64Bytes } from './schema.js';
 import { report256tUrl, reportViewerUrl, reportFileName, buildReportZip, githubIssueUrl, copyReportMarkdown } from './export.js';
 
-const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 
 /**
  * Built-in Report Viewer & QR Sequence Receiver.
