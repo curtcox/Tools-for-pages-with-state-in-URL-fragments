@@ -15,6 +15,8 @@
   (still exported by `src/ai/budget.js`). Imports from the entry points are unchanged. An app that
   imports `src/ui/shell.js` alone gets the default feedback panel only if it also loads
   `src/feedback/panel.js`, as `src/index.js` does.
+- The kit's own build checks its structure (`scripts/structure.mjs`): imports follow declared layers,
+  nothing is copied, and long or dense files may only get simpler. Consumers' checks are unchanged.
 
 ## 0.11.0 — 2026-12-19
 

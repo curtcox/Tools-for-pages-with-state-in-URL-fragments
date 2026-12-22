@@ -10,6 +10,9 @@ otherwise. Do not create a feature branch or pull request unless asked.
 Buildless native ES modules; Node 22.12+ for tooling and tests. Do not add a production
 bundler. Document adapters and execution isolation belong to consumers.
 
+Fix the shared definition, never a local copy. If a helper, pattern, format name or limit is
+needed in a second place and has no shared definition, create one first, then use it in both.
+
 Read docs/contracts.md before changing runtime APIs. Explicit URLs win over drafts;
 invalid links fail visibly. Bound untrusted bytes before decoding and verify CIDs.
 HashBin Publish must start synchronously in a click after SDK initialization, and
