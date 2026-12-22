@@ -139,9 +139,9 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
 - [ ] Remove the structural duplication and backward imports found on 2026-12-20 ^dry needs:js,tests
   - [x] Move validation helpers into one core module: plain object, exact keys, bounded JSON, fail ^shared-validate needs:js,tests who:claude done:2026-12-21
     src/core/validate.js and connect/service.js; tests/validate.test.js; npm test 464 pass, check pass
-  - [ ] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate
-  - [ ] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate
-  - [ ] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate
+  - [/] Name the shared identifier patterns once and replace the repeated {1,64} regexes ^shared-ids needs:js,tests after:shared-validate who:claude
+  - [/] Merge base() and origin() in connect/config.js into one exact-URL check in the shared module ^shared-url-check needs:js,tests after:shared-validate who:claude
+  - [/] Declare config and data shapes as data checked by the shared module, not per-module only() calls ^declarative-shapes needs:js,tests after:shared-validate who:claude
   - [ ] One module for format names and message types; envelope, compare and sw-push use or are checked against it ^shared-formats needs:js,tests
   - [ ] Name byte, count and time limits once instead of literals across ai, hashbin and connect ^shared-limits needs:js,tests after:shared-formats
   - [/] Fix backward imports: showFailure and the budget down to core, subetha off cronly, ui off feedback ^layering needs:js,tests who:claude
