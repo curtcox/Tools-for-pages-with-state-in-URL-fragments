@@ -46,6 +46,7 @@ None open.
 Work is tracked in [TASKS.md](TASKS.md), a
 [Tasklines](https://github.com/curtcox/todo/blob/155fd140095286e1449c6c540c756ec7cb3953a2c71e76383761b6376a044c03/docs/formats/tasklines.md) list:
 the only record of what is done, in progress and left.
+Archived finished tasks are in [TASKS-done.md](TASKS-done.md); move them there only with `tl archive`, when asked.
 Plans in `todo/` hold the design; their tasks link to them.
 Run the command line as `npx --yes github:curtcox/todo#155fd140095286e1449c6c540c756ec7cb3953a2c71e76383761b6376a044c03` (below as `tl`).
 Use it instead of editing the list by hand when it can make the change: its edits are read back and refused if anything else would change.
