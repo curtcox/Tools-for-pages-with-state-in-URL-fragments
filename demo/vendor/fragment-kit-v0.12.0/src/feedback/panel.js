@@ -63,7 +63,7 @@ export function createFeedbackPanel({
     supportEmail, webhookUrl, webhookHeaders, onOpenDocument, fetchSource, document: doc, window: win, navigator: nav,
   });
   const button = context.button(FORM_LABEL, 'feedback-open');
-  const problems = problemReports(context);
+  const problems = problemReports(context, { appVersion });
   const problemButton = context.button('Report a problem', 'problem-report-open');
   problemButton.onclick = () => {
     problemButton.closest?.('dialog')?.close?.();

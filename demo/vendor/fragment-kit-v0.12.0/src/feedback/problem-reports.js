@@ -40,12 +40,13 @@ function settingsHere(context) {
 /**
  * "Report a problem" through SubEtha: one recorder for each page. Everything stays in memory until the
  * reader opens the dialog, reads exactly what would be sent and presses Send. Without a topic for this
- * address it is off, and records without sending so that a topic configured later has the steps.
+ * address it is off, and records without sending so that a topic configured later has the steps. An app's
+ * own panel replaces the default one, so the newest panel says what the document and version are.
  */
-export function problemReports(context) {
-  const doc = context.document, existing = getRuntimeContext(doc).problemReports;
-  if (existing) return existing;
-  let clock = null, shownWith = {};
+export function problemReports(panelContext, { appVersion = null } = {}) {
+  const doc = panelContext.document, existing = getRuntimeContext(doc).problemReports;
+  if (existing) return existing.use(panelContext, appVersion);
+  let context = panelContext, version = appVersion, clock = null, shownWith = {};
   const noted = new WeakSet();
   const reporter = new Reporter({ app: 'app', page: () => context.window?.location?.pathname ?? '/', now: () => clock ?? Date.now() });
 
@@ -54,7 +55,7 @@ export function problemReports(context) {
     shownWith = { days: settings?.days, readers: settings?.readers ?? `the people who run ${config.name}` };
     reporter.configure({
       app: config.name ?? 'app',
-      version: [config.feedback?.appVersion, `kit-${KIT_VERSION}`].filter(Boolean).join(':').replace(/[^\w.:-]/g, '-').slice(0, 64),
+      version: [version ?? config.feedback?.appVersion, `kit-${KIT_VERSION}`].filter(Boolean).join(':').replace(/[^\w.:-]/g, '-').slice(0, 64),
       topic: settings?.topic ?? null, key: settings?.key ?? null, relay: settings?.relay,
       storage: config.storagePrefix && context.window ? createStorage({ prefix: config.storagePrefix, window: context.window }) : null,
     });
@@ -68,6 +69,11 @@ export function problemReports(context) {
     return withoutDocument(String(text ?? ''), snapshot);
   }
   const api = Object.freeze({
+    use(newContext, newVersion) {
+      context = newContext;
+      version = newVersion ?? version;
+      return api;
+    },
     get enabled() {
       return refresh();
     },

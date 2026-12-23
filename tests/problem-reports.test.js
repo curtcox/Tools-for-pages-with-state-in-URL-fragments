@@ -43,6 +43,31 @@ test('each page has one recorder, which takes the steps noted before it was read
   assert.equal(getRuntimeContext(context.document).steps.length, 0);
 });
 
+test('an app that makes its own panel gives the report its version and document', async () => {
+  const context = contextAt('https://notes.example/app/', { snapshot: { src: 'first document' } }), sent = [];
+  problemReports(context);
+  const own = { ...context, snapshotSource: () => () => ({ src: 'my own words' }) }, reports = problemReports(own, { appVersion: 'notes-2' });
+  reports.failed(new Error('Cannot read my own words'), { doing: 'Drawing' });
+  // The dialog shows the report it would send, so a small stand-in for the page is enough to read it.
+  const { createElement, body } = stubPage(text => sent.push(text));
+  const before = { document: globalThis.document, CSSStyleSheet: globalThis.CSSStyleSheet };
+  Object.assign(globalThis, { document: { createElement, body, activeElement: null }, CSSStyleSheet: class { replaceSync() {} } });
+  try {
+    void reports.open();
+  } finally { Object.assign(globalThis, before); }
+  const report = JSON.parse(sent.find(text => text.startsWith('{')));
+  assert.equal(report.version, `notes-2:kit-${kit.KIT_VERSION}`);
+  assert.equal(report.errors[0].message, 'Cannot read [document]');
+});
+/** Elements that do nothing but pass on the text they are given. */
+function stubPage(onText) {
+  const createElement = () => ({
+    dataset: {}, append() {}, addEventListener() {}, setAttribute() {}, showModal() {}, focus() {}, attachShadow: () => ({ append() {} }),
+    set textContent(text) { onText(text); },
+  });
+  return { createElement, body: { append() {} } };
+}
+
 test('an error loses the lines and quoted words it repeats from the open document', () => {
   const doc = { src: 'dear diary\n  I told nobody about it\nx = 1', notes: { theme: 'paper' } };
   assert.equal(withoutDocument('line 2: I told nobody about it\n ^', doc), 'line 2: [document]\n ^');
