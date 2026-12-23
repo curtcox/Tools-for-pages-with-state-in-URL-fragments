@@ -41,7 +41,7 @@
     "report:unpack": "node tools/unpack-report.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "eslint": "10.17.0",
     "espree": "11.2.0",
     "jscpd": "5.4.4"
