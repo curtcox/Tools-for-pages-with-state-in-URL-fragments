@@ -36,25 +36,20 @@ async function streamTransform(input, stream, maxBytes) {
   }
   const output = new Uint8Array(total);
   let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
   return output;
 }
 
 async function deflateBytes(input, maxBytes) {
   if (typeof globalThis.CompressionStream !== 'function') return null;
-  try {
-    return await streamTransform(input, new globalThis.CompressionStream('deflate-raw'), maxBytes);
-  } catch { return null; }
+  try { return await streamTransform(input, new globalThis.CompressionStream('deflate-raw'), maxBytes); }
+  catch { return null; }
 }
 
 async function inflateBytes(input, maxBytes) {
   if (typeof globalThis.DecompressionStream !== 'function') throw new Error('This browser cannot decompress QR sequences.');
-  try {
-    return await streamTransform(input, new globalThis.DecompressionStream('deflate-raw'), maxBytes);
-  } catch (error) {
+  try { return await streamTransform(input, new globalThis.DecompressionStream('deflate-raw'), maxBytes); }
+  catch (error) {
     if (error?.message?.includes('byte limit')) throw error;
     throw new Error('QR sequence data could not be decompressed.');
   }
@@ -96,15 +91,11 @@ export async function encodeQrSequence(input, { preset = 'balanced', maxChunkCha
   let body = raw, encoding = 'u';
   if (compress && raw.byteLength > 0) {
     const compressed = await deflateBytes(raw, raw.byteLength + 1024);
-    if (compressed && compressed.byteLength < raw.byteLength) {
-      body = compressed;
-      encoding = 'z';
-    }
+    if (compressed && compressed.byteLength < raw.byteLength) { body = compressed; encoding = 'z'; }
   }
   const encoded = encode64(body);
   // Empty payloads still produce 1 frame (with a single empty-safe marker? No: raw empty has encoded === '').
-  // To keep every frame non-empty, use base64url of deflate(empty) or reject empty? Empty byte array compresses to 2
-  // bytes, or for raw 0-byte we use 'z' with 2-byte empty deflate [3,0].
+  // To keep every frame non-empty, use base64url of deflate(empty) or reject empty? Empty byte array compresses to 2 bytes, or for raw 0-byte we use 'z' with 2-byte empty deflate [3,0].
   let payloadText = encoded;
   if (!payloadText) {
     encoding = 'z';
@@ -185,10 +176,7 @@ export function createQrSequenceReceiver({ maxBytes = MAX_BYTES } = {}) {
       expectedEncoding = frame.encoding;
       expectedBytes = declaredLength;
     } else if (frame.cid !== activeCid || frame.total !== expectedTotal || frame.encoding !== expectedEncoding) {
-      return status({
-        accepted: false, duplicate: false, mismatch: true,
-        reason: 'Scanned frame belongs to a different QR sequence. Reset first to scan a new one.',
-      });
+      return status({ accepted: false, duplicate: false, mismatch: true, reason: 'Scanned frame belongs to a different QR sequence. Reset first to scan a new one.' });
     }
     if (parts.has(frame.index)) {
       if (parts.get(frame.index) !== frame.data) {
@@ -219,17 +207,12 @@ export function createQrSequenceReceiver({ maxBytes = MAX_BYTES } = {}) {
     if (raw.byteLength !== expectedBytes) throw new Error('QR sequence byte length does not match its CID.');
     await verify(activeCid, raw);
     let text = null;
-    try {
-      text = decodeText(raw);
-    } catch { /* Binary payloads leave text as null. */ }
+    try { text = decodeText(raw); } catch { /* Binary payloads leave text as null. */ }
     return Object.freeze({ cid: activeCid, bytes: raw, text, total: expectedTotal });
   }
 
   function reset() {
-    activeCid = null;
-    expectedTotal = 0;
-    expectedEncoding = null;
-    expectedBytes = 0;
+    activeCid = null; expectedTotal = 0; expectedEncoding = null; expectedBytes = 0;
     parts.clear();
   }
 

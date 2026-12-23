@@ -1,5 +1,6 @@
 import { MAX_BYTES } from './bytes.js';
 import { validateSelfHostedConfig } from './self-hosted.js';
+import { validateProblemReports } from './problem-reports.js';
 import { registerConfig } from './runtime-context.js';
 import { validateAppsConfig } from './apps.js';
 import { CREDENTIAL_HEADER, EMAIL, HEADER_NAME, REPO, STORAGE_PREFIX, checkShape, isInteger, isObject, isSecureURL } from './validate.js';
@@ -118,7 +119,7 @@ export function validateFeedbackConfig(feedback) {
   if (!feedback || typeof feedback !== 'object' || Array.isArray(feedback)) throw new Error('Invalid feedback configuration.');
   const allowed = [
     'enabled', 'appVersion', 'supportEmail', 'subethaTopic', 'webhookUrl', 'webhookHeaders', 'captureConsole', 'captureErrors',
-    'captureNetwork',
+    'captureNetwork', 'problemReports',
   ];
   if (Object.keys(feedback).some(k => !allowed.includes(k))) throw new Error('Invalid feedback configuration field.');
   const out = { enabled: feedback.enabled !== false };
@@ -158,6 +159,7 @@ export function validateFeedbackConfig(feedback) {
     }
     out.webhookHeaders = Object.freeze(headers);
   }
+  if (feedback.problemReports !== undefined) out.problemReports = validateProblemReports(feedback.problemReports);
   return Object.freeze(out);
 }
 

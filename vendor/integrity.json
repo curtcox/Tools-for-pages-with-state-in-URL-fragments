@@ -16,9 +16,25 @@
       "sha256": "433fc9dfe659dbfb1e91eed8351f13651e97bfa3ac6d03394c3d63f61d4bbc80",
       "integrity": "sha384-CIkTU7Rjl7UVlXnPF5iJfp+y7yKZyJnH7ozMJ8DTY6iOb4vCeVCl8S/52JICL92m"
     },
+    "LICENSE-subetha": {
+      "sha256": "4b98ca359e198179443e1cd7c604f6cc579e7879122583352fbaa1bddb11ae53",
+      "integrity": "sha384-GOeKcWU4MVHsnzXr3OMGX1Mb2lD+uU8PyenxD5UgMEytr3ijBcNBOSk2gsrrMMcL"
+    },
     "hashbin-sdk-v0.4.0.mjs": {
       "sha256": "82f25ffe41a0ff79a060fb593754a286e1c85c2502878ab387c3d0045b749fa5",
       "integrity": "sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr"
+    },
+    "hashbin-sdk-v0.6.0.mjs": {
+      "sha256": "1333545eae17d46e77b190c7120e8b39c156c99b677e55e4a90df9fc37082000",
+      "integrity": "sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS"
+    },
+    "hashbin-sdk-v0.7.0.mjs": {
+      "sha256": "63f308351a333f1cc138586555da9f7fd9f4983980e3d2b286407386fd5cb985",
+      "integrity": "sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+"
+    },
+    "jsqr/jsQR-fk.js": {
+      "sha256": "551bae92930708f031a8531e80e30f22c56e9dea27c33f4c2c146cde8e4cc40b",
+      "integrity": "sha384-F8wcY17jrteYtNW9RwDNWbC4JgfE4wOTxOw5EaMYi1y6AMYIluKpd0P/vxD/gUco"
     },
     "jsqr/jsQR.js": {
       "sha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859",
@@ -36,9 +52,9 @@
       "sha256": "8d9eea78bc561e73090ba11a3bd0e20b322958841e218acb49e82fc00f929b2c",
       "integrity": "sha384-J4nPYYfd9BGGDUJYm1SXC3HVXoueUc2gxacF0STG0w/1OoQL/VgyefHi5oO5lXAj"
     },
-    "jsqr/jsQR-fk.js": {
-      "sha256": "551bae92930708f031a8531e80e30f22c56e9dea27c33f4c2c146cde8e4cc40b",
-      "integrity": "sha384-F8wcY17jrteYtNW9RwDNWbC4JgfE4wOTxOw5EaMYi1y6AMYIluKpd0P/vxD/gUco"
+    "subetha-reports-v0.1.0.mjs": {
+      "sha256": "7b60a867e95a2e853d42538bc038ac06d96ddc04df028d3f9d488d1ff27d423c",
+      "integrity": "sha384-7drxCEhv7+N4DP+AMcwVEKxhBRxRrwPZo+HPAjG/xgLbybp3Nws3KQ5BZspk3im9"
     },
     "wllama-3.8.1/LICENSE": {
       "sha256": "5866e3bd7e3cbd3f7c8bea6efd8a1e7fa7cc8de68c30f428aff7c6584a0fb720",
@@ -63,14 +79,6 @@
     "wllama-3.8.1/wllama.wasm": {
       "sha256": "551f13439366eff11e057b1b91fe46a7fdac29d56d67372d4c5f19a549dfe70c",
       "integrity": "sha384-56p/t0mFNj87LTqSNRyYCBY3VPJAzWVLU3PY24Q69/zq6K9V2rPPig7HXMnKcK/c"
-    },
-    "hashbin-sdk-v0.6.0.mjs": {
-      "sha256": "1333545eae17d46e77b190c7120e8b39c156c99b677e55e4a90df9fc37082000",
-      "integrity": "sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS"
-    },
-    "hashbin-sdk-v0.7.0.mjs": {
-      "sha256": "63f308351a333f1cc138586555da9f7fd9f4983980e3d2b286407386fd5cb985",
-      "integrity": "sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+"
     }
   }
 }

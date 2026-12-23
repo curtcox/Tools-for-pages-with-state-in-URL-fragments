@@ -1,9 +1,8 @@
-import { plural } from '../ui/words.js';
-import { formatBytes } from '../core/bytes.js';
 import { element, download } from '../ui/dialog.js';
 import { qrSvg, qrPng } from '../qr/encode.js';
 import { encodeQrSequence, QR_SEQUENCE_PRESETS } from '../qr/sequence.js';
 
+const formatBytes = size => size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`;
 
 /**
  * Visible animated & manually-steppable QR code sequence player.
@@ -53,10 +52,7 @@ export function createQrSequencePlayer({
 
   function stop() {
     playing = false;
-    if (timer !== null) {
-      timers.clearInterval(timer);
-      timer = null;
-    }
+    if (timer !== null) { timers.clearInterval(timer); timer = null; }
     playBtn.textContent = 'Play';
   }
 
@@ -89,10 +85,7 @@ export function createQrSequencePlayer({
     playBtn.textContent = 'Pause';
     const fps = Math.max(1, Math.min(10, Number(fpsSelect.value) || 2));
     timer = timers.setInterval(() => {
-      if (!sequence) {
-        stop();
-        return;
-      }
+      if (!sequence) { stop(); return; }
       index = (index + 1) % sequence.total;
       renderFrame();
     }, Math.round(1000 / fps));
@@ -110,19 +103,14 @@ export function createQrSequencePlayer({
     index = (index + 1) % sequence.total;
     renderFrame();
   };
-  playBtn.onclick = () => {
-    if (playing) stop();
-    else start();
-  };
+  playBtn.onclick = () => { if (playing) stop(); else start(); };
   scrubber.oninput = () => {
     if (!sequence) return;
     stop();
     index = Math.max(0, Math.min(sequence.total - 1, Number(scrubber.value) - 1));
     renderFrame();
   };
-  fpsSelect.onchange = () => {
-    if (playing) start();
-  };
+  fpsSelect.onchange = () => { if (playing) start(); };
   presetSelect.onchange = () => {
     if (onPresetChange) onPresetChange(presetSelect.value);
     else if (lastPayload !== null) void setPayload(lastPayload);
@@ -152,7 +140,7 @@ export function createQrSequencePlayer({
       sequence = seq;
       index = 0;
       const ratio = seq.encoding === 'z' ? `${formatBytes(seq.encodedBytes)} compressed from ${formatBytes(seq.bytes)}` : formatBytes(seq.bytes);
-      meta.textContent = `${plural(seq.total, 'QR frame')} · ${ratio} · CID ${seq.cid.slice(0, 14)}…`;
+      meta.textContent = `${seq.total} QR frame${seq.total === 1 ? '' : 's'} · ${ratio} · CID ${seq.cid.slice(0, 14)}…`;
       renderFrame();
       const reducedMotion = Boolean(win?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
       if (autoPlay && seq.total > 1 && !reducedMotion) start();
@@ -174,11 +162,6 @@ export function createQrSequencePlayer({
     stop,
     getSequence: () => sequence,
     getIndex: () => index,
-    destroy() {
-      stop();
-      revision++;
-      sequence = null;
-      root.remove();
-    },
+    destroy() { stop(); revision++; sequence = null; root.remove(); },
   });
 }

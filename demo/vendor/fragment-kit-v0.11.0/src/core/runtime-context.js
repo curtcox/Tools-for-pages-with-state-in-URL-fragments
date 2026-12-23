@@ -1,7 +1,6 @@
 const contexts = new WeakMap();
 const FALLBACK_KEY = {};
 let collectorFactory = null;
-let feedbackPanelFactory = null;
 
 function keyFor(doc) {
   return doc && typeof doc === 'object' ? doc : FALLBACK_KEY;
@@ -40,31 +39,18 @@ export function getRuntimeContext(doc = globalThis.document) {
 
 function notify(ctx, change) {
   for (const fn of [...ctx.listeners]) {
-    try {
-      fn(ctx, change);
-    } catch { /* never break callers */ }
+    try { fn(ctx, change); } catch { /* never break callers */ }
   }
 }
 
 export function onRuntimeChange(fn, doc = globalThis.document) {
   const ctx = getRuntimeContext(doc);
   ctx.listeners.add(fn);
-  return () => {
-    ctx.listeners.delete(fn);
-  };
+  return () => { ctx.listeners.delete(fn); };
 }
 
 export function setCollectorFactory(factory) {
   collectorFactory = factory;
-}
-
-/** The feedback module supplies the panel the shell mounts, so the shell does not depend on it. */
-export function setFeedbackPanelFactory(factory) {
-  feedbackPanelFactory = factory;
-}
-
-export function createDefaultFeedbackPanel(options) {
-  return feedbackPanelFactory?.(options) ?? null;
 }
 
 export function ensureRuntimeCollector(doc = globalThis.document, config = null) {

@@ -1,19 +1,14 @@
 import { bounded, MAX_BYTES } from './bytes.js';
-import { FORMATS } from './formats.js';
 
 export class DocumentRegistry {
   constructor() { this.types = new Map(); }
   register(adapter) {
     if (!adapter || typeof adapter.type !== 'string' || typeof adapter.normalize !== 'function') throw new Error('A DocumentType needs type and normalize.');
     if (this.types.has(adapter.type)) throw new Error(`Document type already registered: ${adapter.type}.`);
-    this.types.set(adapter.type,
-      Object.freeze({ settingsKeys: [], isDefault: () => false, fileName: 'document.json', contentType: 'application/json', ...adapter }));
+    this.types.set(adapter.type, Object.freeze({ settingsKeys: [], isDefault: () => false, fileName: 'document.json', contentType: 'application/json', ...adapter }));
     return this.types.get(adapter.type);
   }
-  get(type) {
-    if (!this.types.has(type)) throw new Error(`Unknown document type: ${type}.`);
-    return this.types.get(type);
-  }
+  get(type) { if (!this.types.has(type)) throw new Error(`Unknown document type: ${type}.`); return this.types.get(type); }
 }
 export function createDocuments(adapter, maxBytes = MAX_BYTES) {
   if (typeof adapter.normalize !== 'function' || !adapter.type) throw new Error('Invalid DocumentType.');
@@ -30,12 +25,10 @@ export function createDocuments(adapter, maxBytes = MAX_BYTES) {
   function parse(payload) {
     bounded(payload, maxBytes);
     let value;
-    try {
-      value = JSON.parse(payload);
-    } catch { return normalize(adapter.parseLegacy?.(payload) ?? { src: payload }); }
+    try { value = JSON.parse(payload); } catch { return normalize(adapter.parseLegacy?.(payload) ?? { src: payload }); }
     // A library export or bug/feature report must never open as source text through a document link.
-    if (value?.format === FORMATS.library) throw new Error('This is a Fragment Kit library export. Import it from Library instead.');
-    if (value?.format === FORMATS.report) throw new Error('This is a Fragment Kit bug/feature report. Open it in Feedback instead.');
+    if (value?.format === 'fragment-kit-library') throw new Error('This is a Fragment Kit library export. Import it from Library instead.');
+    if (value?.format === 'fragment-kit-report') throw new Error('This is a Fragment Kit bug/feature report. Open it in Feedback instead.');
     if (adapter.legacyEnvelopeTypes?.includes(`${value?.format}:${value?.type ?? ''}`)) {
       const legacy = adapter.parseLegacy?.(payload);
       if (legacy === undefined) throw new Error('Legacy adapter could not read this document.');

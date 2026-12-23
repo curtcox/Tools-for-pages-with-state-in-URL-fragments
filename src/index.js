@@ -43,4 +43,5 @@ export * from './feedback/annotate.js';
 export * from './feedback/qr-player.js';
 export * from './feedback/viewer.js';
 export * from './feedback/panel.js';
+export { recordStep } from './core/runtime-context.js';
 export * from './ui/on-error.js';

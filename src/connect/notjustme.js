@@ -1,12 +1,12 @@
 import { ServiceError } from './errors.js';
 import { createServiceCalls, invalidInput } from './service.js';
 import { SECRET_ID, serviceSite } from './config.js';
-import { cleanLine, hasHidden, isPlainObject } from '../core/validate.js';
+import { BASE64URL_32, cleanLine, hasHidden, isPlainObject } from '../core/validate.js';
 
 const SERVICE = 'notjustme';
 export const NOTJUSTME_ORIGIN = 'https://notjustme.us';
 export { SECRET_ID };
-export const REQUEST_DIGEST = /^[A-Za-z0-9_-]{43}$/;
+export const REQUEST_DIGEST = BASE64URL_32;
 /** The vault's request states (not-just-me spec/requests.md §1). */
 export const REQUEST_STATES = Object.freeze(['open', 'ready', 'released', 'rehearsed', 'cancelled', 'vetoed', 'denied', 'expired']);
 const FINAL = ['released', 'rehearsed', 'cancelled', 'vetoed', 'denied', 'expired'];

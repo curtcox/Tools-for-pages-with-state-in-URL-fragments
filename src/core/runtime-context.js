@@ -25,6 +25,8 @@ export function getRuntimeContext(doc = globalThis.document) {
       autoCollector: false,
       defaultFeedback: null,
       explicitFeedback: null,
+      problemReports: null,
+      steps: [],
       listeners: new Set(),
     };
     contexts.set(key, ctx);
@@ -152,6 +154,28 @@ export function registerCollector(collector, doc = globalThis.document) {
   }
   ctx.collector = collector;
   notify(ctx, 'collector');
+}
+
+const MAX_EARLY_STEPS = 100;
+/**
+ * Notes something the app or the reader did, for a problem report: a fixed name and small facts
+ * (`{ format: 'csv', rows: 12 }`), never the document or what was typed. Kept in memory only.
+ */
+export function recordStep(what, detail = {}, { document: doc = globalThis.document } = {}) {
+  const ctx = getRuntimeContext(doc);
+  if (ctx.problemReports) {
+    ctx.problemReports.step(what, detail);
+    return;
+  }
+  ctx.steps.push({ at: Date.now(), what, detail });
+  if (ctx.steps.length > MAX_EARLY_STEPS) ctx.steps.shift();
+}
+
+/** Problem reports take over the steps recorded before they were ready. */
+export function registerProblemReports(problemReports, doc = globalThis.document) {
+  const ctx = getRuntimeContext(doc);
+  ctx.problemReports = problemReports;
+  for (const { at, what, detail } of ctx.steps.splice(0)) problemReports.step(what, detail, at);
 }
 
 export function registerFeedbackPanel(panel, { explicit = true } = {}, doc = globalThis.document) {

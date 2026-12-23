@@ -35,6 +35,12 @@ every vendored file; `tools/check.mjs` verifies them.
   It adds self-hosted 256t content with content-host fallback. Since runtime
   0.8.0 it is the HashBinStore default import; v0.4.0 and v0.6.0 stay vendored
   unchanged. LICENSE-hashbin also covers it.
+* SubEtha problem report client v0.1.0 (MIT), `@subetha/sdk/reports`,
+  https://subetha.us/sdk/v0.1.0/reports.js. Copied byte-for-byte on 2026-12-23 from
+  the build of https://github.com/curtcox/subetha at `fda618b`
+  (`sdk/js/dist/reports.js`): `sha384-7drxCEhv7+N4DP+AMcwVEKxhBRxRrwPZo+HPAjG/xgLbybp3Nws3KQ5BZspk3im9`.
+  LICENSE-subetha accompanies it. It has no dependencies and makes no request
+  before a report is sent.
 * Nayuki byte-mode QR encoder (MIT notice in src/qr/encode.js), and the
   LocalDrafts / ShareClient extraction from GnuPlotOnline. The latter retain
   vendor/LICENSE-graphvizonline for the shared template lineage.

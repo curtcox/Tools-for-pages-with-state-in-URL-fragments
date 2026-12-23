@@ -9,11 +9,19 @@ const defaultAdapter = {
   share: '#share-open', shareDialog: '#share-dialog', shareLink: '#share-link', qr: '#qr-open', qrDialog: '#qr-dialog',
   librarySave: '#library-save', librarySaveAs: '#library-save-as', libraryOpen: '#library-open', libraryStatus: '#library-status',
   libraryDialog: '#library-dialog', saveAsName: '#library-save-as-name', saveAsConfirm: '#library-save-as-confirm',
-  kitURL: './vendor/fragment-kit-v0.11.0/src/index.js', example: 'welcome', tabs: ['Write', 'Read', 'Ask'], cachePrefix: 'fragment-notes-',
+  kitURL: './vendor/fragment-kit-v0.12.0/src/index.js', example: 'welcome', tabs: ['Write', 'Read', 'Ask'], cachePrefix: 'fragment-notes-',
   configureHashBin: async (context, clientId) => {
     await context.route('**/demo/config.js', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, body: (await response.text()).replace("hashbinClientId: ''", `hashbinClientId: ${JSON.stringify(clientId)}`) });
+    });
+  },
+  // Every app's settings pass through the kit's createConfig, so this needs no hook in a consumer.
+  configureProblemReports: async (context, settings) => {
+    await context.route(/\/src\/core\/config\.js$/, async route => {
+      const response = await route.fetch(), call = 'validateFeedbackConfig(input.feedback)', body = await response.text();
+      const merged = `validateFeedbackConfig({ ...input.feedback, problemReports: ${JSON.stringify(settings)} })`;
+      await route.fulfill({ response, body: body.replace(call, merged) });
     });
   },
   build: async (page, doc, canonical = false) => page.evaluate(async ({ doc, canonical }) => {

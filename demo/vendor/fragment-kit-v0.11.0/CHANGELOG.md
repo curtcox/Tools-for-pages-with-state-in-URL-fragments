@@ -2,25 +2,6 @@
 
 ## Unreleased
 
-- One definition per check: plain objects, exact fields, shapes, secure and exact URLs, ids and bounded
-  JSON are in `src/core/validate.js`, and every module uses them. Some messages for unknown or missing
-  fields are worded differently; error classes and codes are the same.
-- Services, AI and library-export formats are declared as shapes and checked by that module. Service and
-  AI configuration refuses `null` where a field is optional; leave the field out instead.
-- Format names, message types and shared limits are named once (`src/core/formats.js`,
-  `src/core/limits.js`, `src/ai/limits.js`).
-- Fixed: an exported evaluation report said it came from kit 0.4.3 whatever the version. `createReport`
-  now defaults to the running kit's version.
-- Fixed: a report edited while **Save to HashBin** was preparing it could be published without the edit.
-  The panel now asks to save again. The same went for a library export whose selection changed.
-- `src/feedback/on-error.js` is now `src/ui/on-error.js`, and `createBudget` is in `src/core/budget.js`
-  (still exported by `src/ai/budget.js`). Imports from the entry points are unchanged. An app that
-  imports `src/ui/shell.js` alone gets the default feedback panel only if it also loads
-  `src/feedback/panel.js`, as `src/index.js` does.
-- The kit's own build checks its structure (`scripts/structure.mjs`): imports follow declared layers,
-  nothing is copied, and no file is over the limits on line length, statements per line and file
-  size. Consumers' checks are unchanged.
-
 ## 0.11.0 — 2026-12-19
 
 - An error that may be a defect is shown with **Report this problem**, which opens the bug report

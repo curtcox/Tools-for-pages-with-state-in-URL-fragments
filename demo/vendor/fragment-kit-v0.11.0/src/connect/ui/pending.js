@@ -1,9 +1,14 @@
 import { element } from '../../ui/dialog.js';
-import { button, money, showError, when } from './common.js';
+import { button, money, showError } from './common.js';
 
 const LABELS = { cronly: 'cronly', subetha: 'subetha', hashbin: 'HashBin', notjustme: 'notjustme.us' };
 const STATE_TEXT = { waiting: 'waiting for approval', ready: 'approved — ready to send', done: 'sent', denied: 'denied',
   expired: 'expired', cancelled: 'cancelled', uncertain: 'sent, but the reply was lost — check on the service before trying again' };
+const when = (seconds, document) => {
+  if (!Number.isSafeInteger(seconds)) return '';
+  const locale = document.defaultView?.navigator?.language;
+  return new Date(seconds * 1000).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+};
 
 /**
  * "Waiting for approval": paid calls a gate on devicebasedauth.org is holding (a P2PMFA circle, or a vault procedure).
@@ -17,18 +22,14 @@ export function createPendingList({ services, container, document = globalThis.d
   const status = element('p', '', { role: 'status', className: 'fk-connect-status' }, document);
   const check = button('Check approvals', () => {
     status.textContent = 'Checking…';
-    services.pending.refresh().then(() => {
-      status.textContent = 'Checked.';
-      render();
-    }, error => showError(status, error, document));
+    services.pending.refresh().then(() => { status.textContent = 'Checked.'; render(); }, error => showError(status, error, document));
   }, document);
   section.append(heading, list, check, status);
   container.append(section);
   function render(items = services.pending.list()) {
     section.hidden = !items.length;
     list.replaceChildren(...[...items].reverse().map(item => {
-      const parts = [`${item.service === 'notjustme'
-        ? services.hosts?.notjustme ?? LABELS.notjustme : LABELS[item.service] ?? item.service} ${item.operation.split('.').slice(1).join(' ')}`];
+      const parts = [`${item.service === 'notjustme' ? services.hosts?.notjustme ?? LABELS.notjustme : LABELS[item.service] ?? item.service} ${item.operation.split('.').slice(1).join(' ')}`];
       if (item.name) parts.push(item.name);
       parts.push(STATE_TEXT[item.state] ?? item.state);
       if (['waiting', 'ready'].includes(item.state)) {
@@ -41,29 +42,15 @@ export function createPendingList({ services, container, document = globalThis.d
       if (['waiting', 'ready'].includes(item.state)) {
         row.append(' ', button('Cancel', () => {
           status.textContent = 'Cancelling…';
-          services.pending.cancel(item.id).then(() => {
-            status.textContent = 'Cancelled; its reserved amount is released.';
-            render();
-          }, error => showError(status, error, document));
+          services.pending.cancel(item.id).then(() => { status.textContent = 'Cancelled; its reserved amount is released.'; render(); }, error => showError(status, error, document));
         }, document, { 'aria-label': `Cancel ${parts[0]}` }));
       }
       if (item.state === 'ready' && onResume) {
         row.append(' ', button('Send now', () => {
           let result;
-          try {
-            result = onResume(item);
-          } catch (error) {
-            showError(status, error, document);
-            return;
-          }
+          try { result = onResume(item); } catch (error) { showError(status, error, document); return; }
           status.textContent = 'Sending…';
-          Promise.resolve(result).then(() => {
-            status.textContent = 'Sent.';
-            render();
-          }, error => {
-            showError(status, error, document);
-            render();
-          });
+          Promise.resolve(result).then(() => { status.textContent = 'Sent.'; render(); }, error => { showError(status, error, document); render(); });
         }, document, { 'aria-label': `Send ${parts[0]} now` }));
       }
       return row;
@@ -71,8 +58,5 @@ export function createPendingList({ services, container, document = globalThis.d
   }
   const stop = services.pending.onChange(items => render(items));
   render();
-  return { section, render, destroy() {
-    stop();
-    section.remove();
-  } };
+  return { section, render, destroy() { stop(); section.remove(); } };
 }

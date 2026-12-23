@@ -1,3 +1,5 @@
+import { recordStep } from '../core/runtime-context.js';
+
 let sequence = 0;
 export function element(tag, text, attributes = {}, document = globalThis.document) {
   const node = document.createElement(tag);
@@ -43,7 +45,9 @@ export function createDialog(title, { document = globalThis.document, id = `fk-d
   return { dialog, body, close,
     open() {
       previous.value = document.activeElement;
-      if (!dialog.open) dialog.showModal();
+      if (dialog.open) return;
+      recordStep('opened a dialog', { dialog: id }, { document });
+      dialog.showModal();
     },
     destroy() {
       if (dialog.open) dialog.close();

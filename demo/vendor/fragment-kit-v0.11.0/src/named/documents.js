@@ -1,11 +1,10 @@
 import { ServiceError } from '../connect/errors.js';
 import { computeCID } from '../core/cid.js';
 import { mergeDocuments } from '../core/merge.js';
-import { KIB } from '../core/limits.js';
 
 const KEY = 'named:documents';
 const REMEMBERED = 10;
-const REMEMBER_LIMIT = 256 * KIB; // characters of each copy kept for a later reload
+const REMEMBER_LIMIT = 256 * 1024; // characters of each copy kept for a later reload
 
 /**
  * Documents kept under a name on HashBin (`/groceries`), saved and loaded by explicit action from any
@@ -24,38 +23,24 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
   let latest = null; // the text last reported by the app
   const uploaded = new Set(); // versions already paid for, in case pointing the name at one failed
 
-  const remembered = () => {
-    try {
-      const list = JSON.parse(storage.getItem(KEY) ?? '[]');
-      return Array.isArray(list)
-        ? list.filter(entry => typeof entry?.name === 'string' && typeof entry.base === 'string' && typeof entry.text === 'string')
-        : [];
-    } catch { return []; }
-  };
+  const remembered = () => { try { const list = JSON.parse(storage.getItem(KEY) ?? '[]'); return Array.isArray(list) ? list.filter(entry => typeof entry?.name === 'string' && typeof entry.base === 'string' && typeof entry.text === 'string') : []; } catch { return []; } };
   function remember() {
     if (!current) return;
     const others = remembered().filter(entry => entry.name !== current.name);
     const small = current.base.length <= REMEMBER_LIMIT && latest.length <= REMEMBER_LIMIT;
     // Losing this only means the next save compares against what is on HashBin, so a full store is not an error.
-    try {
-      storage.setItem(KEY, JSON.stringify([...(small ? [{ ...current, text: latest }] : []), ...others].slice(0, REMEMBERED)));
-    } catch {}
+    try { storage.setItem(KEY, JSON.stringify([...(small ? [{ ...current, text: latest }] : []), ...others].slice(0, REMEMBERED))); } catch {}
   }
   function attach(alias, base) {
     current = { name: alias.name, cid: alias.cid, base, role: alias.role ?? 'owner', shared: alias.shared === true };
-    latest = base;
-    remember();
-    onChange(view());
+    latest = base; remember(); onChange(view());
   }
-  const view = () =>
-    current ? Object.freeze({ name: current.name, cid: current.cid, role: current.role, shared: current.shared, changed: latest !== current.base }) : null;
+  const view = () => current ? Object.freeze({ name: current.name, cid: current.cid, role: current.role, shared: current.shared, changed: latest !== current.base }) : null;
 
   async function load(cid, signal) {
     signal?.throwIfAborted();
-    try {
-      return await store.load(cid);
-    } catch (cause) { throw new ServiceError('unavailable',
-      `The saved version could not be loaded: ${cause.message} It may have passed the time it was kept for.`, { service: 'hashbin', cause }); }
+    try { return await store.load(cid); }
+    catch (cause) { throw new ServiceError('unavailable', `The saved version could not be loaded: ${cause.message} It may have passed the time it was kept for.`, { service: 'hashbin', cause }); }
   }
   const missing = error => error instanceof ServiceError && error.detail === 'alias_not_found';
 
@@ -81,10 +66,7 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     /** The names this account can open: its own, and those shared with it. */
     async list(options) {
       const { personal, joined } = await hashbin.aliases.list(options);
-      return Object.freeze([
-        ...personal.map(alias => Object.freeze({ name: alias.name, shared: false })),
-        ...joined.map(name => Object.freeze({ name, shared: true })),
-      ]);
+      return Object.freeze([...personal.map(alias => Object.freeze({ name: alias.name, shared: false })), ...joined.map(name => Object.freeze({ name, shared: true }))]);
     },
 
     async open(name, { signal } = {}) {
@@ -103,13 +85,8 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     async save(name, doc, { create = false, confirmedCost, signal } = {}) {
       const payload = text(doc), cid = await computeCID(payload), options = { contentType: 'application/json' };
       let alias = null;
-      try {
-        alias = await hashbin.aliases.get(name, { signal });
-      } catch (error) { if (!missing(error)) throw error; }
-      if (alias?.cid === cid) {
-        attach(alias, payload);
-        return Object.freeze({ status: 'same', name, alias });
-      }
+      try { alias = await hashbin.aliases.get(name, { signal }); } catch (error) { if (!missing(error)) throw error; }
+      if (alias?.cid === cid) { attach(alias, payload); return Object.freeze({ status: 'same', name, alias }); }
       const known = current?.name === name ? current : null;
       if (alias && alias.cid !== known?.cid) return reconcile(name, doc, alias, signal);
       const version = uploaded.has(cid) ? null : await hashbin.quote('hashbin.publish', payload, options);
@@ -131,9 +108,8 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
         attach({ name, cid }, payload);
         return Object.freeze({ status: 'saved', name, created: true, cost });
       }
-      try {
-        await hashbin.aliases.point(name, cid, { expected: alias.cid });
-      } catch (error) {
+      try { await hashbin.aliases.point(name, cid, { expected: alias.cid }); }
+      catch (error) {
         // Someone saved between the look and the save. HashBin kept theirs.
         if (error instanceof ServiceError && error.detail === 'alias_changed') return reconcile(name, doc, await hashbin.aliases.get(name));
         throw error;
@@ -143,21 +119,10 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     },
 
     /** Take `doc` as made from the version a `changed` outcome found, so that the next save replaces that one. */
-    adopt({ alias, theirs }, doc) {
-      attach(alias, text(theirs));
-      latest = text(doc);
-      remember();
-      onChange(view());
-    },
+    adopt({ alias, theirs }, doc) { attach(alias, text(theirs)); latest = text(doc); remember(); onChange(view()); },
 
     /** The document was edited. */
-    changed(doc) {
-      if (!current) return;
-      const before = latest !== current.base;
-      latest = text(doc);
-      remember();
-      if (before !== (latest !== current.base)) onChange(view());
-    },
+    changed(doc) { if (!current) return; const before = latest !== current.base; latest = text(doc); remember(); if (before !== (latest !== current.base)) onChange(view()); },
 
     /**
      * Another document is on screen. If it is exactly what this device last had under a name (a reload, or a restored
@@ -165,11 +130,8 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
      */
     opened(doc) {
       const now = text(doc), found = remembered().find(entry => entry.text === now);
-      current = found
-        ? { name: found.name, cid: found.cid, base: found.base, role: found.role === 'member' ? 'member' : 'owner', shared: found.shared === true }
-        : null;
-      latest = found ? now : null;
-      onChange(view());
+      current = found ? { name: found.name, cid: found.cid, base: found.base, role: found.role === 'member' ? 'member' : 'owner', shared: found.shared === true } : null;
+      latest = found ? now : null; onChange(view());
     },
 
     get: (name, options) => hashbin.aliases.get(name, options),
@@ -180,14 +142,8 @@ export function createNamedDocuments({ services, store, storage, merge = mergeDo
     removeMember: (name, id, options) => hashbin.aliases.removeMember(name, id, options),
     async remove(name, options) {
       const result = await hashbin.aliases.remove(name, options);
-      try {
-        storage.setItem(KEY, JSON.stringify(remembered().filter(entry => entry.name !== name)));
-      } catch {}
-      if (current?.name === name) {
-        current = null;
-        latest = null;
-        onChange(null);
-      }
+      try { storage.setItem(KEY, JSON.stringify(remembered().filter(entry => entry.name !== name))); } catch {}
+      if (current?.name === name) { current = null; latest = null; onChange(null); }
       return result;
     },
   });

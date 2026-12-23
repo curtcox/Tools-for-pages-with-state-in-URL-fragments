@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 — 2026-12-23
 
+- **Report a problem** sends the app's owner a problem report through SubEtha, signed in or not, after the reader
+  has seen exactly what is in it. New setting `feedback.problemReports` (topic, public key and the addresses it is
+  for); without it, or at any other address, nothing changes. **Report this problem** beside an error opens it when it
+  is on. New `recordStep()` for an app's own steps and the feedback panel's `noteError()`. The page's CSP needs
+  `connect-src https://subetha.us`, which `tools/check.mjs` checks. See docs/bug-reports.md.
 - One definition per check: plain objects, exact fields, shapes, secure and exact URLs, ids and bounded
   JSON are in `src/core/validate.js`, and every module uses them. Some messages for unknown or missing
   fields are worded differently; error classes and codes are the same.

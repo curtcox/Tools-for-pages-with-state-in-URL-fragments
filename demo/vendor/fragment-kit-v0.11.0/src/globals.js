@@ -8,17 +8,10 @@ export function installGlobals({ config, type, ...options }, target = globalThis
     cid: input => kit.cid(input, config.allowedHosts), alias: kit.alias, link: urlState.link };
   const ShareLinks = {
     build({ url, compress, code, run, view, ...doc }) { return urlState.build({ src: doc.src ?? code, ...doc }, { url, run, view }); },
-    parse(input) {
-      const intent = urlState.parse(input);
-      return intent.kind === 'none' ? null : intent.doc ? { ...intent, ...intent.doc } : intent;
-    },
+    parse(input) { const intent = urlState.parse(input); return intent.kind === 'none' ? null : intent.doc ? { ...intent, ...intent.doc } : intent; },
   };
-  class AppHashBinStore extends kit.HashBinStore { constructor(options) {
-    super({ config, type, ...options });
-  } }
-  class AppHashBinPanel extends kit.HashBinPanel { constructor(options) {
-    super({ urlState, ...options });
-  } }
+  class AppHashBinStore extends kit.HashBinStore { constructor(options) { super({ config, type, ...options }); } }
+  class AppHashBinPanel extends kit.HashBinPanel { constructor(options) { super({ urlState, ...options }); } }
   Object.assign(target, { FragmentKit: kit, HashBinDocuments, HashBinStore: AppHashBinStore,
     HashBinPanel: AppHashBinPanel, ShareLinks, ShareClient: kit.ShareClient, LocalDrafts: kit.LocalDrafts,
     RenderScheduler: kit.RenderScheduler, encodeQr: kit.encodeQr, qrSvg: kit.qrSvg, qrNotes: kit.qrNotes });

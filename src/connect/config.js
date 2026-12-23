@@ -1,5 +1,5 @@
 import { ServiceError } from './errors.js';
-import { checkShape, deepFreeze, exactURL, hasHidden, isInteger, isPlainObject } from '../core/validate.js';
+import { checkShape, deepFreeze, deploymentBase, exactURL, hasHidden, isInteger, isPlainObject } from '../core/validate.js';
 
 export const DBA_FRAME = 'https://devicebasedauth.org/frame/v1.2/';
 /** Release 1.4: 1.2 plus durable gate requests (DBA B20 FK1). Opt-in. */
@@ -204,13 +204,6 @@ export function validateServicesConfig(services, { slug } = {}) {
 
 /** Longest matching deployment base, as for AI. Unmatched deployments get no services. */
 export function servicesDeployment(services, href) {
-  let here;
-  try {
-    here = new URL(href);
-  } catch { return null; }
-  const match = Object.keys(services.deployments).sort((a, b) => b.length - a.length).find(entry => {
-    const url = new URL(entry);
-    return here.origin === url.origin && here.pathname.startsWith(url.pathname);
-  });
+  const match = deploymentBase(Object.keys(services.deployments), href);
   return match ? { base: match, dba: services.deployments[match].dba, shared: isSharedHost(new URL(match).hostname) } : null;
 }

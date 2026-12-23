@@ -1,7 +1,8 @@
 import { element, createDialog } from './dialog.js';
 import { createStorage } from '../core/storage.js';
-import { createDefaultFeedbackPanel, getRuntimeContext } from '../core/runtime-context.js';
-import { watchUncaught } from './on-error.js';
+import { getRuntimeContext } from '../core/runtime-context.js';
+import { createFeedbackPanel } from '../feedback/panel.js';
+import { watchUncaught } from '../feedback/on-error.js';
 
 const compactLayouts = new WeakMap();
 const CHROME_MODES = Object.freeze(['minimal', 'pill', 'expanded']);
@@ -14,7 +15,7 @@ function mountDefaultFeedback({ config, feedback, menu, doc }) {
   if (ctx.explicitFeedback || ctx.defaultFeedback) return ctx.explicitFeedback ?? ctx.defaultFeedback;
   if (!menu) return null;
   const overrides = feedback && typeof feedback === 'object' ? feedback : {};
-  return createDefaultFeedbackPanel({
+  return createFeedbackPanel({
     config: cfg,
     container: menu,
     ...overrides,
@@ -26,10 +27,11 @@ function mountDefaultFeedback({ config, feedback, menu, doc }) {
 }
 
 function chromeStorage(config, doc) {
-  const prefix = config?.storagePrefix, window = doc?.defaultView;
-  if (!prefix || !window) return null;
+  const prefix = config?.storagePrefix;
+  if (!prefix) return null;
   try {
-    return createStorage({ prefix, window });
+    const raw = doc?.defaultView?.localStorage;
+    return raw ? createStorage({ prefix, storage: raw }) : null;
   } catch { return null; }
 }
 
@@ -54,9 +56,7 @@ export function compactShell({ header, toolbar, status, config = null, feedback,
   // Collapse/expand chrome control so Fragment Kit consumes minimal (or zero flow) space when idle.
   const store = chromeStorage(cfg, doc);
   let storedPref = null;
-  try {
-    storedPref = store?.getItem('fk-chrome');
-  } catch { storedPref = null; }
+  try { storedPref = store?.getItem('fk-chrome'); } catch { storedPref = null; }
   let collapsed = storedPref === 'pill' ? true : storedPref === 'minimal' ? false : mode === 'pill';
 
   const collapseBtn = element('button', '▴', {
@@ -82,9 +82,7 @@ export function compactShell({ header, toolbar, status, config = null, feedback,
     if (more) more.setAttribute('data-fk-collapsed', String(collapsed));
     if (drawerToggle) drawerToggle.textContent = collapsed ? 'Show top bar' : 'Minimize bar';
     if (persist && store) {
-      try {
-        store.setItem('fk-chrome', collapsed ? 'pill' : 'minimal');
-      } catch { /* ignore quota/private mode */ }
+      try { store.setItem('fk-chrome', collapsed ? 'pill' : 'minimal'); } catch { /* ignore quota/private mode */ }
     }
   }
   collapseBtn.onclick = () => {
@@ -127,11 +125,7 @@ export function compactShell({ header, toolbar, status, config = null, feedback,
     observer.observe(status, { childList: true, characterData: true, subtree: true });
     media.addEventListener('change', update);
     update();
-    destroyStatus = () => {
-      media.removeEventListener('change', update);
-      observer.disconnect();
-      summary.remove();
-    };
+    destroyStatus = () => { media.removeEventListener('change', update); observer.disconnect(); summary.remove(); };
   }
 
   const ownedFeedback = (feedback !== false && !ctx.explicitFeedback && !ctx.defaultFeedback)
@@ -165,10 +159,7 @@ export function createShell({ config, container = document.body, actions = [], f
   const navigation = element('nav', null, { 'aria-label': 'Resources', className: 'fk-nav' });
   const more = element('button', 'More', { type: 'button', className: 'fk-more', 'aria-haspopup': 'dialog', 'aria-controls': 'fk-more-drawer' });
   const drawer = createDialog('More', { id: 'fk-more-drawer' });
-  more.onclick = () => {
-    more.focus();
-    drawer.open();
-  };
+  more.onclick = () => { more.focus(); drawer.open(); };
   const links = [['Docs ↗', config.docs], ['Gallery ↗', config.gallery], ['GitHub ↗', `https://github.com/${config.repo}`]];
   for (const [title, href] of links) {
     navigation.append(element('a', title, { href, target: '_blank', rel: 'noopener noreferrer' }));
@@ -179,10 +170,7 @@ export function createShell({ config, container = document.body, actions = [], f
     if (mode !== 'expanded' && !primary) {
       // Minimal idle chrome keeps secondary actions cleanly inside More with their original IDs.
       const button = element('button', label, { type: 'button', ...(id ? { id } : {}) });
-      button.onclick = () => {
-        drawer.dialog.close();
-        onClick();
-      };
+      button.onclick = () => { drawer.dialog.close(); onClick(); };
       drawer.body.append(button);
       continue;
     }
@@ -191,10 +179,7 @@ export function createShell({ config, container = document.body, actions = [], f
     toolbar.append(button);
     if (extra) {
       const proxy = element('button', label, { type: 'button' });
-      proxy.onclick = () => {
-        drawer.dialog.close();
-        button.click();
-      };
+      proxy.onclick = () => { drawer.dialog.close(); button.click(); };
       drawer.body.append(proxy);
     }
   }

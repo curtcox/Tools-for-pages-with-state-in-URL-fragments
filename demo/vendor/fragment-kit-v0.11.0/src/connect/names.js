@@ -10,18 +10,13 @@ import { NAMESPACE } from './config.js';
  */
 export function createNames({ service, namespaces, separator, full: fullGrammar, maxLength = 64 }) {
   const whole = namespaces[0] === '*';
-  const refuse = () => {
-    throw new ServiceError('namespace', `That ${service} name is outside this app's namespaces.`, { service });
-  };
+  const refuse = () => { throw new ServiceError('namespace', `That ${service} name is outside this app's namespaces.`, { service }); };
   function qualify(value) {
     if (typeof value !== 'string' || value.length > 128) refuse();
     const colon = value.indexOf(':');
     const namespace = colon < 0 ? namespaces[0] : value.slice(0, colon), name = colon < 0 ? value : value.slice(colon + 1);
     if (!namespaces.includes(namespace)) refuse();
-    if (whole) {
-      if (!fullGrammar.test(name) || name.length > maxLength) refuse();
-      return { namespace, name, full: name };
-    }
+    if (whole) { if (!fullGrammar.test(name) || name.length > maxLength) refuse(); return { namespace, name, full: name }; }
     if (!NAMESPACE.test(name)) refuse();
     const full = namespace + separator + name;
     if (full.length > maxLength || !fullGrammar.test(full)) refuse();

@@ -33,6 +33,7 @@ export function describeError(error, { doing = '' } = {}) {
 /** A button that opens the bug report filled in with `error`, or null when reporting is off. */
 export function reportButton(error, { doing = '', document = globalThis.document, onOpen = () => {} } = {}) {
   if (!isReportable(error) || typeof activeFeedbackPanel(document)?.reportError !== 'function') return null;
+  activeFeedbackPanel(document).noteError?.(error, { doing });
   const at = new Date().toISOString();
   const button = element('button', 'Report this problem', { type: 'button', className: 'fk-report-error' }, document);
   button.onclick = () => {

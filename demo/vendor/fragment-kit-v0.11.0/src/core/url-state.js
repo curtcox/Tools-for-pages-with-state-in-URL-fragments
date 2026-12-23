@@ -9,10 +9,7 @@ import { parseNamedFragment } from './named-link.js';
 /** A P2PMFA signed-link token (P2PMFA spec/link-v1.md, draft): opaque here; only P2PMFA verifies it. */
 export const LINK_SIGNATURE = /^P2PMFA-LINK1\.[A-Za-z0-9_-]{16,1024}$/;
 const SIGNATURE_MAX = 'P2PMFA-LINK1.'.length + 1024;
-const staleKeys = [
-  'example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish',
-  'return', 'verb', 'access_token', 'refresh_token', 'token_type', 'expires_in',
-];
+const staleKeys = ['example', 'report', 'doc', 'compressed', 'src', 'raw', 'url', 'code', 'state', 'error', 'error_description', 'hashbin_publish', 'return', 'verb', 'access_token', 'refresh_token', 'token_type', 'expires_in'];
 export function createUrlState({ config, type, compress = defaultCompress, decompress = defaultDecompress,
   legacyReaders = [], legacyWriter, named = false, history = globalThis.history, location = globalThis.location, timers = globalThis, delay = 300 }) {
   const documents = createDocuments(type, config.maxBytes);
@@ -42,10 +39,7 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     if (isCID(hash)) return signed({ ...common, kind: 'cid', cid: hash });
     if (hash.startsWith('v1.')) {
       const payload = unpack(hash.slice(3));
-      let value;
-      try {
-        value = JSON.parse(payload);
-      } catch { /* Early v1 readers accepted raw source. */ }
+      let value; try { value = JSON.parse(payload); } catch { /* Early v1 readers accepted raw source. */ }
       return signed(source(typeof value === 'string' ? { src: value } : documents.parse(payload), common));
     }
     if (/^v\d+\./.test(hash)) throw new Error('Unsupported URL state version.');
@@ -57,9 +51,7 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     if (hash.startsWith('h1=')) return source(documents.parse(text(decode64(hash.slice(3), config.maxBytes))), common);
     if (hash) {
       let payload;
-      try {
-        payload = decodeURIComponent(hash);
-      } catch { throw new Error('Invalid source fragment encoding.'); }
+      try { payload = decodeURIComponent(hash); } catch { throw new Error('Invalid source fragment encoding.'); }
       return source(documents.parse(bounded(payload, config.maxBytes)), common);
     }
     if (params.has('doc')) return source(documents.parse(unpack(params.get('doc'))), common);
@@ -89,8 +81,7 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     const payload = type.isDefault?.(doc) ? JSON.stringify(doc.src) : documents.serialize(doc);
     url.hash = 'v1.' + compress(payload);
     // `legacy: false` writes `#v1.` even with a legacyWriter, for links to other apps (Open with…).
-    const href = legacyWriter && opts.legacy !== false
-      ? new URL(legacyWriter(doc, { url: scrub(url.href), run: opts.run, view: opts.view, compress, documents })).href : url.href;
+    const href = legacyWriter && opts.legacy !== false ? new URL(legacyWriter(doc, { url: scrub(url.href), run: opts.run, view: opts.view, compress, documents })).href : url.href;
     url.hash = encodeURIComponent(documents.serialize(doc));
     return Object.freeze({ href, plain: url.href, qrCandidate: href, long: href, fallback: href });
   }
@@ -99,20 +90,13 @@ export function createUrlState({ config, type, compress = defaultCompress, decom
     if (!isCID(cid)) throw new Error('HashBin returned an invalid CID.');
     const previous = new URL(input), url = scrub(input);
     for (const key of ['run', 'view']) if (previous.searchParams.has(key)) url.searchParams.set(key, previous.searchParams.get(key));
-    url.hash = cid;
-    return url.href;
+    url.hash = cid; return url.href;
   }
-  function cancel() {
-    revision++;
-    timers.clearTimeout(timer);
-  }
+  function cancel() { revision++; timers.clearTimeout(timer); }
   function write(doc, opts = {}) {
     const href = build(doc, opts).href;
-    cancel();
-    const current = revision;
-    timer = timers.setTimeout(() => {
-      if (current === revision) history.replaceState(history.state, '', href);
-    }, delay);
+    cancel(); const current = revision;
+    timer = timers.setTimeout(() => { if (current === revision) history.replaceState(history.state, '', href); }, delay);
     return href;
   }
   function commit(doc, opts = {}) {

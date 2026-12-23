@@ -2,22 +2,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import os from 'node:os';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { args, inside, walk, readJSON } from './lib.mjs';
 import { fileURLToPath } from 'node:url';
 import { prepareJsQR } from './vendor-jsqr.mjs';
 import { makeManifest,verifyManifest } from './vendor-sync.mjs';
 import { check as checkSelfHosted } from './self-host-256t.mjs';
 import { validateSelfHostedConfig } from '../src/core/self-hosted.js';
-
-/** The SRI each HashBin SDK release published upstream, kept apart from vendor/integrity.json so both must agree. */
-export const UPSTREAM_SDK_SRI = Object.freeze({
-  '0.4.0': 'sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr',
-  '0.6.0': 'sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS',
-  '0.7.0': 'sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+',
-});
 
 export async function check({ root = fileURLToPath(new URL('../', import.meta.url)), appConfig,withoutBrowserEngine=false } = {}) {
   await prepareJsQR(true);
@@ -39,28 +30,27 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
       if (actual !== expected[key]) throw new Error(`Vendor ${key} mismatch: ${file}`);
     }
   }
-  for (const [version, integrity] of Object.entries(UPSTREAM_SDK_SRI)) {
-    if (pins.files[`hashbin-sdk-v${version}.mjs`]?.integrity !== integrity) throw new Error(`HashBin SDK differs from the upstream v${version} SRI.`);
-  }
-  for (const file of Object.keys(pins.files)) {
-    const version = /^hashbin-sdk-v(.+)\.mjs$/.exec(file)?.[1];
-    if (version && !Object.hasOwn(UPSTREAM_SDK_SRI, version)) throw new Error(`HashBin SDK v${version} has no upstream SRI.`);
-  }
-  const scripts = [];
+  const sdkPin = pins.files['hashbin-sdk-v0.4.0.mjs'].integrity;
+  if (sdkPin !== 'sha384-zzmaXw5svWRp0YF//G5ytyeqEowixccM/hHVDth46FnGrIlPS7fPki5vbhv+bWCr') throw new Error('HashBin SDK differs from the upstream v0.4.0 SRI.');
+  if (pins.files['hashbin-sdk-v0.6.0.mjs'].integrity !== 'sha384-7D/4nLe9A/bjsg1SEKYmndlQBNPg1WLMZBwOyoMRZDRv92cOuz3PgZgdpH4DQACS') throw new Error('HashBin SDK differs from the upstream v0.6.0 SRI.');
+  if (pins.files['hashbin-sdk-v0.7.0.mjs'].integrity !== 'sha384-K9w0gFkAbvv/pTnPWddDQBOd5GnfO66M7VBaqUXIFrlqbGGOHSKSN3KlMs2WyWC+') throw new Error('HashBin SDK differs from the upstream v0.7.0 SRI.');
   for (const directory of ['src', 'tools', 'testing', 'tests', 'demo']) {
     try {
       for (const file of await walk(root, directory)) {
         if (file.startsWith('demo/vendor/')) continue;
-        if (/\.(m?js|cjs)$/.test(file)) scripts.push(inside(root, file));
+        if (/\.(m?js|cjs)$/.test(file)) {
+          const result = spawnSync(process.execPath, ['--check', inside(root, file)], { encoding: 'utf8' });
+          if (result.status) throw new Error(result.stderr);
+        }
         if (file.startsWith('src/') && /\.(m?js|cjs)$/.test(file)) {
           const text = await fs.readFile(inside(root, file), 'utf8');
           if (/sk-(?:proj-|or-v1-|ant-api\d+-)[A-Za-z0-9_-]{20,}/.test(text)) throw new Error(`Possible embedded AI credential: ${file}`);
+          if (/\b(?:localStorage|sessionStorage)\s*\.\s*(?:getItem|setItem|removeItem)\s*\(/.test(text)) throw new Error(`Use the prefixed storage facade: ${file}`);
           if (/\beval\s*\(|new\s+Function\s*\(/.test(text)) throw new Error(`CSP-unsafe runtime code: ${file}`);
         }
       }
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
-  await checkSyntax(scripts);
   if (appConfig) {
     const config = await readJSON(appConfig), appRoot = path.dirname(path.resolve(appConfig));
     if(withoutBrowserEngine&&config.ai?.routes?.includes('browser')&&Object.values(config.ai.deployments).some(d=>!['host','paste'].includes(d.connection)))throw new Error('Local browser routes require engine files. Disable the browser route or use only host deployments.');
@@ -95,18 +85,6 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
     }
   }
   console.log('Static checks and vendor integrity passed.');
-}
-/** `node --check` on every script, a few processes at a time. */
-async function checkSyntax(files) {
-  const queue = [...files], run = promisify(execFile);
-  const worker = async () => {
-    while (queue.length) {
-      const file = queue.shift();
-      try { await run(process.execPath, ['--check', file]); }
-      catch (error) { queue.length = 0; throw new Error(error.stderr || error.message); }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, os.availableParallelism()) }, worker));
 }
 function pathToSDK(root, version = '0.4.0') { return new URL('file://' + path.join(root, `vendor/hashbin-sdk-v${version}.mjs`)).href; }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

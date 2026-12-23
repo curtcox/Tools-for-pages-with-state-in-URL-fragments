@@ -1,4 +1,5 @@
 import { isCID } from '../core/cid.js';
+import { deploymentBase } from '../core/validate.js';
 import { keys, string, number, endpoint, clone } from './data.js';
 import { MAX_FIELD_CHARS } from './limits.js';
 export const routeFor = ref => ref.startsWith('256t:') ? 'browser' : ref.split(':')[0];
@@ -31,9 +32,6 @@ export function modelEntry(input) {
 }
 export function deploymentFor(config, href) {
   if (!config.ai) return null;
-  const here = new URL(href ?? config.canonicalOrigin);
-  return Object.entries(config.ai.deployments).sort(([a], [b]) => b.length - a.length).find(([base]) => {
-    const url = new URL(base);
-    return here.origin === url.origin && here.pathname.startsWith(url.pathname);
-  })?.[1] ?? { connection: 'paste' };
+  const { deployments } = config.ai, base = deploymentBase(Object.keys(deployments), href ?? config.canonicalOrigin);
+  return deployments[base] ?? { connection: 'paste' };
 }

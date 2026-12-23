@@ -16,7 +16,7 @@ chooses how to send it. Nothing is sent before that, and the document is left ou
 | `isReportable(error)` | False for choices and limits: `AbortError`, codes such as `payment_required` or `conflict`, and any error with `expected: true`. `reportable: true` wins over a code. |
 | `describeError(error, {doing})` | `{title, text}` as the form receives them. Only the fields above are read. |
 | `watchUncaught(document)` | Offers a report for errors nothing caught, in a notice that can be dismissed, once per message. The shell starts it unless feedback is off. |
-| `panel.reportError(error, {doing, at})` | On a feedback panel: opens the form filled in. Words the reader typed are kept. |
+| `panel.reportError(error, {doing, at})` | On a feedback panel: opens the form filled in, or the problem report below when the app has a topic for this address. Words the reader typed are kept. |
 
 The HashBin, library, named document, connection, QR and AI panels use `showFailure`. In an app,
 use it wherever an error's message is put in a status element:
@@ -28,13 +28,57 @@ save().catch(error => showFailure(status, error, { doing: 'Saving' }));
 A save approved on HashBin's own page can fail there. That page then offers **Return to the app
 with this error**, and the app shows it with the button.
 
+## "Report a problem", sent to the app's owner
+
+An app whose owner has a [SubEtha](https://subetha.us/docs/problem-reports) topic for reports gets a **Report a
+problem** button in its menu, and **Report this problem** beside an error opens the same dialog instead of the form.
+Anyone can send one, signed in or not. The dialog shows exactly what would be sent, and nothing leaves the page, not
+even a request, before the reader presses **Send report**. The report is encrypted on the reader's device to the
+owner's public key.
+
+```json
+"feedback": {
+  "appVersion": "1.4.0",
+  "problemReports": {
+    "topic": "@you/app-reports",
+    "key": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
+    "deployments": ["https://app.example/"]
+  }
+}
+```
+
+`subetha reports init @you/app-reports` makes the topic and prints its public key. The page's CSP needs
+`connect-src https://subetha.us`; `tools/check.mjs` refuses a topic without it. Optional: `relay` (another instance's
+exact origin), `days` (how long the topic keeps reports, default 30; readers are told) and `readers` (who reads them,
+default "the people who run NAME").
+
+`deployments` lists the addresses the topic is for. **Served anywhere else, the app has no such button**, so a fork's
+reports never reach the first owner. A fork's owner sets their own topic, key and addresses.
+
+A report holds the app's and kit's versions, the page's path (never its query or fragment, which holds the document),
+the browser, language and screen size, the last steps, the errors shown to the reader or caught by nothing, and what
+the reader writes. The client removes credentials, addresses, telephone numbers and the like. The kit also removes from
+an error whole lines of the open document and quoted words found in it. The console and network logs, screenshots and
+document of the bug report form are never in it.
+
+The kit records which dialogs were opened and which actions failed. Record the app's own steps with a fixed name and
+small facts, **never the document, a file's name or anything typed**:
+
+```js
+recordStep('ran the program', { engine: 'wasm', seconds: 3 });
+```
+
+`recordStep` does nothing but keep the last 100 steps in memory, with or without a topic. Errors reach the report through
+`showFailure`, `reportButton` and `watchUncaught`, or `panel.noteError(error, {doing})` for one shown another way.
+Say in the app's privacy notes what a report holds, who reads it and for how long.
+
 ## The report
 
 Bug and feature reporting is **enabled by default** for every Fragment Kit app via
 `createShell` and `compactShell` unless explicitly suppressed (`feedback: false` in
 `createConfig`, `createShell`, or `compactShell`). `createConfig` validates optional
 `feedback` settings (`enabled`, `appVersion`, `supportEmail`, `subethaTopic`,
-`webhookUrl`, `webhookHeaders`, `captureConsole`, `captureErrors`, `captureNetwork`)
+`webhookUrl`, `webhookHeaders`, `problemReports`, `captureConsole`, `captureErrors`, `captureNetwork`)
 and starts a bounded, redacted diagnostics collector in browser pages automatically.
 The kit's per-document runtime context auto-wires `HashBinStore`, `HashBinPanel`
 (including detached `kind:'report'` redirect callbacks), `createUrlState`, `OfflineClient`,

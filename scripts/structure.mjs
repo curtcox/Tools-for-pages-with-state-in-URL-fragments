@@ -40,7 +40,7 @@ export const ENTRIES = Object.freeze({
   'globals.js': ['index.js'],
 });
 /** The areas that wrap a pinned vendor file. */
-const VENDOR_USERS = ['core', 'qr', 'hashbin'];
+const VENDOR_USERS = ['core', 'qr', 'hashbin', 'feedback'];
 /** The module that owns format names and message types. */
 const FORMATS_FILE = 'core/formats.js';
 /** A classic worker cannot import, so it repeats shared names; tests/formats.test.js compares them. */

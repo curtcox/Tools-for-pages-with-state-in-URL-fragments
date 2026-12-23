@@ -11,6 +11,7 @@ import { prepareJsQR } from './vendor-jsqr.mjs';
 import { makeManifest,verifyManifest } from './vendor-sync.mjs';
 import { check as checkSelfHosted } from './self-host-256t.mjs';
 import { validateSelfHostedConfig } from '../src/core/self-hosted.js';
+import { validateProblemReports } from '../src/core/problem-reports.js';
 
 /** The SRI each HashBin SDK release published upstream, kept apart from vendor/integrity.json so both must agree. */
 export const UPSTREAM_SDK_SRI = Object.freeze({
@@ -82,6 +83,11 @@ export async function check({ root = fileURLToPath(new URL('../', import.meta.ur
       await checkSelfHosted(path.dirname(manifest));
     }
     if (!html.includes('script-src') || /script-src[^;"']*'unsafe-inline'/.test(html)) throw new Error('Expected a self-only script CSP.');
+    const reports = config.feedback?.problemReports;
+    if (reports) {
+      const { relay } = validateProblemReports(reports), sources = /connect-src([^;"]*)/.exec(html)?.[1].trim().split(/\s+/) ?? [];
+      if (!sources.some(source => [relay, 'https:', '*'].includes(source))) throw new Error(`Problem reports need connect-src ${relay} in the page CSP.`);
+    }
     if (!html.includes('fragment-kit') && (!html.includes(config.docs) || !html.includes(config.gallery))) throw new Error('Missing kit shell or Docs/Gallery links.');
     if (config.sandboxBootstrapHash) {
       const { SANDBOX_BOOTSTRAP } = await import(pathToSDK(root));

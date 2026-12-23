@@ -10,9 +10,13 @@ import { createEvidence } from './evidence.js';
 import { report256tUrl } from './export.js';
 import { createReportForm } from './form.js';
 import { createPanelContext } from './panel-context.js';
+import { problemReports } from './problem-reports.js';
 import { normalizeReport } from './schema.js';
 import { createScreenshots } from './screenshots.js';
 import { createReportViewer } from './viewer.js';
+
+/** The form's button, and what it says beside "Report a problem". */
+const FORM_LABEL = 'Report bug / Feature', DETAILED_LABEL = 'Detailed report / Feature';
 
 /**
  * Standard Feedback / Bug Report & Feature Request panel for any Fragment Kit app.
@@ -58,8 +62,14 @@ export function createFeedbackPanel({
     config, type, urlState, store, collector, getSnapshot, getDocumentCid, captureScreenshot, offlineStatus, services, subethaTopic,
     supportEmail, webhookUrl, webhookHeaders, onOpenDocument, fetchSource, document: doc, window: win, navigator: nav,
   });
-  const button = context.button('Report bug / Feature', 'feedback-open');
-  (container ?? shell?.drawer?.body ?? doc?.body)?.append(button);
+  const button = context.button(FORM_LABEL, 'feedback-open');
+  const problems = problemReports(context);
+  const problemButton = context.button('Report a problem', 'problem-report-open');
+  problemButton.onclick = () => {
+    problemButton.closest?.('dialog')?.close?.();
+    void problems.open();
+  };
+  (container ?? shell?.drawer?.body ?? doc?.body)?.append(problemButton, button);
 
   const appParts = () => ({
     config: context.config(),
@@ -156,6 +166,8 @@ export function createFeedbackPanel({
   function syncCapabilities() {
     evidence.sync();
     destinations.sync();
+    problemButton.hidden = !problems.enabled;
+    button.textContent = problems.enabled ? DETAILED_LABEL : FORM_LABEL;
   }
   syncCapabilities();
 
@@ -175,8 +187,16 @@ export function createFeedbackPanel({
     form.focusTitle();
   }
 
-  /** Opens the form filled in with an error (src/ui/on-error.js). Words the reader typed stay. */
+  /**
+   * Opens the app's own problem report when its owner takes them, and otherwise the form filled in with
+   * the error (src/ui/on-error.js). Words the reader typed stay.
+   */
   function reportError(error, { doing = '', at = new Date().toISOString() } = {}) {
+    if (problems.enabled) {
+      problems.failed(error, { doing });
+      void problems.open();
+      return;
+    }
     const { title, text } = describeError(error, { doing });
     form.fillError(title, `${text}\nAt: ${at}`);
     evidence.preferErrors();
@@ -213,6 +233,8 @@ export function createFeedbackPanel({
     viewer,
     open,
     reportError,
+    /** Keeps an error the reader was shown for a later problem report. Nothing opens. */
+    noteError: problems.failed,
     openViewer: cid => viewer.open(cid),
     published,
     buildDraft,
@@ -226,6 +248,7 @@ export function createFeedbackPanel({
       viewer.destroy();
       ui.destroy();
       button.remove();
+      problemButton.remove();
     },
   });
   registerFeedbackPanel(api, { explicit: !isDefault }, doc);

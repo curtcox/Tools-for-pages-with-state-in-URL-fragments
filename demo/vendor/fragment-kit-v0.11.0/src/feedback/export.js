@@ -1,11 +1,11 @@
 import { isCID } from '../core/cid.js';
 import { HASHBIN_CONTENT_BASE } from '../core/config.js';
 import { ReportError, formatReportMarkdown } from './schema.js';
-import { buildReportZip, reportBaseName, reportZipFileName } from './zip.js';
-import { CREDENTIAL_HEADER, EMAIL, HEADER_NAME, REPO, isSecureURL } from '../core/validate.js';
-import { FORMATS } from '../core/formats.js';
+import { buildReportZip, reportZipFileName } from './zip.js';
 
 export { buildReportZip, reportZipFileName };
+
+const REPO = /^[\w.-]+\/[\w.-]+$/;
 
 /** The report's link on the 256t content origin: `contentBase` is the app's `config.hashbin.contentBase` (default 256t.us). */
 export function report256tUrl(cid, { contentBase } = {}) {
@@ -18,9 +18,7 @@ export function reportViewerUrl(cid, { baseUrl = globalThis.location?.href ?? ''
   if (!isCID(cid)) throw new ReportError('invalid', 'Invalid 256t CID.');
   if (typeof baseUrl !== 'string' || !baseUrl.trim()) throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
   let url;
-  try {
-    url = new URL(baseUrl);
-  } catch { throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.'); }
+  try { url = new URL(baseUrl); } catch { throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
     throw new ReportError('invalid', 'A valid HTTP(S) base URL is required.');
   }
@@ -30,7 +28,12 @@ export function reportViewerUrl(cid, { baseUrl = globalThis.location?.href ?? ''
   return url.href;
 }
 
-export const reportFileName = (report, cid = null) => `${reportBaseName(report, cid)}.json`;
+export function reportFileName(report, cid = null) {
+  const slug = (report.app?.slug || 'app').replace(/[^a-z0-9-]/gi, '-').toLowerCase();
+  const kind = report.kind === 'feature' ? 'feature' : 'bug';
+  const suffix = cid && isCID(cid) ? `-${cid.slice(0, 12)}` : '';
+  return `${slug}-${kind}${suffix}.fk-report.json`;
+}
 
 /** Build a pre-filled GitHub New Issue URL using config.repo and optional 256t CID. */
 export function githubIssueUrl(report, { cid = null, contentBase, repo = report.app?.repo, labels = null, maxUrlLength = 6000 } = {}) {
@@ -65,7 +68,7 @@ export function githubIssueUrl(report, { cid = null, contentBase, repo = report.
 /** Build a bounded mailto: URL containing the 256t CID and concise report summary. */
 export function mailtoUrl(report, { cid = null, contentBase, to = '', maxUrlLength = 2000 } = {}) {
   const recipient = String(to ?? '').trim();
-  if (recipient && !EMAIL.test(recipient)) throw new ReportError('invalid', 'Invalid recipient email address.');
+  if (recipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw new ReportError('invalid', 'Invalid recipient email address.');
   const appName = report.app?.name || report.app?.slug || 'App';
   const kindLabel = report.kind === 'feature' ? 'Feature' : 'Bug';
   const subject = `[${appName} ${kindLabel}] ${report.title || 'Report'}`.slice(0, 160);
@@ -164,10 +167,7 @@ export function formatReportHtml(report, { cid = null, contentBase, viewerUrl = 
     parts.push(`<li><strong>Inspect in App:</strong> <a href="${escapeHtml(viewerUrl)}">${escapeHtml(viewerUrl)}</a></li>`);
   }
   if (report.app?.name || report.app?.slug) {
-    const appParts = [
-      report.app.name || report.app.slug, report.app.appVersion ? `app ${report.app.appVersion}` : '',
-      report.app.kitVersion ? `fragment-kit ${report.app.kitVersion}` : '',
-    ].filter(Boolean);
+    const appParts = [report.app.name || report.app.slug, report.app.appVersion ? `app ${report.app.appVersion}` : '', report.app.kitVersion ? `fragment-kit ${report.app.kitVersion}` : ''].filter(Boolean);
     parts.push(`<li><strong>App:</strong> ${escapeHtml(appParts.join(' · '))}</li>`);
   }
   parts.push(`<li><strong>Created:</strong> ${escapeHtml(report.createdAt)}</li>`);
@@ -240,20 +240,18 @@ export async function submitReportWebhook(urlInput, {
   signal,
 } = {}) {
   let url;
-  try {
-    url = new URL(urlInput);
-  } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
-  if (url.username || url.password || url.hash || !isSecureURL(url)) {
+  try { url = new URL(urlInput); } catch { throw new ReportError('invalid', 'Invalid report endpoint URL.'); }
+  if (url.username || url.password || url.hash || (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
     throw new ReportError('invalid', 'Report endpoint must be HTTPS (or HTTP loopback for development) with no credentials or fragment.');
   }
   const safeHeaders = { 'Content-Type': 'application/json' };
   for (const [k, v] of Object.entries(headers ?? {})) {
-    if (typeof v !== 'string' || !HEADER_NAME.test(k)) throw new ReportError('invalid', 'Invalid webhook header.');
-    if (CREDENTIAL_HEADER.test(k)) throw new ReportError('invalid', 'Webhook headers must not carry credentials.');
+    if (typeof v !== 'string' || !/^[A-Za-z0-9-]+$/.test(k)) throw new ReportError('invalid', 'Invalid webhook header.');
+    if (/^(?:authorization|cookie|set-cookie|x-api-key|proxy-authorization)$/i.test(k)) throw new ReportError('invalid', 'Webhook headers must not carry credentials.');
     safeHeaders[k] = v;
   }
   const body = JSON.stringify({
-    format: FORMATS.reportSubmission,
+    format: 'fragment-kit-report-submission',
     version: 1,
     cid: cid && isCID(cid) ? cid : null,
     url: cid && isCID(cid) ? report256tUrl(cid, { contentBase }) : null,

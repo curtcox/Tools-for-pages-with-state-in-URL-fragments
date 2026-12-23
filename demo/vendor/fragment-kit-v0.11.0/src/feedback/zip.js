@@ -1,7 +1,6 @@
 import { bytes as toBytes, bounded, MAX_BYTES } from '../core/bytes.js';
 import { isCID } from '../core/cid.js';
-import { ReportError, decodeBase64Bytes, formatReportMarkdown, normalizeReport, safeFileName } from './schema.js';
-import { MIB } from '../core/limits.js';
+import { ReportError, decodeBase64Bytes, formatReportMarkdown, normalizeReport } from './schema.js';
 
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
@@ -70,10 +69,8 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
     view.setUint16(pos + 26, item.nameBytes.length, true);
     view.setUint16(pos + 28, 0, true);
     pos += 30;
-    out.set(item.nameBytes, pos);
-    pos += item.nameBytes.length;
-    out.set(item.dataBytes, pos);
-    pos += item.dataBytes.length;
+    out.set(item.nameBytes, pos); pos += item.nameBytes.length;
+    out.set(item.dataBytes, pos); pos += item.dataBytes.length;
   }
 
   const centralOffset = pos;
@@ -96,8 +93,7 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
     view.setUint32(pos + 38, 0, true);
     view.setUint32(pos + 42, item.offset, true);
     pos += 46;
-    out.set(item.nameBytes, pos);
-    pos += item.nameBytes.length;
+    out.set(item.nameBytes, pos); pos += item.nameBytes.length;
   }
 
   // End of central directory record
@@ -113,18 +109,16 @@ export function createZip(entries, { maxBytes = MAX_BYTES * 2, date = new Date()
 }
 
 function safeFileSegment(name, fallback) {
-  const cleaned = safeFileName(name).replace(/^\.+/, '');
+  const cleaned = String(name ?? '').replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '').slice(0, 80);
   return cleaned || fallback;
 }
 
-/** What a report's files are called, before the extension. */
-export function reportBaseName(report, cid = null) {
+export function reportZipFileName(report, cid = null) {
   const slug = (report.app?.slug || 'app').replace(/[^a-z0-9-]/gi, '-').toLowerCase();
   const kind = report.kind === 'feature' ? 'feature' : 'bug';
   const suffix = cid && isCID(cid) ? `-${cid.slice(0, 12)}` : '';
-  return `${slug}-${kind}${suffix}.fk-report`;
+  return `${slug}-${kind}${suffix}.fk-report.zip`;
 }
-export const reportZipFileName = (report, cid = null) => `${reportBaseName(report, cid)}.zip`;
 
 /**
  * Package a normalized report into a ready-to-share unpacked ZIP archive containing
@@ -154,7 +148,7 @@ export function buildReportZip(reportInput, { cid = null, contentBase, payload =
   const markdown = formatReportMarkdown(report, { cid, contentBase, maxLogLines: report.logs.length || 40, screenshotPaths }) + '\n';
   files.unshift({ name: 'report.md', data: toBytes(markdown) });
 
-  const bytes = createZip(files, { maxBytes: maxBytes * 2 + MIB, date: new Date(report.createdAt) });
+  const bytes = createZip(files, { maxBytes: maxBytes * 2 + 1024 * 1024, date: new Date(report.createdAt) });
   return Object.freeze({
     bytes,
     fileName: reportZipFileName(report, cid),

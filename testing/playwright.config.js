@@ -2,9 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
 const external = process.env.FRAGMENT_KIT_BASE_URL;
 const browsers = (process.env.BROWSERS ?? 'chromium,firefox,webkit').split(',');
-const projects = browsers.map(browserName => ({ name: browserName, use: { browserName } }));
+// An installed Chromium to use instead of Playwright's own, as for the gallery (tools/render-gallery.mjs).
+const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH, own = executablePath ? { launchOptions: { executablePath } } : {};
+const projects = browsers.map(browserName => ({ name: browserName, use: { browserName, ...(browserName === 'chromium' ? own : {}) } }));
 if (process.env.MOBILE !== 'false') {
-  if (browsers.includes('chromium')) projects.push({ name: 'Pixel 7', use: { ...devices['Pixel 7'] } });
+  if (browsers.includes('chromium')) projects.push({ name: 'Pixel 7', use: { ...devices['Pixel 7'], ...own } });
   if (browsers.includes('webkit')) projects.push({ name: 'iPhone 14', use: { ...devices['iPhone 14'] } });
 }
 export default defineConfig({

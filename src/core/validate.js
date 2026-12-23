@@ -3,6 +3,8 @@ import { bounded, MAX_BYTES } from './bytes.js';
 
 /** An id made by the kit or a service: 1–64 base64url characters. */
 export const ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** 32 bytes in base64url: a SHA-256 digest or a P-256 coordinate. */
+export const BASE64URL_32 = /^[A-Za-z0-9_-]{43}$/;
 /** An app slug or document type: lowercase words, starting with a letter or digit. */
 export const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** An HTTP header name, as the kit accepts them. */
@@ -87,6 +89,16 @@ export function checkShape(value, shape, label, fail) {
     if (test && !test(value[name])) fail(`${label}.${name} ${says}`, name);
   }
   return value;
+}
+
+/** The longest of `bases` that `href` is at or under, or undefined. */
+export function deploymentBase(bases, href) {
+  if (!URL.canParse(href)) return undefined;
+  const here = new URL(href);
+  return [...bases].sort((a, b) => b.length - a.length).find(base => {
+    const { origin, pathname } = new URL(base);
+    return here.origin === origin && here.pathname.startsWith(pathname);
+  });
 }
 
 export function deepFreeze(value) {

@@ -11,8 +11,7 @@ export function validateDocument(type, value) {
 export function applyOutput({ type, snapshot, output }) {
   output = parseData(output, byteLimit(type.ai?.maxBytes));
   if (type.ai?.output === 'full') return validateDocument(type, output);
-  keys(output, ['summary', 'edits', 'settings'], 'proposal');
-  string(output.summary, 'proposal summary');
+  keys(output, ['summary', 'edits', 'settings'], 'proposal'); string(output.summary, 'proposal summary');
   if (!Array.isArray(output.edits) || output.edits.length > 1000) throw new Error('Expected a bounded edits array.');
   const doc = clone(snapshot), paths = type.ai?.paths ?? ['/src'];
   for (const edit of output.edits) {

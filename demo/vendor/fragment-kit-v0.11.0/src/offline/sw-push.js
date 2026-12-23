@@ -14,8 +14,7 @@
   const ID = /^[A-Za-z0-9_-]{1,64}$/;
   const TOPIC = /^@[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[A-Za-z0-9_-]{1,64}$/;
   const ACK_ORIGIN = options.ackOrigin ?? 'https://subetha.us';
-  if (typeof ACK_ORIGIN !== 'string' || !/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/.test(ACK_ORIGIN) || new URL(ACK_ORIGIN).origin !== ACK_ORIGIN)
-    throw new Error('Invalid push ack origin.');
+  if (typeof ACK_ORIGIN !== 'string' || !/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/.test(ACK_ORIGIN) || new URL(ACK_ORIGIN).origin !== ACK_ORIGIN) throw new Error('Invalid push ack origin.');
   const ACK_PATH = '/v1/hooks/webpush/ack', ACK_TOKEN = /^[A-Za-z0-9_-]{22}$/;
   /** subetha's ack link for exactly this message, or null. Nothing else is ever fetched. */
   function ackUrl(value, topic, id) {
@@ -43,16 +42,11 @@
     const message = parse(event.data);
     // Encrypted messages (`enc`) carry ciphertext: never shown as text, whatever the mode.
     const text = mode === 'text' && message && message.enc === undefined;
-    const title = !message
-      ? (appName || 'New message')
-      : text ? (clean(message.title, 120) || clean(message.topic, 120)) : `New message in ${clean(message.topic, 120)}`;
+    const title = !message ? (appName || 'New message') : text ? (clean(message.title, 120) || clean(message.topic, 120)) : `New message in ${clean(message.topic, 120)}`;
     const body = text ? clean(message.message, 240) : '';
     const ack = message ? ackUrl(message.ack_url, message.topic, message.id) : null;
     // No icon, image, badge, actions or URL from the message; the ack link is kept only for the click.
-    event.waitUntil(self.registration.showNotification(title, {
-      body, tag: message ? message.id : 'fragment-kit-push',
-      data: message ? { id: message.id, topic: message.topic, ...(ack ? { ack } : {}) } : null,
-    }));
+    event.waitUntil(self.registration.showNotification(title, { body, tag: message ? message.id : 'fragment-kit-push', data: message ? { id: message.id, topic: message.topic, ...(ack ? { ack } : {}) } : null }));
   });
   self.addEventListener('notificationclick', event => {
     event.notification.close();
@@ -62,20 +56,11 @@
     const ack = handover ? ackUrl(data.ack, data.topic, data.id) : null;
     event.waitUntil((async () => {
       // Clicking acknowledges the message on subetha (stopping any escalation), even if the page never loads. The answer is opaque.
-      if (ack) await self.fetch(ack, {
-        method: 'POST', mode: 'no-cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', keepalive: true,
-      }).catch(() => {});
+      if (ack) await self.fetch(ack, { method: 'POST', mode: 'no-cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', keepalive: true }).catch(() => {});
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       const existing = windows.find(client => client.url.startsWith(scope));
-      if (existing) {
-        await existing.focus?.();
-        if (handover) existing.postMessage(handover);
-        return;
-      }
-      if (handover) {
-        pending.push(handover);
-        if (pending.length > 16) pending.shift();
-      }
+      if (existing) { await existing.focus?.(); if (handover) existing.postMessage(handover); return; }
+      if (handover) { pending.push(handover); if (pending.length > 16) pending.shift(); }
       await self.clients.openWindow(scope);
     })());
   });
