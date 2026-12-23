@@ -58,7 +58,8 @@ reports never reach the first owner. A fork's owner sets their own topic, key an
 A report holds the app's and kit's versions, the page's path (never its query or fragment, which holds the document),
 the browser, language and screen size, the last steps, the errors shown to the reader or caught by nothing, and what
 the reader writes. The client removes credentials, addresses, telephone numbers and the like. The kit also removes from
-an error whole lines of the open document and quoted words found in it. The console and network logs, screenshots and
+an error's message whole lines of the open document, and quoted words and phrases found in it. A single unquoted word
+can remain, so an app's messages should quote what they repeat. The console and network logs, screenshots and
 document of the bug report form are never in it.
 
 The kit records which dialogs were opened and which actions failed. Record the app's own steps with a fixed name and

@@ -73,5 +73,7 @@ test('an error loses the lines and quoted words it repeats from the open documen
   assert.equal(withoutDocument('line 2: I told nobody about it\n ^', doc), 'line 2: [document]\n ^');
   assert.equal(withoutDocument('Unexpected word "diary" near \'nobody\'', doc), 'Unexpected word "[document]" near \'[document]\'');
   assert.equal(withoutDocument('Cannot read "length" of undefined', doc), 'Cannot read "length" of undefined');
+  const list = { src: '- [ ] Buy oat milk for Ana due:2026-12-24' };
+  assert.equal(withoutDocument('No date was found for Buy oat milk in the list', list), 'No date was found for [document] in the list');
   assert.equal(withoutDocument('No document', null), 'No document');
 });

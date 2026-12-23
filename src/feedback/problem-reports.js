@@ -6,7 +6,7 @@ import { KIT_VERSION } from '../core/version.js';
 
 const DOCUMENT = '[document]';
 const QUOTED = /(["'`“‘])([^\n]{1,200}?)(["'`”’])/g;
-const SHORTEST_LINE = 4;
+const SHORTEST_LINE = 4, SHORTEST_PHRASE = 10, LONGEST_MESSAGE = 2000;
 
 /** Every string in a document, whatever its schema. */
 function* stringsIn(value) {
@@ -14,20 +14,37 @@ function* stringsIn(value) {
   else if (value !== null && typeof value === 'object') for (const item of Object.values(value)) yield* stringsIn(item);
 }
 
+/** `text` with every run of words that is in the document replaced: two words or more, ten characters or more. */
+function withoutPhrases(text, isInDocument) {
+  const words = [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => ({ start: index, end: index + word.length }));
+  let result = '', kept = 0;
+  for (let first = 0; first < words.length; first++) {
+    let last = first;
+    while (last + 1 < words.length && isInDocument(text.slice(words[first].start, words[last + 1].end))) last++;
+    const { start } = words[first], { end } = words[last];
+    if (last === first || end - start < SHORTEST_PHRASE) continue;
+    result += text.slice(kept, start) + DOCUMENT;
+    kept = end;
+    first = last;
+  }
+  return result + text.slice(kept);
+}
+
 /**
- * An error's text without what it repeats from the open document: whole lines of it, and quoted parts
- * found in it. The reader's own words belong in a report only when the reader puts them there.
+ * An error's message without what it repeats from the open document: whole lines of it, quoted parts found in
+ * it and phrases of it. The reader's own words belong in a report only when the reader puts them there.
  */
-export function withoutDocument(text, snapshot) {
-  let result = text;
-  const strings = [...stringsIn(snapshot)];
+export function withoutDocument(message, snapshot) {
+  const strings = [...stringsIn(snapshot)], isInDocument = part => strings.some(string => string.includes(part));
+  let text = message.slice(0, LONGEST_MESSAGE);
   for (const string of strings) {
     for (const line of string.split('\n')) {
       const words = line.trim();
-      if (words.length >= SHORTEST_LINE && result.includes(words)) result = result.replaceAll(words, DOCUMENT);
+      if (words.length >= SHORTEST_LINE && text.includes(words)) text = text.replaceAll(words, DOCUMENT);
     }
   }
-  return result.replace(QUOTED, (all, open, inner, close) => strings.some(string => string.includes(inner)) ? open + DOCUMENT + close : all);
+  text = text.replace(QUOTED, (all, open, inner, close) => isInDocument(inner) ? open + DOCUMENT + close : all);
+  return withoutPhrases(text, isInDocument);
 }
 
 /** The settings, when this page is served at one of the addresses they are for. */
@@ -61,12 +78,16 @@ export function problemReports(panelContext, { appVersion = null } = {}) {
     });
     return reporter.enabled;
   }
-  function clean(text) {
+  /** The message, and the stack, whose first lines repeat it, without the document. */
+  function clean({ message, stack }) {
     let snapshot = null;
     try {
       snapshot = context.snapshotSource()?.() ?? null;
     } catch { /* A document that cannot be read now: only the client's own removal applies. */ }
-    return withoutDocument(String(text ?? ''), snapshot);
+    const cleaned = withoutDocument(message, snapshot);
+    if (typeof stack !== 'string') return { message: cleaned };
+    const at = stack.indexOf(message), frames = at < 0 ? stack : stack.slice(at + message.length);
+    return { message: cleaned, stack: at < 0 ? withoutDocument(frames, snapshot) : stack.slice(0, at) + cleaned + frames };
   }
   const api = Object.freeze({
     use(newContext, newVersion) {
@@ -91,7 +112,7 @@ export function problemReports(panelContext, { appVersion = null } = {}) {
       const { code, status, service } = error ?? {};
       reporter.step('failed', { doing: doing || 'unnamed action', code, status, service });
       const { name, message, stack, requestId } = error ?? {};
-      reporter.error({ name: name ?? 'Error', message: clean(message ?? error), stack: stack && clean(stack) }, { requestId });
+      reporter.error({ name: name ?? 'Error', ...clean({ message: String(message ?? error ?? ''), stack }) }, { requestId });
     },
     /** Resolves with the report's number once sent, or null. */
     open: () => refresh() ? openReportDialog(reporter, shownWith) : Promise.resolve(null),
