@@ -1,4 +1,4 @@
-import { createConfig, createUrlState } from './vendor/fragment-kit-v0.12.0/src/index.js';
+import { createConfig, createUrlState } from './vendor/fragment-kit-v0.12.1/src/index.js';
 // Development only: on loopback, the registry lists this demo at its other loopback address, so
 // Open with… has an app to offer. Deployed, the kit's own (empty) registry applies.
 const loopback = ['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);

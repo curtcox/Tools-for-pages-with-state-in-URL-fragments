@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as kit from '../src/index.js';
 import { getRuntimeContext } from '../src/core/runtime-context.js';
 import { validateProblemReports } from '../src/core/problem-reports.js';
@@ -43,22 +44,42 @@ test('each page has one recorder, which takes the steps noted before it was read
   assert.equal(getRuntimeContext(context.document).steps.length, 0);
 });
 
-test('an app that makes its own panel gives the report its version and document', async () => {
-  const context = contextAt('https://notes.example/app/', { snapshot: { src: 'first document' } }), sent = [];
+test('an app that makes its own panel gives the report its version and document', () => {
+  const context = contextAt('https://notes.example/app/', { snapshot: { src: 'first document' } });
   problemReports(context);
   const own = { ...context, snapshotSource: () => () => ({ src: 'my own words' }) }, reports = problemReports(own, { appVersion: 'notes-2' });
   reports.failed(new Error('Cannot read my own words'), { doing: 'Drawing' });
-  // The dialog shows the report it would send, so a small stand-in for the page is enough to read it.
-  const { createElement, body } = stubPage(text => sent.push(text));
+  const report = shownReport(reports);
+  assert.equal(report.version, `notes-2:kit-${kit.KIT_VERSION}`);
+  assert.equal(report.errors[0].message, 'Cannot read [document]');
+});
+
+test('an error says nothing of a document that cannot be read, only where it happened', () => {
+  for (const [why, source] of [
+    ['throws', () => { throw new Error('Expected a heading.'); }], ['gives nothing', () => null], ['is not ready', async () => ({ src: 'dear diary' })],
+  ]) {
+    const reports = problemReports({ ...contextAt('https://notes.example/app/'), snapshotSource: () => source });
+    const error = new Error('Line 1: dear diary');
+    error.stack = 'Error: Line 1: dear diary\nat home, nobody knows\n    at parse (https://notes.example/app/src/parse.js:3:7)\nrun@https://notes.example/app/src/app.js:9:1';
+    reports.failed(error);
+    const [shown] = shownReport(reports).errors;
+    assert.equal(shown.message, '[message left out: the document could not be read]', why);
+    assert.match(shown.stack, /parse\.js:3:7/, why);
+    assert.match(shown.stack, /app\.js:9:1/, why);
+    assert.doesNotMatch(JSON.stringify(shown), /diary|nobody/, why);
+  }
+});
+
+/** The report the dialog shows, which is the one it would send. A small stand-in for the page is enough to read it. */
+function shownReport(reports) {
+  const shown = [], { createElement, body } = stubPage(text => shown.push(text));
   const before = { document: globalThis.document, CSSStyleSheet: globalThis.CSSStyleSheet };
   Object.assign(globalThis, { document: { createElement, body, activeElement: null }, CSSStyleSheet: class { replaceSync() {} } });
   try {
     void reports.open();
   } finally { Object.assign(globalThis, before); }
-  const report = JSON.parse(sent.find(text => text.startsWith('{')));
-  assert.equal(report.version, `notes-2:kit-${kit.KIT_VERSION}`);
-  assert.equal(report.errors[0].message, 'Cannot read [document]');
-});
+  return JSON.parse(shown.find(text => text.startsWith('{')));
+}
 /** Elements that do nothing but pass on the text they are given. */
 function stubPage(onText) {
   const createElement = () => ({
@@ -76,4 +97,16 @@ test('an error loses the lines and quoted words it repeats from the open documen
   const list = { src: '- [ ] Buy oat milk for Ana due:2026-12-24' };
   assert.equal(withoutDocument('No date was found for Buy oat milk in the list', list), 'No date was found for [document] in the list');
   assert.equal(withoutDocument('No document', null), 'No document');
+});
+
+test('the panel loads no QR code until one is shown or scanned', () => {
+  const loaded = new Set(), queue = [new URL('../src/feedback/panel.js', import.meta.url).href];
+  while (queue.length) {
+    const file = queue.pop();
+    if (loaded.has(file)) continue;
+    loaded.add(file);
+    for (const [, name] of readFileSync(new URL(file), 'utf8').matchAll(/^(?:import|export)\b[^;]*?from '(\.[^']+)'/gm)) queue.push(new URL(name, file).href);
+  }
+  assert.ok(loaded.size > 20, 'follows the imports');
+  assert.deepEqual([...loaded].filter(file => /\/(?:qr|jsqr)\/|qr-player/.test(file)), []);
 });

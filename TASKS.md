@@ -139,3 +139,4 @@ Tools in the build and release that would have flagged what "Architecture and DR
   Text proposed 2026-12-23 in todo/diag_principle.md; it lands once ^diag-principle-approve is done.
 - [ ] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide
   The proposal is todo/diag_principle.md. Change anything, or say yes.
+- [ ] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude
