@@ -10,7 +10,7 @@ records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md]
 
 Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
 client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client.
+recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client. v0.12.1 (2026-12-23) fixes what they keep of a broken document.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
@@ -139,4 +139,5 @@ Tools in the build and release that would have flagged what "Architecture and DR
   Text proposed 2026-12-23 in todo/diag_principle.md; it lands once ^diag-principle-approve is done.
 - [ ] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide
   The proposal is todo/diag_principle.md. Change anything, or say yes.
-- [ ] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude
+- [x] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude done:2026-12-23
+  Released in v0.12.1 (run 51423490297: unit, Chromium, Firefox, WebKit). tests/problem-reports.test.js covers a document that throws, is empty or isn't ready, and that the panel imports no QR code at startup.
