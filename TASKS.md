@@ -10,7 +10,7 @@ records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md]
 
 Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
 client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far.
+recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
@@ -129,8 +129,13 @@ Tools in the build and release that would have flagged what "Architecture and DR
 ## Diagnostics
 
 - [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
-- [/] "Report a problem" for every app that uses the kit ^diag-kit needs:js,docs,tests who:claude after:diag-ready
+  SubEtha's client is on its main and live (fda618b, 2026-12-23); its reports.js is what v0.12.0 vendors
+- [x] "Report a problem" for every app that uses the kit ^diag-kit needs:js,docs,tests who:claude after:diag-ready done:2026-12-23
   Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
   Wraps SubEtha's client: a button and panel, an offer after an uncaught error or a failed kit action, a hook for an app's own steps, and a setting for the app's topic (none in a fork until its owner sets one). Nothing loads from another origin until the person opens it. The address's fragment holds the document, so it is never recorded. Tests with a fake relay; a contract check that an app without a topic shows no button. Release it, then the apps' own ^diagnostics tasks can start.
-- [ ] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit
+  Released in v0.12.0 (run 51374984905: unit, Chromium, Firefox, WebKit). testing/contract/problem-reports.spec.js with a fake relay that opens the sealed report; docs/bug-reports.md. A topic applies only at the addresses listed with it, so a fork has none.
+- [ ] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit,diag-principle-approve
   Every app and service offers it, on the terms above (§10). Propose the text for the owner to approve before it lands.
+  Text proposed 2026-12-23 in todo/diag_principle.md; it lands once ^diag-principle-approve is done.
+- [ ] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide
+  The proposal is todo/diag_principle.md. Change anything, or say yes.
