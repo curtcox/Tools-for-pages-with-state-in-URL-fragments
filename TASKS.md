@@ -125,3 +125,12 @@ Tools in the build and release that would have flagged what "Architecture and DR
     tests/structure.test.js: small src/ folders that each check must refuse, plus one that must pass
   - [x] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures who:claude done:2026-12-21
     Runs in npm run check (CI unit job) and release:prepare; release.yml's release job needs that CI run. tests/release-gate.test.js keeps it so
+
+## Diagnostics
+
+- [ ] SubEtha releases its diagnostics client (its ^diag-client) ^diag-ready who:subetha #external
+- [ ] "Report a problem" for every app that uses the kit ^diag-kit needs:js,docs,tests who:claude after:diag-ready
+  Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
+  Wraps SubEtha's client: a button and panel, an offer after an uncaught error or a failed kit action, a hook for an app's own steps, and a setting for the app's topic (none in a fork until its owner sets one). Nothing loads from another origin until the person opens it. The address's fragment holds the document, so it is never recorded. Tests with a fake relay; a contract check that an app without a topic shows no button. Release it, then the apps' own ^diagnostics tasks can start.
+- [ ] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit
+  Every app and service offers it, on the terms above (§10). Propose the text for the owner to approve before it lands.
