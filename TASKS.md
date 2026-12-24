@@ -127,6 +127,8 @@ Tools in the build and release that would have flagged what "Architecture and DR
     Runs in npm run check (CI unit job) and release:prepare; release.yml's release job needs that CI run. tests/release-gate.test.js keeps it so
 - [ ] Contract test: wait for the address to change, not 350 ms ^contract-url-race needs:js,tests who:claude
   url-identity.spec.js:36 failed twice on a slow runner in PythonOnline. Poll until the address differs from the one before the edit. Goes with the next kit version, since a release pins its tests.
+- [ ] Bump @playwright/test to 1.66.1 or later ^playwright-bump needs:js,tests who:claude
+  Goes with the next kit version: package.json is in the pinned release, so the bump alone fails npm run check. From Dependabot's PR 13, closed 2026-12-23, which will not propose 1.66.1 again; its browser tests passed in all three engines.
 
 ## Diagnostics
 
