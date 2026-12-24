@@ -1,6 +1,6 @@
 {
   "name": "fragment-kit",
-  "version": "0.12.1",
+  "version": "0.12.2",
   "description": "Buildless, browser-native tools for apps with state in URL fragments",
   "type": "module",
   "license": "MIT",
@@ -41,7 +41,7 @@
     "report:unpack": "node tools/unpack-report.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "eslint": "10.17.0",
     "espree": "11.2.0",
     "jscpd": "5.4.4"

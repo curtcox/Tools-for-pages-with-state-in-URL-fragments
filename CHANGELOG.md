@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2 — 2026-12-23
+
+- Fixed: the contract test that edits a document and reopens its link waited a fixed 350 ms for the address to change,
+  which failed on slow runners. It now waits for the change itself.
+- The kit's own tests use Playwright 1.66.1 (Chromium 161, Firefox 162, WebKit 27.2). Nothing changes in the code an
+  app runs except the version number.
+
 ## 0.12.1 — 2026-12-23
 
 - Fixed: when the open document could not be read (an app's `getSnapshot` threw or returned nothing), an error in

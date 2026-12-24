@@ -31,8 +31,10 @@ test('an #r1. answer nobody here asked for fails visibly and leaves the URL alon
 test('history writes use fragments and examples are replaced once', async ({ page }) => {
   await ready(page, './?example=' + encodeURIComponent(adapter.example));
   await expectWrittenURL(page); expect(new URL(page.url()).searchParams.has('example')).toBe(false);
-  await adapter.edit(page, sourceText('Edited note')); await expectWrittenURL(page);
-  await expectWrittenURL(page);
-  await page.waitForTimeout(350); const href = page.url();
+  // The example's URL is already a written one, so wait for the edit to replace it, however slow the runner.
+  const before = page.url();
+  await adapter.edit(page, sourceText('Edited note'));
+  await expect.poll(() => page.url()).not.toBe(before);
+  await expectWrittenURL(page); const href = page.url();
   await ready(page, href); await expectSource(page, sourceText('Edited note'));
 });
