@@ -2,7 +2,7 @@
 
 Latest remote verification: **2026-12-08 (America/Chicago)**. Kit **v0.8.1** is published. All twelve clients pin it on `main` and serve it on their recovery origins. PythonOnline self-hosts its gallery's 256t content. See [client rollout v0.8.1](rollout-v0.8.1.md). [v0.7.0 rollout](rollout-v0.7.0.md) and the sections below are historical evidence.
 
-Newer: [v0.12.1](rollout-v0.12.1.md), a privacy fix to problem reports; [v0.12.0](rollout-v0.12.0.md), problem reports; [v0.11.0](rollout-v0.11.0.md) and [v0.10.0](rollout-v0.10.0.md), for Todo, and [v0.9.0](rollout-v0.9.0.md), for the P2PMFA ID app only.
+Newer: [v0.12.2](rollout-v0.12.2.md), a test fix; [v0.12.1](rollout-v0.12.1.md), a privacy fix; [v0.12.0](rollout-v0.12.0.md), problem reports; [v0.11.0](rollout-v0.11.0.md) and [v0.10.0](rollout-v0.10.0.md), for Todo, and [v0.9.0](rollout-v0.9.0.md), for P2PMFA ID only.
 
 ## Published kit and workflows
 

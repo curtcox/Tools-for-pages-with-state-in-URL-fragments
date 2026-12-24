@@ -10,7 +10,7 @@ records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md]
 
 Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
 client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client. v0.12.1 (2026-12-23) fixes what they keep of a broken document.
+recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client. v0.12.1 (2026-12-23) fixes what they keep of a broken document. v0.12.2 (2026-12-23) fixes a race in a contract test; no client was moved to it.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
@@ -125,10 +125,12 @@ Tools in the build and release that would have flagged what "Architecture and DR
     tests/structure.test.js: small src/ folders that each check must refuse, plus one that must pass
   - [x] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures who:claude done:2026-12-21
     Runs in npm run check (CI unit job) and release:prepare; release.yml's release job needs that CI run. tests/release-gate.test.js keeps it so
-- [/] Contract test: wait for the address to change, not 350 ms ^contract-url-race needs:js,tests who:claude
+- [x] Contract test: wait for the address to change, not 350 ms ^contract-url-race needs:js,tests who:claude done:2026-12-23
   url-identity.spec.js:36 failed twice on a slow runner in PythonOnline. Poll until the address differs from the one before the edit. Goes with the next kit version, since a release pins its tests.
-- [/] Bump @playwright/test to 1.66.1 or later ^playwright-bump needs:js,tests who:claude
+  Released in v0.12.2 (run 51498072243). With address writes slowed by 1 s in Chromium, the old test fails and the new one passes.
+- [x] Bump @playwright/test to 1.66.1 or later ^playwright-bump needs:js,tests who:claude done:2026-12-23
   Goes with the next kit version: package.json is in the pinned release, so the bump alone fails npm run check. From Dependabot's PR 13, closed 2026-12-23, which will not propose 1.66.1 again; its browser tests passed in all three engines.
+  Released in v0.12.2 (run 51498072243: unit, Chromium, Firefox, WebKit).
 
 ## Diagnostics
 
