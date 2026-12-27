@@ -8,9 +8,9 @@ and evidence: [master_plan.md](todo/master_plan.md), [ai_plan.md](todo/ai_plan.m
 [p2pmfa_notjustme_plan.md](todo/p2pmfa_notjustme_plan.md). [rollout-status.md](todo/rollout-status.md)
 records releases and client rollouts. Agents: see "Work tracking" in [AGENTS.md](AGENTS.md).
 
-Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. No
-client was moved to it: all twelve clients pin v0.8.1 (2026-12-08) on `main` and serve it on their
-recovery origins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client. v0.12.1 (2026-12-23) fixes what they keep of a broken document. v0.12.2 (2026-12-23) fixes a race in a contract test; no client was moved to it.
+Kit v0.9.0 is published (2026-12-15) and adds strict DBA frame checks for the P2PMFA ID app. The
+[2026-12-08 rollout](todo/rollout-v0.8.1.md) pinned v0.8.1 on all twelve clients' `main` branches and
+recovery origins. See ^slice-c-writer below for the 2026-12-27 live pins. v0.10.0 (2026-12-19) adds named documents, and v0.11.0 (2026-12-19) bug reports from errors; both are for Todo so far. v0.12.0 (2026-12-23) adds problem reports to an app's owner, for every client. v0.12.1 (2026-12-23) fixes what they keep of a broken document. v0.12.2 (2026-12-23) fixes a race in a contract test; no client was moved to it.
 
 - @curt Owner can:decide,review,release,secrets,ops,legal
 - @claude Coding agent can:js,css,html,tests,docs
@@ -27,21 +27,24 @@ From the master plan's "Phases". v0.1.0 was tagged at phase 8.
 
 - [ ] Measure the coverage still unverified: native Safari, GPU and on-device R comparisons, other R providers ^ai-unverified needs:ops who:curt
   Listed in todo/ai_plan.md; nothing there is represented as passed.
+  Reviewed 2026-12-27. The fleet acceptance receipt still lists native Safari, GPU/on-device comparisons and additional-provider live acceptance as unverified. The recent Kit CI WebKit job covered Playwright WebKit on Linux.
 
 ## Services
 
 Slice A (todo/services_plan.md): cronly and subetha through devicebasedauth.org. Released in 0.7.0,
 since 0.6.0 was tagged but never published.
 
-- [ ] A6: services deployed, with the owner's cronly deposit and paid run and DBA acceptance ^services-a6 needs:ops who:curt #external
+- [ ] A6: verify the Slice A deployments and live DBA embedder acceptance ^services-a6 needs:ops who:curt #external
   Not checked live when this list was made (2026-12-12). cronly one-time runs are live since 2026-12-06.
+  Verified 2026-12-27. DBA frame v1.2, cronly /health at 17fc052 and SubEtha /v1/health returned HTTP 200. Cronly L14 records the historical $5 deposit and paid runs, and its work list records a live tally settlement on 2026-12-13. Deposits now belong in tally. DBA S16 still lists live acceptance with a real Cronly or SubEtha embedder.
 - [ ] A7: Pages Online pilot: pin, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin ^services-a7 after:services-a6
-  No client has adopted the services entry point yet.
+  Verified 2026-12-27. Pages main c605aef and its GitHub Pages recovery site pin v0.12.1. pages.hashbin.page still serves v0.7.0. Both deployed configs omit services, and Pages main does not wire the services entry point into its app, so the pilot remains open.
 
 Slice B (todo/services_plan.md, rewritten 2026-12-21): HashBin through DBA, and direct routes that sign in with DBA.
 
 - [ ] HashBin uploads through DBA (`connect/hashbin.js`) ^services-hashbin-dba
   - [ ] HashBin S24 owner steps ^hashbin-s24 who:hashbin #external
+    Reviewed HashBin main 62ee47d on 2026-12-27. S24 records funded operator setup and a signed revocation-webhook test. Live DBA device acceptance is still open, and production circle activation still has owner setup in the upstream task.
   Kit side is built (src/connect/hashbin.js, since 0.7.0); left: HashBin S24, then live acceptance.
 - [ ] Direct routes: `connect/oauth.js`, cronly as an OAuth resource server, subetha public PKCE clients ^services-direct
   - [x] Revisit D2, since subetha's sign-in is now DBA OIDC, and refresh Slice B ^slice-b-d2 needs:decide who:curt done:2026-12-16
@@ -49,25 +52,35 @@ Slice B (todo/services_plan.md, rewritten 2026-12-21): HashBin through DBA, and 
   - [x] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude done:2026-12-21
     todo/services_plan.md, Slice B, from the sibling repositories' local main: DBA already signs in static apps, but both services take its token only on /mcp and it cannot be limited to an app's names, so service work comes first.
   - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide
+    Reviewed 2026-12-27. Slice B still recommends deferring the direct route until A7 demonstrates a need. The recorded choice of DBA as sign-in provider did not settle the go-ahead.
   - [ ] DBA: apps ask for resources as well as actions, and the token carries them ^direct-dba-resources who:dba after:services-direct-go #external
+    Reviewed DBA main b792efa on 2026-12-27. Connector consent and grants still carry site actions and spending limits. OAuth resource URLs identify the service, and the connector consent reviewed has no job or topic resource field.
   - [ ] cronly and subetha: accept that token on the namespaced REST routes, with CORS ^direct-service-routes who:curt after:direct-dba-resources #external
+    Reviewed 2026-12-27. cronly main 17fc052 and SubEtha main b8c2c76 still restrict DBA connector tokens to /mcp in src/auth/dba.js and workers/api/src/connector.ts, respectively.
   - [ ] Kit: connect/oauth.js, contract, fakes and browser tests ^direct-kit after:direct-dba-resources
+    Verified 2026-12-27. src/connect/oauth.js is absent and src/connect/config.js still accepts only the dba frame route. The planned direct transport remains pending the DBA grant design.
 
 Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in 0.7.0.
 
 - [ ] C5: the other repositories' asks ^slice-c-asks
   Tracked in each repository's own TASKS.md.
-  - [ ] DBA: `B20`, FK1–FK5 (FK1 and FK5 built, not pushed; pushing DBA `main` deploys production) ^slice-c-dba who:dba #external
-  - [ ] not-just-me: K1–K5, and `dba-fk5` there ^slice-c-notjustme who:notjustme #external
+  - [ ] DBA B20: FK1–FK5 ^slice-c-dba who:dba #external
+    Verified 2026-12-27. DBA main b792efa records FK1, FK2, FK3 and FK5 deployed on 2026-12-13. Production frames v1.4 and v1.5 returned HTTP 200. FK4 remains blocked on notjustme.us joining and reporting spend, which DBA B20 ties to vault audience registration and billing.
+  - [ ] not-just-me: K1–K4 and the DBA dependency records ^slice-c-notjustme who:notjustme #external
     Open Slice C asks cover K1–K4 and dba-fk5. The owner withdrew K5 on 2026-12-16.
-  - [ ] P2PMFA: FK1–FK2 (built, not deployed) ^slice-c-p2pmfa who:p2pmfa #external
+    Verified 2026-12-27. Upstream main 22e7704 archives K1 and K3 as implemented and undeployed. Its K2/K4 dependency rows still name DBA, although upstream B20 already records FK5/FK3 deployed. K2/K4 implementation and vault F4/F5 deployment and audience registration remain open. notjustme.us did not resolve from this environment.
+  - [ ] P2PMFA: FK1–FK2 ^slice-c-p2pmfa who:p2pmfa #external
+    Verified 2026-12-27. Upstream main 59febbd records FK1/FK2 built and deployed. The live app.p2pmfa.org/js/routes.js matched that main and contains check, sign-link and verify-link. The live document-check screen opened in Chromium.
 - [-] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
-  - [ ] notjustme.us V-5 (its K5, which waits on that repository's owner) ^notjustme-k5 who:notjustme #external
+  - [ ] notjustme.us V-5 (upstream K5 was cancelled) ^notjustme-k5 who:notjustme #external
     Owner withdrew the frame on 2026-12-16. Slice C no longer depends on it.
+    Confirmed 2026-12-27 in upstream main 22e7704, TASKS-done.md. notjustme.us archived K5 as cancelled under the 2026-12-16 owner decision.
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
   Applied the owner decision to the Slice C plan. The published contract and validation message are tracked together in ^vault-reveal-contract.
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
+  Verified 2026-12-27. Pages main and both public Pages configs omit services and p2pmfa. Vault deployment and the K2/K4 asks remain open upstream. The real circle and vault pilot has no live acceptance receipt in rollout-status.md.
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
+  Live pin audit 2026-12-27. All twelve recovery sites showed a pin newer than the v0.7.0 reader release (eleven on v0.12.1, Audio on v0.8.1). Eleven reachable canonical sites showed v0.7.0. notebook.hashbin.page did not resolve from this environment. These are HTML pin checks. The pilot remains open and src/core/url-state.js still rejects writing signed links.
 - [x] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude done:2026-12-27
   Keep reveal:false and omission compatible. Reject true without promising a future frame, remove C6 and V-5 from docs/contracts.md, and regenerate the demo under a new version to preserve the v0.12.2 pin.
   Contract and config error keep vault values on their origin. Unreleased v0.12.3 demo generated; v0.12.2 matches its tag. Unit 484 pass; check and file sizes pass; Chromium, Firefox, WebKit, Pixel 7 and iPhone 14: 362 pass, 3 skipped.
