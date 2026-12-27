@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.3 (unreleased)
+## 0.12.3 — 2026-12-27
 
 - The vault contract and configuration error now say that secret values stay on the vault origin.
   `services.notjustme.reveal` still accepts `false` or omission and rejects `true` with code `config`.
