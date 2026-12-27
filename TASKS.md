@@ -149,9 +149,10 @@ Tools in the build and release that would have flagged what "Architecture and DR
   Owner decisions 2026-12-22. An app sends a log only when the person agrees: they press "Report a problem", or accept the offer made after an error. They see exactly what will be sent first. Tokens, keys and message contents are always removed. Reports are encrypted on the sender's device; only the topic's owner, and agents the owner gives a read-only key, can read them. Everyone can report, signed in or not. An unpaid user can send 5 reports an hour and 20 a day from one device; a report sent in parts counts once.
   Wraps SubEtha's client: a button and panel, an offer after an uncaught error or a failed kit action, a hook for an app's own steps, and a setting for the app's topic (none in a fork until its owner sets one). Nothing loads from another origin until the person opens it. The address's fragment holds the document, so it is never recorded. Tests with a fake relay; a contract check that an app without a topic shows no button. Release it, then the apps' own ^diagnostics tasks can start.
   Released in v0.12.0 (run 51374984905: unit, Chromium, Firefox, WebKit). testing/contract/problem-reports.spec.js with a fake relay that opens the sealed report; docs/bug-reports.md. A topic applies only at the addresses listed with it, so a fork has none.
-- [/] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit,diag-principle-approve
+- [x] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit,diag-principle-approve done:2026-12-27
   Every app and service offers it, on the terms above (§10). Propose the text for the owner to approve before it lands.
   Text proposed 2026-12-23 in todo/diag_principle.md; it lands once ^diag-principle-approve is done.
+  Added the approved text verbatim to PRINCIPLES.md §10 and its decision row to §15. Verified both passages against todo/diag_principle.md and ran npm run check.
 - [x] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide done:2026-12-27
   The proposal is todo/diag_principle.md. Change anything, or say yes.
   Owner approved the text in todo/diag_principle.md as written.
