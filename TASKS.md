@@ -111,11 +111,12 @@ helper, constant and rule, and imports that follow the layering. Fix the shared 
 Tools in the build and release that would have flagged what "Architecture and DRY" fixes
 ([architecture_plan.md](todo/architecture_plan.md), "Tools to evaluate").
 
-- [ ] Make the build and release catch structural duplication, density and backward imports ^structure-checks needs:js,tests
+- [x] Make the build and release catch structural duplication, density and backward imports ^structure-checks needs:js,tests done:2026-12-27
   - [x] Survey tools that would have flagged each 2026-12-20 finding, with a pick per finding in the plan ^structure-tools-survey needs:docs who:claude done:2026-12-21
     Trial results and a pick per finding are in todo/architecture_plan.md
-  - [ ] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey
+  - [x] Choose which tools to adopt as pinned dev dependencies and which checks stay custom ^structure-tools-decide needs:decide who:curt after:structure-tools-survey done:2026-12-27
     Curt chose 2026-12-21: ESLint + jscpd as pinned dev dependencies, with espree; import graph, helper names, regexes and format names stay custom, in scripts/.
+    Recorded the owner’s 2026-12-21 decision. Verified exact dev pins ESLint 10.17.0, jscpd 5.4.4 and espree 11.2.0, with custom import graph, helper-name, regex and format-name checks in scripts/structure.mjs.
   - [x] Check a declared dependency graph between src/ areas, including no cycles, in npm run check ^check-import-graph needs:js,tests after:structure-tools-decide,layering who:claude done:2026-12-21
     Started with --force: only ^structure-tools-decide holds it, and Curt's choice is recorded there (2026-12-21).
     scripts/structure.mjs declares what each src/ area may import (LAYERS, ENTRIES) and refuses backward, package, vendor and cyclic imports; runs in npm run check
@@ -132,6 +133,7 @@ Tools in the build and release that would have flagged what "Architecture and DR
     tests/structure.test.js: small src/ folders that each check must refuse, plus one that must pass
   - [x] Run the new checks in CI and the release workflow, and refuse a release that fails them ^release-structure-gate needs:js after:check-fixtures who:claude done:2026-12-21
     Runs in npm run check (CI unit job) and release:prepare; release.yml's release job needs that CI run. tests/release-gate.test.js keeps it so
+  All eight parts complete. npm run check passed with zero files above density limits. All eight focused structure and release-gate tests passed.
 - [x] Contract test: wait for the address to change, not 350 ms ^contract-url-race needs:js,tests who:claude done:2026-12-23
   url-identity.spec.js:36 failed twice on a slow runner in PythonOnline. Poll until the address differs from the one before the edit. Goes with the next kit version, since a release pins its tests.
   Released in v0.12.2 (run 51498072243). With address writes slowed by 1 s in Chromium, the old test fails and the new one passes.
