@@ -69,8 +69,9 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   - [ ] not-just-me: K1–K4 and the DBA dependency records ^slice-c-notjustme who:notjustme #external
     Open Slice C asks cover K1–K4 and dba-fk5. The owner withdrew K5 on 2026-12-16.
     Verified 2026-12-27. Upstream main 22e7704 archives K1 and K3 as implemented and undeployed. Its K2/K4 dependency rows still name DBA, although upstream B20 already records FK5/FK3 deployed. K2/K4 implementation and vault F4/F5 deployment and audience registration remain open. notjustme.us did not resolve from this environment.
-  - [ ] P2PMFA: FK1–FK2 ^slice-c-p2pmfa who:p2pmfa #external
+  - [x] P2PMFA: FK1–FK2 ^slice-c-p2pmfa who:p2pmfa #external done:2026-12-27
     Verified 2026-12-27. Upstream main 59febbd records FK1/FK2 built and deployed. The live app.p2pmfa.org/js/routes.js matched that main and contains check, sign-link and verify-link. The live document-check screen opened in Chromium.
+  P2PMFA FK1 and FK2 are deployed. C5 remains open for DBA FK4 and the remaining vault work tracked under ^slice-c-notjustme.
 - [-] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
   - [ ] notjustme.us V-5 (upstream K5 was cancelled) ^notjustme-k5 who:notjustme #external
     Owner withdrew the frame on 2026-12-16. Slice C no longer depends on it.
