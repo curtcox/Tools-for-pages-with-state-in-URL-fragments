@@ -60,7 +60,7 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   - [ ] DBA: `B20`, FK1–FK5 (FK1 and FK5 built, not pushed; pushing DBA `main` deploys production) ^slice-c-dba who:dba #external
   - [ ] not-just-me: K1–K5, and `dba-fk5` there ^slice-c-notjustme who:notjustme #external
   - [ ] P2PMFA: FK1–FK2 (built, not deployed) ^slice-c-p2pmfa who:p2pmfa #external
-- [ ] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal
+- [/] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
   - [ ] notjustme.us V-5 (its K5, which waits on that repository's owner) ^notjustme-k5 who:notjustme #external
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
