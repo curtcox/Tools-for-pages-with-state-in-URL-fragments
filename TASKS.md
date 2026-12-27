@@ -64,14 +64,15 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
 
 - [ ] C5: the other repositories' asks ^slice-c-asks
   Tracked in each repository's own TASKS.md.
-  - [ ] DBA B20: FK1–FK5 ^slice-c-dba who:dba #external
+  - [ ] DBA B20: manifest support for notjustme.us (FK4) ^slice-c-dba who:dba #external
     Verified 2026-12-27. DBA main b792efa records FK1, FK2, FK3 and FK5 deployed on 2026-12-13. Production frames v1.4 and v1.5 returned HTTP 200. FK4 remains blocked on notjustme.us joining and reporting spend, which DBA B20 ties to vault audience registration and billing.
-  - [ ] not-just-me: K1–K4 and the DBA dependency records ^slice-c-notjustme who:notjustme #external
-    Open Slice C asks cover K1–K4 and dba-fk5. The owner withdrew K5 on 2026-12-16.
-    Verified 2026-12-27. Upstream main 22e7704 archives K1 and K3 as implemented and undeployed. Its K2/K4 dependency rows still name DBA, although upstream B20 already records FK5/FK3 deployed. K2/K4 implementation and vault F4/F5 deployment and audience registration remain open. notjustme.us did not resolve from this environment.
+  - [ ] not-just-me: vault and witness deployment (F4) and DBA audience registration (F5) ^slice-c-notjustme who:notjustme #external
+    K1 and K3 are implemented upstream. Vault F4/F5 remain open.
+    K2 is complete on not-just-me main (f576d64). Approvers see the DBA-signed requested_by origin and it is recorded in the audit entry.
+    K4 is complete on not-just-me main (db9984f). Procedure-only vault requests bind approvals to the protected action and answer DBA with signed callbacks. Verified 2026-12-27 in [CI run 52125414022](https://github.com/curtcox/not-just-me/actions/runs/52125414022), including unit tests, Chromium, local smoke and both Worker dry runs. The staging deployment workflow was skipped (52125414240). F4/F5 remain open.
   - [x] P2PMFA: FK1–FK2 ^slice-c-p2pmfa who:p2pmfa #external done:2026-12-27
     Verified 2026-12-27. Upstream main 59febbd records FK1/FK2 built and deployed. The live app.p2pmfa.org/js/routes.js matched that main and contains check, sign-link and verify-link. The live document-check screen opened in Chromium.
-  P2PMFA FK1 and FK2 are deployed. C5 remains open for DBA FK4 and the remaining vault work tracked under ^slice-c-notjustme.
+  P2PMFA FK1 and FK2 are deployed. C5 remains open for vault and witness deployment, DBA audience registration, and DBA FK4.
 - [-] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
   - [ ] notjustme.us V-5 (upstream K5 was cancelled) ^notjustme-k5 who:notjustme #external
     Owner withdrew the frame on 2026-12-16. Slice C no longer depends on it.
@@ -79,7 +80,7 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
   Applied the owner decision to the Slice C plan. The published contract and validation message are tracked together in ^vault-reveal-contract.
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
-  Verified 2026-12-27. Pages main and both public Pages configs omit services and p2pmfa. Vault deployment and the K2/K4 asks remain open upstream. The real circle and vault pilot has no live acceptance receipt in rollout-status.md.
+  Verified 2026-12-27. Pages main and both public Pages configs omit services and p2pmfa. Vault deployment, DBA audience registration and FK4 remain open. The real circle and vault pilot has no live acceptance receipt in rollout-status.md.
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
   Live pin audit 2026-12-27. All twelve recovery sites showed a pin newer than the v0.7.0 reader release (eleven on v0.12.1, Audio on v0.8.1). Eleven reachable canonical sites showed v0.7.0. notebook.hashbin.page did not resolve from this environment. These are HTML pin checks. The pilot remains open and src/core/url-state.js still rejects writing signed links.
 - [x] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude done:2026-12-27
