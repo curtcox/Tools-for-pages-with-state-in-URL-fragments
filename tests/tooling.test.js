@@ -9,6 +9,7 @@ import { sync, verifyManifest, releaseUrl, DEFAULT_RELEASE_REPO } from '../tools
 import { inside, sha256 } from '../tools/lib.mjs';
 import { generateOffline } from '../tools/offline-assets.mjs';
 import { check } from '../tools/check.mjs';
+import { KIT_VERSION } from '../src/core/version.js';
 import { DOM_SANDBOX_BOOTSTRAP_HASH } from '../vendor/hashbin-sdk-v0.6.0.mjs';
 
 test('consumer DOM sandbox CSP pins must match the SDK and the parent page', async () => {
@@ -47,7 +48,7 @@ test('published checks and release downloads use the configured release reposito
 test('pinned sync verifies hashes and extras; modified versions are never overwritten', async () => {
   const target = await fs.mkdtemp(path.join(os.tmpdir(), 'fragment-kit-sync-test-'));
   try {
-    const folder = await sync({ target }); assert.equal((await verifyManifest(folder)).version, '0.12.2');
+    const folder = await sync({ target }); assert.equal((await verifyManifest(folder)).version, KIT_VERSION);
     assert.equal(await sync({ target }), folder);
     await fs.appendFile(path.join(folder, 'src/core/cid.js'), '\n// edited\n');
     await assert.rejects(verifyManifest(folder), /changed/); await assert.rejects(sync({ target }), /changed/);

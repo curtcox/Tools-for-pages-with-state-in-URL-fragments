@@ -95,7 +95,7 @@ const SHAPES = {
       required: true, test: value => isDistinct(value, 8, id => typeof id === 'string' && SECRET_ID.test(id)),
       says: 'must list 1–8 distinct secret ids (sec_ and 20 hex digits)',
     },
-    reveal: { test: value => value === false, says: 'is not available yet: it needs the notjustme.us requester frame' },
+    reveal: { test: value => value === false, says: 'must be false or omitted. Secret values stay on the vault origin' },
   },
 };
 const PUSH = { notification: { test: value => ['generic', 'text'].includes(value), says: 'must be "generic" or "text"' } };

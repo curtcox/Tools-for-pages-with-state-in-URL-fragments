@@ -29,7 +29,10 @@ test('notjustme configuration: request only, reveal refused, plain grants', () =
   assert.deepEqual(ok.notjustme, { routes: ['dba'], wholeAccount: false, actions: ['request'], secrets: [A, B], reveal: false, origin: 'https://notjustme.us', audience: 'notjustme.us' });
   const base = { routes: ['dba'], actions: ['request'], secrets: [A] };
   assert.equal(validateServicesConfig(services({ notjustme: { ...base, reveal: false, budget: { month: 1 } } })).notjustme.budget.month, 1);
-  for (const notjustme of [{ ...base, actions: ['approve'] }, { ...base, actions: ['request', 'manage'] }, { ...base, reveal: true },
+  assert.throws(() => validateServicesConfig(services({ notjustme: { ...base, reveal: true } })), {
+    code: 'config', message: /notjustme\.reveal must be false or omitted\. Secret values stay on the vault origin/,
+  });
+  for (const notjustme of [{ ...base, actions: ['approve'] }, { ...base, actions: ['request', 'manage'] },
     { ...base, routes: ['direct'] }, { ...base, namespaces: ['x'] }, { ...base, budget: { month: 9 } },
     { routes: ['dba'], actions: ['request'] }, { ...base, secrets: [] }, { ...base, secrets: [A, A] }, { ...base, secrets: ['sec_*'] }, { ...base, secrets: ['sec_' + 'A'.repeat(20)] },
     { ...base, secrets: Array.from({ length: 9 }, (_, i) => 'sec_' + String(i).padStart(20, '0')) }])

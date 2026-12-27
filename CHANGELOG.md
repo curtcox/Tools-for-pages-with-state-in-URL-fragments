@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.3 (unreleased)
+
+- The vault contract and configuration error now say that secret values stay on the vault origin.
+  `services.notjustme.reveal` still accepts `false` or omission and rejects `true` with code `config`.
+
 ## 0.12.2 — 2026-12-23
 
 - Fixed: the contract test that edits a document and reopens its link waited a fixed 350 ms for the address to change,

@@ -68,8 +68,9 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   Applied the owner decision to the Slice C plan. The published contract and validation message are tracked together in ^vault-reveal-contract.
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
-- [/] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude
+- [x] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude done:2026-12-27
   Keep reveal:false and omission compatible. Reject true without promising a future frame, remove C6 and V-5 from docs/contracts.md, and regenerate the demo under a new version to preserve the v0.12.2 pin.
+  Contract and config error keep vault values on their origin. Unreleased v0.12.3 demo generated; v0.12.2 matches its tag. Unit 484 pass; check and file sizes pass; Chromium, Firefox, WebKit, Pixel 7 and iPhone 14: 362 pass, 3 skipped.
 
 ## Ecosystem principles
 

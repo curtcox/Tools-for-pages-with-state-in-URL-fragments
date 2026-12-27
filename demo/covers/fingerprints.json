@@ -1,8 +1,8 @@
 {
   "dependencies": {
-    "app.js": "5670167cc6912d79fb9997309cc4de6e5133cd10d5177424f21c3c16864a8cab",
+    "app.js": "3f942a6e5cce451b68358e49ba5f73269c2a547abc654dd9f626cc2ef14a96a2",
     "style.css": "356722f657ad94a2e5fb2b6c6b2ddc4571f3688235f2add1226aaec20d52c278",
-    "config.js": "1ab8c4d672649a7a2ffc2c99a98ae19cfd372214fd6e454da8f78fe7494d3f1a",
+    "config.js": "c5944820123ad3ab87b945e742f07cfd23e164620b1a39078b3ccb4a0c956de5",
     "examples.js": "12c62ea0d4bc301ef2863e62d84977bcd1ebe3b25a35a06e86cf3319b4a600da"
   },
   "renderer": "d1329a28cfc51e1f5c519faed43faa26954e2fb073b8fb528544a8e209127ee9",

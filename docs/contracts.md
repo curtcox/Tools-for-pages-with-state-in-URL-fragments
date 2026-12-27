@@ -615,14 +615,11 @@ token, the worker sends one credential-free `no-cors` POST to it (no referrer, n
 `onOpen` receives `{name, id}`; the page then fetches and acks the message.
 iOS delivers Web Push only to installed web apps.
 
-## Services, Slice C: P2PMFA and notjustme.us (draft for 0.7.0, not implemented)
+## Services, Slice C: P2PMFA and notjustme.us
 
-**Draft.** Nothing in this section is in any release. "Pending operations", the drill part of
-`services.notjustme`, P2PMFA handoffs and the signed-link reader are built on `main`
-(unreleased, against fakes and fixtures); `reveal`, the circle-policy quote and the signed-link
-writer are not implemented. The plan, with the owner's decisions N1–N5, is `todo/p2pmfa_notjustme_plan.md`.
-Names and limits here may change until 0.7.0 is released; after that, this section is the
-contract. Parts marked *needs* depend on work in another repository that is not done.
+Pending operations, vault drills, P2PMFA handoffs and the signed-link reader shipped in v0.7.0.
+The Slice C plan in `todo/p2pmfa_notjustme_plan.md` records the owner decisions and remaining
+integration work.
 
 Everything in the Services section above still applies. In addition:
 
@@ -630,12 +627,13 @@ Everything in the Services section above still applies. In addition:
   nothing, including a link that carries a P2PMFA signature.
 - The kit never holds, uses or verifies P2PMFA pair keys or signatures, never approves a vault
   request, and never shows "verified" for anything it did not verify itself.
+- Secret values stay on the vault origin.
 - Gates are enforced by DBA or by the vault. The kit offers no client-side gate for local
   actions.
 
 ### Configuration
 
-`validateServicesConfig` accepts two new members; anything else stays as in 0.6.0.
+`validateServicesConfig` validates `services.notjustme`, and `createConfig` validates `p2pmfa`.
 
 ```json
 "services": {
@@ -646,8 +644,8 @@ Everything in the Services section above still applies. In addition:
 
 - `services.notjustme.actions` is exactly `['request']`; `approve` and `manage` are refused
   (code `config`), because approvals are device-signed on notjustme.us. `routes` is `['dba']`.
-  `reveal` must be `false` or absent in this version (code `config`); `true` waits for
-  notjustme.us's requester frame (N1, V-5). The audience is exactly `https://notjustme.us`.
+  `reveal` may be `false` or omitted. Any other value fails with code `config`.
+  The audience is exactly `https://notjustme.us`.
 - DBA app manifests name only devicebasedauth.org's sibling sites, so an app that includes
   `notjustme` connects with plain grants: `describe().manifest` is `null`,
   `describe().combinedBudget` is `false`, the consent dialog says DBA keeps no combined monthly
@@ -736,8 +734,8 @@ HashBin CID), `cost` the confirmed price held, and times are epoch seconds (`cre
 
 ### `services.notjustme`
 
-Built on `main` against a fake vault (`testing/fixtures/services/fake-notjustme.js`), except
-`reveal`. `client.notjustme` is `null` unless configured and available.
+The drill API is tested against `testing/fixtures/services/fake-notjustme.js`.
+`client.notjustme` is `null` unless configured and available.
 
 - `requests.open(secretId, {purpose, kind: 'drill'})` → a request view. Only drills in this
   version: the procedure's people and witnesses check and sign, and nothing is released.
@@ -762,15 +760,6 @@ Built on `main` against a fake vault (`testing/fixtures/services/fake-notjustme.
 - `createRequestsPanel({services, container, secrets})` (from `src/connect/index.js`): pick one
   of the app's `secrets` (`{id, label}`), give a purpose, start a drill, follow and cancel
   requests, and open notjustme.us to approve. Text only.
-- `reveal(secretId, digest, onValue)` is **not built**: it needs `reveal:true` (N1) and
-  notjustme.us's embeddable requester frame (V-5). It must be called from a click. The vault
-  frame, not the kit, makes the ephemeral key, gathers the shares, rebuilds the value and
-  re-keys the secret, and then posts the value once to the exact embedder origin. The kit calls
-  `onValue(string)` once (at most 4 KiB of text) and keeps no reference. The value is never
-  written to storage, URLs, documents, drafts, the library, reports or logs. Before
-  connecting, the consent dialog says that this app's origin will see the value. This is the
-  one exception to "credentials and keys never reach the app origin"; AGENTS.md changes
-  together with the implementation.
 
 ### P2PMFA handoffs
 
