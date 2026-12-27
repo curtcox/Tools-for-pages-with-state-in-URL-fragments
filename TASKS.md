@@ -59,12 +59,17 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
   Tracked in each repository's own TASKS.md.
   - [ ] DBA: `B20`, FK1–FK5 (FK1 and FK5 built, not pushed; pushing DBA `main` deploys production) ^slice-c-dba who:dba #external
   - [ ] not-just-me: K1–K5, and `dba-fk5` there ^slice-c-notjustme who:notjustme #external
+    Open Slice C asks cover K1–K4 and dba-fk5. The owner withdrew K5 on 2026-12-16.
   - [ ] P2PMFA: FK1–FK2 (built, not deployed) ^slice-c-p2pmfa who:p2pmfa #external
-- [/] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
+- [-] C6: reveal through the vault frame, with the AGENTS.md and contract amendment ^slice-c-reveal who:claude
   - [ ] notjustme.us V-5 (its K5, which waits on that repository's owner) ^notjustme-k5 who:notjustme #external
+    Owner withdrew the frame on 2026-12-16. Slice C no longer depends on it.
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
+  Applied the owner decision to the Slice C plan. The published contract and validation message are tracked together in ^vault-reveal-contract.
 - [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
+- [ ] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests
+  Keep reveal:false and omission compatible. Reject true without promising a future frame, remove C6 and V-5 from docs/contracts.md, and regenerate the demo under a new version to preserve the v0.12.2 pin.
 
 ## Ecosystem principles
 
