@@ -71,6 +71,7 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
 - [x] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude done:2026-12-27
   Keep reveal:false and omission compatible. Reject true without promising a future frame, remove C6 and V-5 from docs/contracts.md, and regenerate the demo under a new version to preserve the v0.12.2 pin.
   Contract and config error keep vault values on their origin. Unreleased v0.12.3 demo generated; v0.12.2 matches its tag. Unit 484 pass; check and file sizes pass; Chromium, Firefox, WebKit, Pixel 7 and iPhone 14: 362 pass, 3 skipped.
+  v0.12.3 published on 2026-12-27 at 14:04:13 UTC from main commit ad9f92bee8150ca2f2f02875fa23311f97704efd. Kit CI 52119082899 and release run 52119440607 passed unit, Chromium, Firefox and WebKit. Release assets matched SHA256SUMS and the Pages demo manifest. Pages run 52119082882 deployed successfully, and a live Chromium edit and URL reload passed. The v0.12.2 tag and pin match the prior release.
 
 ## Ecosystem principles
 
