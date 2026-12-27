@@ -152,7 +152,8 @@ Tools in the build and release that would have flagged what "Architecture and DR
 - [ ] Add problem reporting to PRINCIPLES.md ^diag-principle needs:docs who:claude after:diag-kit,diag-principle-approve
   Every app and service offers it, on the terms above (§10). Propose the text for the owner to approve before it lands.
   Text proposed 2026-12-23 in todo/diag_principle.md; it lands once ^diag-principle-approve is done.
-- [ ] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide
+- [x] Approve the problem report text for PRINCIPLES.md ^diag-principle-approve who:curt needs:decide done:2026-12-27
   The proposal is todo/diag_principle.md. Change anything, or say yes.
+  Owner approved the text in todo/diag_principle.md as written.
 - [x] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude done:2026-12-23
   Released in v0.12.1 (run 51423490297: unit, Chromium, Firefox, WebKit). tests/problem-reports.test.js covers a document that throws, is empty or isn't ready, and that the panel imports no QR code at startup.
