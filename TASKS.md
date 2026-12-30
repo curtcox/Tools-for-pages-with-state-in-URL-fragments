@@ -51,8 +51,9 @@ Slice B (todo/services_plan.md, rewritten 2026-12-21): HashBin through DBA, and 
     Owner 2026-12-16 (asked in session): DBA is the direct sign-in route for both cronly and subetha, not Clerk. Work: ^slice-b-plan
   - [x] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude done:2026-12-21
     todo/services_plan.md, Slice B, from the sibling repositories' local main: DBA already signs in static apps, but both services take its token only on /mcp and it cannot be limited to an app's names, so service work comes first.
-  - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide
+  - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide after:services-a7
     Reviewed 2026-12-27. Slice B still recommends deferring the direct route until A7 demonstrates a need. The recorded choice of DBA as sign-in provider did not settle the go-ahead.
+    Curt chose “Wait for the Pages Online pilot and proceed only if it demonstrates a need.” Record the pilot evidence before starting the direct route.
   - [ ] DBA: apps ask for resources as well as actions, and the token carries them ^direct-dba-resources who:dba after:services-direct-go #external
     Reviewed DBA main b792efa on 2026-12-27. Connector consent and grants still carry site actions and spending limits. OAuth resource URLs identify the service, and the connector consent reviewed has no job or topic resource field.
   - [ ] cronly and subetha: accept that token on the namespaced REST routes, with CORS ^direct-service-routes who:curt after:direct-dba-resources #external
@@ -92,6 +93,10 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
 
 One task per declared deviation's plan (AGENTS.md, "Deviations from PRINCIPLES.md"). When a task is
 done, remove its deviation from AGENTS.md in the same commit.
+
+- [ ] Draft the shared 256t export bundle format ^export-bundle-format who:claude needs:docs,tests
+  Curt chose “Draft the shared format now, then adopt it in SubEtha once approved.” Draft the data-only manifest and access rules under PRINCIPLES.md §3.1.1a. Use references to standalone exports and synthetic test fixtures from two services.
+- [ ] Approve the shared export bundle format and access rules ^export-bundle-format-review who:curt needs:decide after:export-bundle-format
 
 ## Architecture and DRY
 
