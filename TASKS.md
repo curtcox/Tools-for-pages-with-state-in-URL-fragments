@@ -94,8 +94,9 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
 One task per declared deviation's plan (AGENTS.md, "Deviations from PRINCIPLES.md"). When a task is
 done, remove its deviation from AGENTS.md in the same commit.
 
-- [/] Draft the shared 256t export bundle format ^export-bundle-format who:claude needs:docs,tests
+- [x] Draft the shared 256t export bundle format ^export-bundle-format who:claude needs:docs,tests done:2026-12-30
   Curt chose “Draft the shared format now, then adopt it in SubEtha once approved.” Draft the data-only manifest and access rules under PRINCIPLES.md §3.1.1a. Use references to standalone exports and synthetic test fixtures from two services.
+  Drafted spec/export-bundle.md and a data-only parser, with verified synthetic SubEtha and todospace exports and rejection vectors. Repository checks, 488 unit tests and 362 browser checks passed. Review is tracked separately.
 - [ ] Approve the shared export bundle format and access rules ^export-bundle-format-review who:curt needs:decide after:export-bundle-format
 
 ## Architecture and DRY

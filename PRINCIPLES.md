@@ -522,8 +522,8 @@ The decisions are made (see the decision record). What remains is specification 
 - Implementing `#r1.` and `256t-app.json` (now specified in [spec/](spec/README.md), with
   vectors) in a Fragment Kit release, with its API in [docs/contracts.md](docs/contracts.md).
   After that comes the first registry, built from manifests that the apps actually declare.
-- The schema for the cross-service export bundle (3.1.1a), probably the composition manifest
-  of [CLIENT-REUSE.md §6](CLIENT-REUSE.md).
+- Review the [draft cross-service export bundle format](spec/export-bundle.md) and its access
+  rules (3.1.1a), then test adoption with a service.
 - How `k` (the share of revenue kept) is measured and updated, and who records the quarterly
   price review.
 - Which resources each service bills from usage reports rather than per-action meters, and how

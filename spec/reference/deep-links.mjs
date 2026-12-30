@@ -8,7 +8,7 @@ export class SpecError extends Error {
 }
 const fail = (code, message) => { throw new SpecError(code, message); };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const exactKeys = (value, required, optional, code) => {
+export const exactKeys = (value, required, optional, code) => {
   if (!isObject(value)) fail(code, 'Expected an object.');
   for (const key of Object.keys(value)) if (!required.includes(key) && !optional.includes(key)) fail(code, `Unknown field: ${key}`);
   for (const key of required) if (!Object.hasOwn(value, key)) fail(code, `Missing field: ${key}`);
