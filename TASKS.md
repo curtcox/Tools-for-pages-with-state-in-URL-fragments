@@ -25,18 +25,20 @@ From the master plan's "Phases". v0.1.0 was tagged at phase 8.
 
 ## AI
 
-- [ ] Measure the coverage still unverified: native Safari, GPU and on-device R comparisons, other R providers ^ai-unverified needs:ops who:curt
+- [-] Measure the coverage still unverified: native Safari, GPU and on-device R comparisons, other R providers ^ai-unverified needs:ops who:curt
   Listed in todo/ai_plan.md; nothing there is represented as passed.
   Reviewed 2026-12-27. The fleet acceptance receipt still lists native Safari, GPU/on-device comparisons and additional-provider live acceptance as unverified. The recent Kit CI WebKit job covered Playwright WebKit on Linux.
+  Owner 2026-12-31 (asked in session): close the small device checks and say in the docs what has not been tried on real hardware. A bug report reopens it.
 
 ## Services
 
 Slice A (todo/services_plan.md): cronly and subetha through devicebasedauth.org. Released in 0.7.0,
 since 0.6.0 was tagged but never published.
 
-- [ ] A6: verify the Slice A deployments and live DBA embedder acceptance ^services-a6 needs:ops who:curt #external
+- [ ] A6: verify the Slice A deployments and live DBA embedder acceptance ^services-a6 who:claude
   Not checked live when this list was made (2026-12-12). cronly one-time runs are live since 2026-12-06.
   Verified 2026-12-27. DBA frame v1.2, cronly /health at 17fc052 and SubEtha /v1/health returned HTTP 200. Cronly L14 records the historical $5 deposit and paid runs, and its work list records a live tally settlement on 2026-12-13. Deposits now belong in tally. DBA S16 still lists live acceptance with a real Cronly or SubEtha embedder.
+  Owner 2026-12-31 (asked in session): agents may do this, production steps included. Limits: at most $25 in total across all repositories, from credit already there; never add money; no test that trips the emergency brake; the owner approves sign-ins. Hand back what only the owner can do.
 - [ ] A7: Pages Online pilot: pin, panels, push, browser tests with fakes, deploy, live acceptance on the canonical origin ^services-a7 after:services-a6
   Verified 2026-12-27. Pages main c605aef and its GitHub Pages recovery site pin v0.12.1. pages.hashbin.page still serves v0.7.0. Both deployed configs omit services, and Pages main does not wire the services entry point into its app, so the pilot remains open.
 
@@ -51,13 +53,15 @@ Slice B (todo/services_plan.md, rewritten 2026-12-21): HashBin through DBA, and 
     Owner 2026-12-16 (asked in session): DBA is the direct sign-in route for both cronly and subetha, not Clerk. Work: ^slice-b-plan
   - [x] Rewrite the Slice B plan around DBA sign-in for cronly and subetha ^slice-b-plan needs:docs who:claude done:2026-12-21
     todo/services_plan.md, Slice B, from the sibling repositories' local main: DBA already signs in static apps, but both services take its token only on /mcp and it cannot be limited to an app's names, so service work comes first.
-  - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide after:services-a7
+  - [ ] Decide whether to build the direct route now or hold it until the Pages Online pilot shows a need ^services-direct-go who:curt needs:decide after:services-a7 start:2027-07-01
     Reviewed 2026-12-27. Slice B still recommends deferring the direct route until A7 demonstrates a need. The recorded choice of DBA as sign-in provider did not settle the go-ahead.
     Curt chose “Wait for the Pages Online pilot and proceed only if it demonstrates a need.” Record the pilot evidence before starting the direct route.
+    Owner 2026-12-31 (asked in session): put off to 2027-07-01, since it waits on other work or a public launch. Agents may do the work it waits for before then.
   - [ ] DBA: apps ask for resources as well as actions, and the token carries them ^direct-dba-resources who:dba after:services-direct-go #external
     Reviewed DBA main b792efa on 2026-12-27. Connector consent and grants still carry site actions and spending limits. OAuth resource URLs identify the service, and the connector consent reviewed has no job or topic resource field.
-  - [ ] cronly and subetha: accept that token on the namespaced REST routes, with CORS ^direct-service-routes who:curt after:direct-dba-resources #external
+  - [ ] cronly and subetha: accept that token on the namespaced REST routes, with CORS ^direct-service-routes who:claude after:direct-dba-resources
     Reviewed 2026-12-27. cronly main 17fc052 and SubEtha main b8c2c76 still restrict DBA connector tokens to /mcp in src/auth/dba.js and workers/api/src/connector.ts, respectively.
+    Owner 2026-12-31 (asked in session): this is code, so it is Claude's. It still waits for the go-ahead in ^services-direct-go.
   - [ ] Kit: connect/oauth.js, contract, fakes and browser tests ^direct-kit after:direct-dba-resources
     Verified 2026-12-27. src/connect/oauth.js is absent and src/connect/config.js still accepts only the dba frame route. The planned direct transport remains pending the DBA grant design.
 
@@ -80,8 +84,9 @@ Slice C (todo/p2pmfa_notjustme_plan.md): P2PMFA and notjustme.us. C2–C4 are in
     Confirmed 2026-12-27 in upstream main 22e7704, TASKS-done.md. notjustme.us archived K5 as cancelled under the 2026-12-16 owner decision.
   Owner 2026-12-16 (asked in session): notjustme.us will not build the reveal frame (its K5), so no secret is revealed into another origin. Drop the reveal from this plan
   Applied the owner decision to the Slice C plan. The published contract and validation message are tracked together in ^vault-reveal-contract.
-- [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks
+- [ ] C8: Pages pilot with real circles and a real vault; small real spend recorded in rollout-status.md ^slice-c-pilot needs:ops who:curt after:slice-c-asks start:2027-07-01
   Verified 2026-12-27. Pages main and both public Pages configs omit services and p2pmfa. Vault deployment, DBA audience registration and FK4 remain open. The real circle and vault pilot has no live acceptance receipt in rollout-status.md.
+  Owner 2026-12-31 (asked in session): put off to 2027-07-01, since it waits on other work or a public launch. Agents may do the work it waits for before then.
 - [ ] C9: signed-link writer, one minor after every consumer reads signed links ^slice-c-writer after:slice-c-pilot
   Live pin audit 2026-12-27. All twelve recovery sites showed a pin newer than the v0.7.0 reader release (eleven on v0.12.1, Audio on v0.8.1). Eleven reachable canonical sites showed v0.7.0. notebook.hashbin.page did not resolve from this environment. These are HTML pin checks. The pilot remains open and src/core/url-state.js still rejects writing signed links.
 - [x] Align the vault reveal contract and validation message with the owner decision in the next Kit release ^vault-reveal-contract needs:js,docs,tests who:claude done:2026-12-27
@@ -97,7 +102,8 @@ done, remove its deviation from AGENTS.md in the same commit.
 - [x] Draft the shared 256t export bundle format ^export-bundle-format who:claude needs:docs,tests done:2026-12-30
   Curt chose “Draft the shared format now, then adopt it in SubEtha once approved.” Draft the data-only manifest and access rules under PRINCIPLES.md §3.1.1a. Use references to standalone exports and synthetic test fixtures from two services.
   Drafted spec/export-bundle.md and a data-only parser, with verified synthetic SubEtha and todospace exports and rejection vectors. Repository checks, 488 unit tests and 362 browser checks passed. Review is tracked separately.
-- [ ] Approve the shared export bundle format and access rules ^export-bundle-format-review who:curt needs:decide after:export-bundle-format
+- [x] Approve the shared export bundle format and access rules ^export-bundle-format-review who:curt needs:decide after:export-bundle-format done:2026-12-31
+  Owner 2026-12-31 (asked in session): approve version 1 as drafted, sealed entries included; how decryption keys are shared is left for later.
 
 ## Architecture and DRY
 
@@ -181,3 +187,5 @@ Tools in the build and release that would have flagged what "Architecture and DR
   Owner approved the text in todo/diag_principle.md as written.
 - [x] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude done:2026-12-23
   Released in v0.12.1 (run 51423490297: unit, Chromium, Firefox, WebKit). tests/problem-reports.test.js covers a document that throws, is empty or isn't ready, and that the panel imports no QR code at startup.
+- [ ] Say in the docs what has not been tried on real hardware: native Safari, GPU and on-device R comparisons, and other R providers ^untested-hardware who:claude needs:docs
+  Owner 2026-12-31 (asked in session): close the small device checks and say in the docs what has not been tried on real hardware. A bug report reopens it.
