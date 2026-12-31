@@ -187,5 +187,6 @@ Tools in the build and release that would have flagged what "Architecture and DR
   Owner approved the text in todo/diag_principle.md as written.
 - [x] Problem reports: leave out the message when the document can't be read; load QR code only when used ^diag-kit-fix needs:js,tests who:claude done:2026-12-23
   Released in v0.12.1 (run 51423490297: unit, Chromium, Firefox, WebKit). tests/problem-reports.test.js covers a document that throws, is empty or isn't ready, and that the panel imports no QR code at startup.
-- [ ] Say in the docs what has not been tried on real hardware: native Safari, GPU and on-device R comparisons, and other R providers ^untested-hardware who:claude needs:docs
+- [x] Say in the docs what has not been tried on real hardware: native Safari, GPU and on-device R comparisons, and other R providers ^untested-hardware who:claude needs:docs done:2026-12-31
   Owner 2026-12-31 (asked in session): close the small device checks and say in the docs what has not been tried on real hardware. A bug report reopens it.
+  Done 2026-12-31: README.md, "Not tried on real hardware".

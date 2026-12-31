@@ -93,6 +93,11 @@ compact controls, readable light/dark buttons, visible dialog dismissal and
 individual-pane/split workspace views. Consumer deployments and live acceptance
 are recorded in [rollout status](todo/rollout-status.md).
 
+## Not tried on real hardware
+
+The browser tests run Chromium, Firefox and WebKit on a server. Safari itself was not measured. Nor,
+for the optional AI, were models running on the device or on a graphics card for R, or other providers for R. If you see a problem there, please open an issue.
+
 ## Optional AI
 
 Version 0.4.0 adds optional AI through a separate entry point. See
